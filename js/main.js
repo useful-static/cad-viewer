@@ -3102,12 +3102,9 @@ function toolbarFits(tb) {
 // what has the focus, or what had it until the layout hid it
 const focusNow = () => (document.activeElement !== document.body ? document.activeElement : (app.lostFocus && app.lostFocus()) || document.body);
 
-// A phone held upright (touch, portrait, at most 600 px wide; not an embed): ☰ and the tools moved
-// to a row along the view's foot, one tap each in a thumb's reach -- every entry point was in the
-// header, ☰ in its top-left corner and the tools two taps away in View (R178-1). The header's own
-// buttons are moved, not copied, so their state, handlers and names are the one set. -> whether on
-// (a keyboard that shrinks the window made it read as landscape and the row went while typing --
-// R179-6: the width unchanged and a field being typed in, the row stays as it was)
+// A phone held upright (touch, portrait, at most 600 px wide; not an embed): ☰ and the tools moved,
+// not copied, to a row along the view's foot (R178-1); kept while typing at an unchanged width
+// (R179-6). -> whether on
 const THUMB = '(pointer: coarse) and (max-width: 600px)';
 let thumbW = 0;
 const upright = () => {
@@ -3218,12 +3215,19 @@ function refold(keep = focusNow()) {
     }
     $(id).classList.add('folded');
   }
-  // (words back if room; on touch, no tooltip, over Show's row: R182-2)
+  // (words back if room; on touch, no tooltip, over Show's row and a list: R182-2, R183-2)
   const tl = $('tools').classList, sm = $('showmenu').classList, sf = sm.contains('folded');
+  const ml = $('modellist'), mi = !ml.hidden && tb.contains(ml), touch = matchMedia('(pointer: coarse)').matches;
   if (tl.contains('compact')) {
     tl.remove('compact');
-    if (!toolbarFits(tb) && matchMedia('(pointer: coarse)').matches) sm.add('folded');
-    if (!toolbarFits(tb)) { tl.add('compact'); sm.toggle('folded', sf); }
+    if (!toolbarFits(tb) && touch) sm.add('folded');
+    if (!toolbarFits(tb) && touch && mi) (narrow ? $('open').parentElement : $('fhopen')).after(ml);
+    if (!toolbarFits(tb)) { tl.add('compact'); sm.toggle('folded', sf); if (mi && !tb.contains(ml)) placeOpen(narrow); }
+  }
+  // (the name back too, where it fits: R183-4)
+  if (tb.classList.contains('notitle')) {
+    tb.classList.remove('notitle');
+    if (!toolbarFits(tb)) tb.classList.add('notitle');
   }
   // the last step: a row that still does not fit takes Measure into View's panel, first (never in 2D,
   // where View is hidden: R7-1)
@@ -4739,8 +4743,8 @@ function askBigConversion(buf, name, seq) {
   const secs = forecastTotal(forecast({ bytes: buf.byteLength }));
   const mins = Math.max(1, Math.ceil(secs / 60));
   if (panelOpen()) setPanel(false); // (the question under a phone's open drawer, its button covered: R134-3)
-  setStatus('loading', `${name} is ${mb(buf.byteLength)} MB: convert it?`);
-  showProgress(`Convert ${name}⁠?`, 0, // (R182-5) `${mb(buf.byteLength)} MB to convert on this device. A computer takes about ${mins} min; a phone takes several times that and may run out of memory, reloading the page.`,
+  setStatus('loading', `${name} is ${mb(buf.byteLength)} MB: convert it?`); // (the card's title ends on a short word: a lone ? at 160 px, R182-5, R183-3)
+  showProgress(`${name}: convert it?`, 0, `${mb(buf.byteLength)} MB to convert on this device. A computer takes about ${mins} min; a phone takes several times that and may run out of memory, reloading the page.`,
     app.embed ? '' : 'Its .cadmesh, saved from a computer (File > Save .cadmesh), opens here in seconds.'); // (an embed has no File menu: R125-6)
   $('pgo').hidden = false;
   announce(`${name} is ${mb(buf.byteLength)} MB: Convert anyway, or Cancel`);
@@ -5403,13 +5407,9 @@ function readyText() {
     + (app.noFacts ? ` · ${app.noFacts}` : '');
 }
 
-// Keep a conversion in this browser, gzipped where the browser can (about a
-// sixth of the raw size), then update the panel's line. Never throws.
-// The gzip and the write in the read worker (its 'save' kind): on the page's thread the gzip froze a
-// converted rack's first frame 2 s, 12 s on a slow phone (R175-2); where no module worker starts, here,
-// after a frame
-// While it runs the cache line says so and leaving asks first: a page left 1 s after ready lost it;
-// a worker's 'failed' is followed by the page's own try too (R176-2).
+// Keep a conversion in this browser, gzipped (about a sixth of the raw size), then update the panel's
+// line. Never throws. The gzip in the read worker, off the page's thread (R175-2); here, after a
+// frame, where no module worker starts. Said, and leaving asks first, while it runs (R176-2).
 async function saveConversion(key, raw, name) {
   app.savingConversions = (app.savingConversions || 0) + 1;
   $('cachebar').hidden = false;
@@ -6486,11 +6486,7 @@ async function loadUrl(url) {
       const soFar = kb ? (allIn ? `${Math.max(1, Math.ceil(got / 1024))}` : `${Math.floor(got / 1024).toLocaleString('en')}`) : allIn ? mb(got) : mbSoFar(got), unit = kb ? 'KB' : 'MB';
       const all = pct ? (kb ? sizeText(total) : `${mb(total)} MB`) : '';
       setStatus('loading', pct ? `fetching ${Math.min(100, Math.floor((100 * got) / total))}% of ${all}` : `fetching ${soFar} ${unit}`);
-      // (the rate from this read's first chunk, which carries what an early download already had, and
-      // said only after 2 s of it: bytes that came before main.js, divided by the time since, read a
-      // third of the true time left -- R175-3)
-      // (over the last 5 s, the first 2 s -- the link's first burst -- left out, said after 2 s of
-      // it: a first burst read 1.4-1.9 times the pace, R176-4, R177-5)
+      // (the rate over this read's last 5 s, its first 2 s -- a burst -- left out: R175-3, R176-4, R177-5)
       const tNow = performance.now();
       if (r0 === null) r0 = tNow;
       if (tNow - r0 >= 2000) rateWin.push([tNow, got]);
