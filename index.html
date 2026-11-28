@@ -326,6 +326,9 @@
   #optbar { position:absolute; left:0; right:0; bottom:var(--thumb-h, 0px); z-index:1; display:flex; flex-direction:column;
     background:var(--panel); border-top:1px solid var(--line);
     max-height:calc(100% - var(--thumb-h, 0px) - 48px); overflow-y:auto; } /* (never past the view's top: R180-1) */
+  /* (but not while Measure's results list is open above it: the scroller clipped the list whole, its
+     Copy and × out of reach -- R185-1) */
+  #optbar:has(#measlist:not([hidden])) { overflow:visible; }
   /* (a tool's segmented choices wrap on a very narrow screen: at 200 % zoom Measure's Note and Explode's
      Z lay past the edge -- R180-3) */
   @media (max-width: 300px) { #optbar .opt-row > .seg { flex-wrap:wrap; flex:0 1 auto; min-width:0; max-width:100%; } } /* (.opt-row > * is flex:none: it held them on one line, R181-4) */
@@ -607,7 +610,9 @@
   #progress:has(#pgo:not([hidden])) .pbar { display:none; } /* (no empty bar under a question: R127-7) */
   /* (the buttons kept at the card's foot while its words scroll: at 200 % zoom the question's detail
      pushed Convert anyway out of sight, R184-2) */
-  #progress .pbtns { position:sticky; bottom:0; background:var(--panel); padding:6px 0 2px; }
+  /* (its band over the card's own bottom padding too: the words scrolled through under it, R185-8) */
+  #progress .pbtns { position:sticky; bottom:calc(-1 * var(--cpad, 20px)); margin-bottom:calc(-1 * var(--cpad, 20px));
+    background:var(--panel); padding:6px 0 var(--cpad, 20px); }
   .mlabel { position:absolute; transform:translate(-50%, -130%); background:rgba(20,24,30,.92); color:#fff; padding:2px 6px;
     border-radius:4px; font-size:12px; white-space:nowrap; box-shadow:0 0 0 1px #ffd23f; }
   .mlabel small { display:block; color:#c9d1db; font-size:10px; }
@@ -780,7 +785,7 @@
   @media (max-height:360px) {
     /* (centred in the room below the corner row -- 40 px buttons on touch sat 4 px over it, and at
        480 x 320 the card hugged the top: R146-2) */
-    body.embed #stage .card { --row:44px; top:calc(var(--row) + (100% - var(--row) - 8px) / 2); max-height:calc(100% - var(--row) - 8px); padding:10px 14px; }
+    body.embed #stage .card { --row:44px; top:calc(var(--row) + (100% - var(--row) - 8px) / 2); max-height:calc(100% - var(--row) - 8px); padding:10px 14px; --cpad:10px; }
     body.embed #stage .card h2 { font-size:14px; margin-bottom:4px; }
     body.embed #stage .card > svg { display:none; }
     @media (any-pointer: coarse) { body.embed #stage .card { --row:56px; } } /* (its icon's 45 px: the reason past the card still) */

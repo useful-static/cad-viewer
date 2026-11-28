@@ -830,10 +830,8 @@ let lossPending = null;
 let recoveries = 0;
 const RECOVERY_QUIET_MS = 5000;
 
-// Recovery is over without a renderer: say so, and fail every load waiting on
-// one, now and later (the page needs a reload).
-// gaveUp: the technical reason (the ? box); gaveUpWords: the visitor's. The 3D model goes and the
-// card says what to do, with a Reload button; a drawing stays (R169-1).
+// Recovery is over without a renderer: say so, and fail every load waiting on one (a reload is
+// needed). gaveUp: the ? box's reason; gaveUpWords: the visitor's, on a card with Reload (R169-1).
 let gaveUp = null;
 let gaveUpWords = '';
 function giveUp(msg) {
@@ -1095,8 +1093,7 @@ function fitPose(bbox, q, margin = 1.05, cover = viewCover(), pad = -1, ortho = 
 }
 // The box centred in the window [pad, w - pad] x [top + pad, h - bar - pad], at the least distance its
 // margin-scaled corners fit; a corner at depth D - z, eye offset e, draws at (x - e) / (D - z).
-// (left: a strip at the left kept clear too -- a tour's card beside the model in a short landscape
-// window, R178-2)
+// (left: a strip kept clear, R178-2)
 function fitWindow(c, bbox, margin, w, h, bar, pad, top = 0, left = 0) {
   const d = camDir(c), u = camUp(c);
   const r = [u[1] * d[2] - u[2] * d[1], u[2] * d[0] - u[0] * d[2], u[0] * d[1] - u[1] * d[0]];
@@ -1405,6 +1402,11 @@ app.openUrl = (u) => loadUrl(u);
 // Export the parts shown as STL, 3MF (Z up) or GLB (Y up), in their colours, whole (js/export-mesh.js).
 // A saved file's name: the model's without .gz and extension, a scene's bases joined
 const saveBase = (name) => (name || 'model').split(' + ').map((n) => n.replace(/\.gz$/i, '').replace(/\.[^.]+$/, '')).filter(Boolean).join('+') || 'model';
+// a print's or a drawing's caption: the list's name, else the file's without its extensions (R185-7)
+function captionName() {
+  const m = $('model').querySelector('.mname')?.textContent, src = app.dxf ? app.dxf.name : app.sourceName;
+  return m && m !== src ? m : saveBase(src);
+}
 // a picture's name: the model's or the drawing's, and when it was taken (a drawing's had its own
 // rule, no time and its .gz kept)
 function pictureName(source) {
@@ -1503,10 +1505,13 @@ function offerPicture(png, name, save) {
     const done = () => { toast.hidden = true; clearTimeout(app.picToastTimer); };
     $('picshare').hidden = !canShare;
     $('picshare').onclick = () => { done(); navigator.share({ files: [file], title: name }).catch(() => {}); };
-    $('picsave').onclick = () => { done(); save(); };
+    // (the focus back to File, and a toast gone unanswered said: the focus fell to the page, and a
+    // picture was dropped unsaid -- R185-3)
+    const back = () => { if (toast.contains(document.activeElement) || document.activeElement === document.body) $('filemenu').querySelector('.menu-btn').focus({ preventScroll: true }); };
+    $('picsave').onclick = () => { done(); save(); back(); };
     toast.hidden = false;
     clearTimeout(app.picToastTimer);
-    app.picToastTimer = setTimeout(done, 8000);
+    app.picToastTimer = setTimeout(() => { done(); back(); tell('picture not saved: Save picture again to make it', 4000); }, 8000);
     announce(`picture ready: ${canShare ? 'share or ' : ''}save it`);
     return;
   }
@@ -1564,7 +1569,7 @@ function copyPicture() {
 // The picture options (File > Save picture ▾), remembered in this browser:
 // scale 1 | 2 | 4, bg 'view' | 'white' | 'transparent', sel (draw the
 // selection as selected)
-app.pic = { scale: 2, bg: 'view', sel: false };
+app.pic = { scale: (globalThis.devicePixelRatio || 1) > 2 ? 4 : 2, bg: 'view', sel: false }; // (a 3x phone's 2x was two thirds of its own screen: R185-4)
 {
   const p = getPrefJSON('cadv.pic');
   if (p && [1, 2, 4].includes(p.scale)) app.pic.scale = p.scale;
@@ -1679,14 +1684,14 @@ async function printPng(png) {
   if (img.src) URL.revokeObjectURL(img.src);
   img.src = URL.createObjectURL(png);
   await img.decode().catch(() => {});
-  $('printname').textContent = app.dxf ? app.dxf.name : app.sourceName || '';
+  $('printname').textContent = captionName();
   app.lastPrint = { width: img.naturalWidth, height: img.naturalHeight }; // (for tests)
   if (!app.noPrintDialog) window.print();
 }
 
 // Save drawing (SVG): the selection (else all shown) 1:1 in mm along the nearest preset view, every
 // b-rep edge, holes as circles (js/drawing-svg.js)
-function saveDrawing() {
+async function saveDrawing() {
   if (!app.header || !app.baseMesh?.faces) return;
   // (the visitor's own parts during a tour, as an export writes them: r72 A4)
   const hidden = ownHidden();
@@ -1698,13 +1703,16 @@ function saveDrawing() {
   const notMm = notMmWords(app.header, 'a drawing is');
   if (notMm) { tell(notMm); return; }
   const preset = nearestPreset(app.cam);
+  // (said, and painted, before the work: a board's drawing took 1.7 s, 4.4 s on a phone, unsaid -- R185-2)
+  tellReady(`drawing the ${VIEW_NAMES[preset]} view…`, 4000);
+  await nextPaint();
   const [yaw, pitch] = VIEWS[preset];
   const c = { q: presetQuat(yaw, pitch, app.cam.orient) };
   const view = lookAt([0, 0, 0], camDir(c).map((v) => -v), camUp(c));
   const right = [view[0], view[4], view[8]], up = [view[1], view[5], view[9]];
   const parts = ids.map((id) => ({ id: `body-${id}`, name: meshLabel(id), geom: app.measure.geometry(id - 1) }));
   const base = saveBase(app.sourceName);
-  const label = $('model').querySelector('.mname')?.textContent || base;
+  const label = captionName();
   const d = drawingSVG(parts, right, up, {
     title: `${label}: ${VIEW_NAMES[preset]} view, 1:1, mm${sel.length ? ` (${fmtInt(ids.length)} selected ${ids.length === 1 ? 'part' : 'parts'})` : ''}` });
   const name = `${base}-${VIEW_NAMES[preset].toLowerCase()}.svg`;
@@ -1849,9 +1857,8 @@ function linkToldText(copied, hasUrl, nNotes, nLocal = 0, nMeas = 0, is2d = fals
 // A .cadtour.json over the model (?tour=<url>): a step flies to its view (a preset, a camera, or
 // parts framed above the card) with its caption; ◀ ▶ step, ✕ (Esc) puts the view back.
 
-// the bottom of the view the caption card covers (frames sit above it)
-// (in a short landscape window the card stands beside the model, its strip at the left kept clear,
-// not under it: a 440 px card over the middle of a 568 x 320 phone's view -- R178-2; index.html)
+// the bottom of the view the caption card covers (frames sit above it); in a short landscape window
+// the card's strip at the left instead (R178-2)
 const TOUR_SIDE = '(orientation: landscape) and (max-height: 500px)';
 const tourSide = () => !!globalThis.matchMedia?.(TOUR_SIDE).matches;
 const tourCover = () => (app.tour && !$('tourcard').hidden && !tourSide() ? $('tourcard').offsetHeight + 16 : 0);
@@ -3980,10 +3987,8 @@ function wireHistory() {
       return;
     }
     app.entrySearch = location.search;
-    // (an entry naming a tour opens as the address opens fresh, the tour played: Back reopened its model
-    // alone -- R172-2)
-    // (not over a tour being made: the reload would lose its unsaved steps, which nothing asked about --
-    // the model opens alone and the tour is said to wait -- R173-1)
+    // (an entry naming a tour opens fresh, the tour played: R172-2; not over a tour being made, whose
+    // unsaved steps a reload would lose -- the model alone, the tour said to wait: R173-1)
     if (new URLSearchParams(location.search).get('tour') && !app.tour) {
       if (!app.recorder?.unsaved?.()) { app.leaveOk = true; location.reload(); return; }
       // (naming the steps' own model, the one they can be saved on, and carried through this entry's
@@ -5471,10 +5476,8 @@ async function unpackGz(buf, name, seq) {
   return stale(seq) ? null : out;
 }
 
-// extras: the file's companions (an OBJ's .mtl, a .gltf's .bin) carried down to its reader, not in a
-// global another pick wrote over (r52 A1, Q2)
-// A file's bytes opened by their kind. Refused first: an empty file, and a web page given for a
-// model (a sign-in or error page, R167-4, R167-5); a reader's failure gets what to do next (R167-2)
+// extras: the file's companions (an OBJ's .mtl, a .gltf's .bin) carried to its reader (r52 A1, Q2).
+// A file's bytes opened by their kind; an empty file or a web page refused first (R167-4, R167-5).
 async function loadAny(buf, name, seq, extras = []) {
   if (!buf.byteLength) throw new Error(`${name} is empty (0 bytes): export or download it again`);
   const page = webPage(buf);
@@ -6258,16 +6261,12 @@ function tessellate(buf, format, seq, name, threads) {
         // once a step has said "longer than expected" it keeps saying so, the steps after too (R133-4)
         const total = forecastTotal(fc) * factor;
         let left = overStep >= 0 && st >= overStep ? { over: true } : timeLeft(fc, factor, st, f, inStep, quiet);
-        // (a step whose pace says nothing is judged against the whole conversion's forecast: one step
-        // running long read "taking longer than expected" for 80 % of a wait the first estimate got
-        // within 12 % -- R175-6; past the whole forecast, it is said and kept, R133-4)
+        // (a step judged against the whole conversion's forecast, R175-6; past it, said and kept, R133-4)
         if (typeof left !== 'number') {
           const whole = total - (now - (tStart || t0)) / 1000;
           if (whole >= 1) left = whole; else overStep = st;
         }
-        // (counted down by the clock, raised only by a change of pace held three ticks, to the least
-        // of them: it rose from ~1 s to ~3 s -- R176-6 -- and one tick's 7 -> 27 -> 10 s, then two
-        // ticks' 1 -> 12 -> 4 s, got through with the count nearer the truth, R177-1)
+        // (counted down by the clock, raised only by a pace held three ticks, to their least: R176-6, R177-1)
         if (typeof left === 'number') {
           let ups = 0, upMin = Infinity;
           if (shownLeft) {
@@ -8025,9 +8024,8 @@ function wireInput() {
   // (a browser naming a service worker it cannot give, navigator.serviceWorker undefined, stopped the
   // page at start: R169-2)
   if (navigator.serviceWorker && !app.embed && window.isSecureContext && !params.has('nosw')) {
-    // (a new version taken while the page is open: said, not silent -- its later parts would load
-    // beside this page's -- R171-7. Not the first visit's own worker taking control, nor an update this
-    // page's own load found: the worker fetches network first, so this page is that version -- R172-4)
+    // (a new version taken while the page is open is said: R171-7; not the first visit's, nor one this
+    // load found, which this page already is: R172-4)
     let had = !!navigator.serviceWorker.controller;
     let own = false;
     const t0 = performance.now(), mine = () => performance.now() - t0 < 5000; // (from the registration, not the page's start: a slow load)
@@ -8452,6 +8450,8 @@ function wireInput() {
     // (js/cadmesh.js cadmeshToSave: gzipped where the browser can, without a written edges
     // failure -- it is this browser's reading)
     let bytes;
+    tellReady(`saving ${saveBase(name)}.cadmesh…`, 4000); // (said first: 2.7 s, 8.3 s on a phone, unsaid -- R185-2)
+    await nextPaint();
     try {
       bytes = await cadmeshToSave(app.lastStepBuffer);
     } catch (e) {

@@ -374,7 +374,7 @@ export function exportBasis(orient, up) {
 // Export builds its buttons from these rows: a new format is a row here.
 // (about: what the file holds, for its button's title)
 export const EXPORTS = {
-  stl: { label: 'STL', about: 'triangles, no colour', type: 'model/stl', up: 'z', write: (m, ids, b, { base }) => toSTL(m, ids, b, base) },
+  stl: { label: 'STL', about: 'one piece: triangles, no colours or part names', type: 'model/stl', up: 'z', write: (m, ids, b, { base }) => toSTL(m, ids, b, base) },
   '3mf': { label: '3MF', about: 'colours, in mm', type: 'model/3mf', up: 'z', write: (m, ids, b, { names }) => to3MF(m, ids, b, names) },
   glb: { label: 'GLB', about: 'colours, in metres', type: 'model/gltf-binary', up: 'y', write: (m, ids, b, { names }) => toGLB(m, ids, b, names) },
 };
