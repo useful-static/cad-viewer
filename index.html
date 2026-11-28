@@ -281,6 +281,8 @@
   .mhead { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.04em; margin-top:4px; }
   .mhead:first-child, #fhsheet[hidden] + .mhead { margin-top:0; }
   .mhead[hidden] { display:none; }
+  /* (a page's model list folded under Open, named: it showed one model's name alone, R184-4) */
+  #filepanel:has(#modellist:not([hidden])) #fhopen::after { content:' · models of this page'; }
   /* a drawing at a wide size: nothing under Open (Add model is 3D's; Open… is in the row), so no
      empty heading (UI design round 9 R9-5) */
   body.mode2d #fhopen:has(+ #gallerybtn[hidden] + #tourlinks:empty + #addmodelbtn) { display:none; }
@@ -603,6 +605,9 @@
   #stage[data-bg="paper"] #measvg .mhole.pick { stroke:#9a6b00; }
   #stage[data-bg="paper"] #measvg .mhole { filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); } /* (a halo over a shaded model: 1.2:1 under Light background, R127-3) */
   #progress:has(#pgo:not([hidden])) .pbar { display:none; } /* (no empty bar under a question: R127-7) */
+  /* (the buttons kept at the card's foot while its words scroll: at 200 % zoom the question's detail
+     pushed Convert anyway out of sight, R184-2) */
+  #progress .pbtns { position:sticky; bottom:0; background:var(--panel); padding:6px 0 2px; }
   .mlabel { position:absolute; transform:translate(-50%, -130%); background:rgba(20,24,30,.92); color:#fff; padding:2px 6px;
     border-radius:4px; font-size:12px; white-space:nowrap; box-shadow:0 0 0 1px #ffd23f; }
   .mlabel small { display:block; color:#c9d1db; font-size:10px; }
@@ -1042,7 +1047,7 @@
   <button id="panelbtn" aria-expanded="false" aria-controls="parts" aria-label="Parts" title="Parts list"><span aria-hidden="true">☰</span><span class="lbl">Parts</span></button>
   <label class="btn" tabindex="0" role="button">Open…<input id="open" type="file" multiple hidden></label>
   <!-- ?list=: the models a site offers, by name; beside Open… (main.js moves it with Open…) -->
-  <select id="modellist" autocomplete="off" hidden aria-label="Model" title="Open another model from the list this page was given"></select>
+  <select id="modellist" autocomplete="off" hidden aria-label="Models of this page" title="Open another model from the list this page was given"></select>
   <!-- A .menu shows its controls in the row where they fit, and folds them
        behind its button into a drop-down panel where they do not (main.js
        measures the row and folds the view presets, then Save, then View,
@@ -1360,8 +1365,8 @@
     <div id="pbar" class="pbar" role="progressbar" aria-labelledby="ptitle"><div id="pfill"></div></div>
     <p id="pdetail"></p>
     <p id="phint" class="note" hidden></p>
-    <button id="pgo" class="primary" hidden>Convert anyway</button>
-    <button id="pcancel">Cancel</button>
+    <div class="pbtns"><button id="pgo" class="primary" hidden>Convert anyway</button>
+    <button id="pcancel">Cancel</button></div>
   </div>
 </div>
 <!-- File > Print: the view's picture alone on the printed page -->

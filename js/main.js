@@ -3215,14 +3215,18 @@ function refold(keep = focusNow()) {
     }
     $(id).classList.add('folded');
   }
-  // (words back if room; on touch, no tooltip, over Show's row and a list: R182-2, R183-2)
-  const tl = $('tools').classList, sm = $('showmenu').classList, sf = sm.contains('folded');
-  const ml = $('modellist'), mi = !ml.hidden && tb.contains(ml), touch = matchMedia('(pointer: coarse)').matches;
+  // (the words back; on touch, which has no tooltip, Show, then View, then a list folded to make room,
+  // so a wider window never has fewer: R182-2, R183-2, R184-1. A mouse keeps View and a list first)
+  const tl = $('tools').classList, ml = $('modellist'), mi = !ml.hidden && tb.contains(ml);
   if (tl.contains('compact')) {
     tl.remove('compact');
-    if (!toolbarFits(tb) && touch) sm.add('folded');
-    if (!toolbarFits(tb) && touch && mi) (narrow ? $('open').parentElement : $('fhopen')).after(ml);
-    if (!toolbarFits(tb)) { tl.add('compact'); sm.toggle('folded', sf); if (mi && !tb.contains(ml)) placeOpen(narrow); }
+    const undo = [];
+    for (const f of matchMedia('(pointer: coarse)').matches ? ['showmenu', 'viewmenu', mi && 'list'] : []) {
+      if (toolbarFits(tb)) break;
+      if (f === 'list') { (narrow ? $('open').parentElement : $('fhopen')).after(ml); undo.push(() => placeOpen(narrow)); }
+      else if (f && !$(f).classList.contains('folded')) { $(f).classList.add('folded'); undo.push(() => $(f).classList.remove('folded')); }
+    }
+    if (!toolbarFits(tb)) { tl.add('compact'); undo.forEach((u) => u()); }
   }
   // (the name back too, where it fits: R183-4)
   if (tb.classList.contains('notitle')) {
@@ -3793,7 +3797,7 @@ function syncModelList() {
   const i = [...sel.options].findIndex((o) => o.value && o.value === cur);
   sel.selectedIndex = i >= 0 ? i : sel.options.length - 1;
   // the whole name on hover, where the list's width cuts it
-  sel.title = i >= 0 ? sel.options[i].textContent : 'Open another model from the list this page was given';
+  sel.title = `${i >= 0 ? `${sel.options[i].textContent}: o` : 'O'}pen another model from the list this page was given`; // (the action named too: R184-4)
 }
 
 // The model the list stands for: the one being opened from a URL while a load runs, else the one
@@ -6293,7 +6297,7 @@ function tessellate(buf, format, seq, name, threads) {
         : `${stage} · ${clock} so far`);
       // (the time so far named, and the converter's download in the title -- R176-3)
       const fetching = !conv && /^downloading the converter/.test(stage);
-      showProgress(fetching ? `Downloading the converter for ${name} (${size})` : `Converting ${name} (${size})`, frac, detail, bytes > 2e6 ? TESS_HINT : '');
+      showProgress(fetching ? `Downloading the converter for ${name} (${size})` : `Converting ${name} (${size})`, frac, detail, bytes > 2e6 ? (app.embed ? TESS_HINT.replace('; Save .cadmesh keeps a copy', '') : TESS_HINT) : ''); // (no File in an embed: R184-3)
       // (the detail line only grows while it converts: Cancel moved 9 px as it rewrapped -- R133-4)
       const pd = globalThis.document?.getElementById('pdetail'); // ("?.": test-scene runs this with no page)
       if (pd) { pd.style.minHeight = ''; detailH = Math.max(detailH, pd.offsetHeight); pd.style.minHeight = `max(${detailH}px, 2.8em)`; } // (two lines from the first tick: R134-7)
