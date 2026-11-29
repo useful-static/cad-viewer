@@ -171,9 +171,7 @@ const inScheme = (base, overrides = app.overrides, faces = app.faceOverrides || 
   ? base : { ...base, color: schemeColours(base, app.palette, overrides, faces) });
 
 // The ONE writer of #announce: each write numbered, a deferred repeat landing only if nothing newer
-// was said; one task's words together, in order (r45 Q2, r46 Q2)
-// (a load's 30 s "still …" (beat) gives way to anything else said with it: "still uploading … ·
-// ready" was read in one breath -- R177-6)
+// was said; one task's words together, in order (r45 Q2, r46 Q2); a "still …" beat gives way (R177-6)
 let saySeq = 0, sayParts = null, sayBeat = null;
 function announce(text, beat = false) {
   if (beat) sayBeat = text;
@@ -195,8 +193,7 @@ function sayNow(text) {
 
 // A note for the user, shown on the hover line for ms and read out (`said`, if it differs): the one
 // way a note reaches anyone (r45 A1); flashHover only from here. Empty text: read only; said null
-// or '': shown only.
-// (a long note held long enough to read it: 6 s and 60 ms a character, at most 20 s -- R167-1)
+// or '': shown only. (a long note: 6 s and 60 ms a character, at most 20 s -- R167-1)
 function tell(text, ms = 1500, said = text, firm = false) {
   if (text) flashHover(text, ms >= 6000 ? Math.min(20000, Math.max(ms, 6000 + 60 * text.length)) : ms, firm);
   if (said) announce(said);
@@ -1405,7 +1402,7 @@ const saveBase = (name) => (name || 'model').split(' + ').map((n) => n.replace(/
 // a print's or a drawing's caption: the list's name, else the file's without its extensions (R185-7)
 function captionName() {
   const m = $('model').querySelector('.mname')?.textContent, src = app.dxf ? app.dxf.name : app.sourceName;
-  return m && m !== src ? m : saveBase(src);
+  return m && m !== src ? m : (src || 'model').split(' + ').map(saveBase).join(' + '); // (R186-5)
 }
 // a picture's name: the model's or the drawing's, and when it was taken (a drawing's had its own
 // rule, no time and its .gz kept)
@@ -1505,8 +1502,7 @@ function offerPicture(png, name, save) {
     const done = () => { toast.hidden = true; clearTimeout(app.picToastTimer); };
     $('picshare').hidden = !canShare;
     $('picshare').onclick = () => { done(); navigator.share({ files: [file], title: name }).catch(() => {}); };
-    // (the focus back to File, and a toast gone unanswered said: the focus fell to the page, and a
-    // picture was dropped unsaid -- R185-3)
+    // (the focus back to File; an unanswered toast said: R185-3)
     const back = () => { if (toast.contains(document.activeElement) || document.activeElement === document.body) $('filemenu').querySelector('.menu-btn').focus({ preventScroll: true }); };
     $('picsave').onclick = () => { done(); save(); back(); };
     toast.hidden = false;
@@ -1569,7 +1565,8 @@ function copyPicture() {
 // The picture options (File > Save picture ▾), remembered in this browser:
 // scale 1 | 2 | 4, bg 'view' | 'white' | 'transparent', sel (draw the
 // selection as selected)
-app.pic = { scale: (globalThis.devicePixelRatio || 1) > 2 ? 4 : 2, bg: 'view', sel: false }; // (a 3x phone's 2x was two thirds of its own screen: R185-4)
+const PIC_SCALE = (globalThis.devicePixelRatio || 1) > 2 ? 4 : 2; // (R185-4, R186-4)
+app.pic = { scale: PIC_SCALE, bg: 'view', sel: false };
 {
   const p = getPrefJSON('cadv.pic');
   if (p && [1, 2, 4].includes(p.scale)) app.pic.scale = p.scale;
@@ -1703,7 +1700,7 @@ async function saveDrawing() {
   const notMm = notMmWords(app.header, 'a drawing is');
   if (notMm) { tell(notMm); return; }
   const preset = nearestPreset(app.cam);
-  // (said, and painted, before the work: a board's drawing took 1.7 s, 4.4 s on a phone, unsaid -- R185-2)
+  // (said and painted first: R185-2)
   tellReady(`drawing the ${VIEW_NAMES[preset]} view…`, 4000);
   await nextPaint();
   const [yaw, pitch] = VIEWS[preset];
@@ -1718,7 +1715,7 @@ async function saveDrawing() {
   const name = `${base}-${VIEW_NAMES[preset].toLowerCase()}.svg`;
   downloadBlob(new Blob([d.svg], { type: 'image/svg+xml' }), name);
   app.lastDrawing = { name, preset, width: d.width, height: d.height, lines: d.lines, circles: d.circles, svg: d.svg }; // (for tests)
-  tell(`saved ${name}: ${VIEW_NAMES[preset]} view, ${d.width.toFixed(1)} × ${d.height.toFixed(1)} mm`, 3000);
+  tellReady(`saved ${name}: ${VIEW_NAMES[preset]} view, ${d.width.toFixed(1)} × ${d.height.toFixed(1)} mm`, 3000); // (R186-3)
 }
 
 // The model in the address, one way only: a list's by ?model=<id>, else ?index=<n> (1-based); any
@@ -1816,6 +1813,7 @@ function syncEmbed() {
 }
 function openEmbed() {
   closeMenus();
+  app.measure?.closeList?.(); // (R186-2)
   syncEmbed();
   $('embedcard').hidden = false;
   // (the code follows the view while the card is open: a drag beside it left the old view's -- R162-1)
@@ -2553,7 +2551,7 @@ async function tourPictures(tour, base = null) {
       await nextFrame();
       if (app.tour !== t) break;
       // (the tour's pictures keep their own settings, not Save picture's)
-      const pic = await renderPicture({ scale: 2, bg: 'view', sel: false });
+      const pic = await renderPicture({ scale: (globalThis.devicePixelRatio || 1) > 2 ? 4 : 2, bg: 'view', sel: false });
       if (!pic || app.tour !== t) break;
       const s = tour.steps[i];
       paintCaption(pic.canvas.getContext('2d'), pic.canvas.width, pic.canvas.height, pic.scale, stepTitle(tour, i), s.text);
@@ -3751,9 +3749,7 @@ function applyListEntry() {
       // (and held back, when it would start, by a link's view landed meanwhile -- a #view= edited in
       // during the ?add=s landed, then the tour took the camera: r61 Q2)
       entryTourRead(t.url).then((r) => {
-        // (nor while the visitor's pick downloads: the model shown is on its way out -- the tour
-        // started over it, waiting for an ?add= the pick had cancelled: r62 -- nor over a tour the
-        // visitor picked from File meanwhile: r68 A2)
+        // (nor while the visitor's pick downloads, r62, nor over a tour picked from File meanwhile, r68 A2)
         if (!r.error && app.autoTourFor === key && entryTourOn(key, open) && !app.tour && !linkViewOver() && app.tourPicked !== open) startTourIn(r.tour, t.url);
       });
     }
@@ -4769,8 +4765,7 @@ function askBigConversion(buf, name, seq) {
 }
 
 // ---------- more than one model (feature review item 18; js/scene.js) ----------
-// app.scene: [{ base, name, url, offset }], the first opened, the rest added; with more than one,
-// app.baseMesh is their merge (a tree node each, ids running on), merged again on a move.
+// app.scene: [{ base, name, url, offset }]; with more than one, app.baseMesh is their merge.
 
 // Start a load whose model joins the scene instead of replacing it
 // (offset: where ?addat= puts it, the add's own and ended with it: r117 M2)
@@ -6195,9 +6190,8 @@ function readInWorker(msg, name) {
       if (ev.data.ready) { ready = true; return; }
       if (ev.data.ok) done(resolve, ev.data); else done(reject, new Error(ev.data.message));
     };
-    // A worker that dies before it is ready could not load its modules (an installed app offline
-    // before the worker was ever fetched, a deploy without it): the file is read here instead.
-    // One that dies after ran out of memory on this file.
+    // A worker that dies before it is ready could not load its modules: the file is read here
+    // instead. One that dies after ran out of memory on this file.
     w.onerror = (e) => {
       if (e.preventDefault) e.preventDefault();
       if (!ready) { app.lastReadVia = 'page'; done(resolve, null); return; }
@@ -6356,9 +6350,8 @@ function tessellate(buf, format, seq, name, threads) {
   });
 }
 
-// The converter build staged beside the page (fetch-deps.sh writes its VERSION), read once: a
-// saved conversion's key names it, so a page on a new build converts again rather than serving
-// meshes the old one made. "unknown" when it cannot be read.
+// The converter build's VERSION (fetch-deps.sh), read once: a saved conversion's key names it, so a
+// new build converts again. "unknown" when it cannot be read.
 let converterBuildP = null;
 const converterBuild = () => converterBuildP || (converterBuildP = fetch(new URL('vendor/occt-import-js/VERSION', location.href))
   .then((r) => (r.ok ? r.text() : ''), () => '').then((t) => t.trim().slice(0, 80) || 'unknown'));
@@ -8450,7 +8443,7 @@ function wireInput() {
     // (js/cadmesh.js cadmeshToSave: gzipped where the browser can, without a written edges
     // failure -- it is this browser's reading)
     let bytes;
-    tellReady(`saving ${saveBase(name)}.cadmesh…`, 4000); // (said first: 2.7 s, 8.3 s on a phone, unsaid -- R185-2)
+    tellReady(`saving ${saveBase(name)}.cadmesh…`, 4000); // (R185-2)
     await nextPaint();
     try {
       bytes = await cadmeshToSave(app.lastStepBuffer);
@@ -8461,7 +8454,7 @@ function wireInput() {
     // (.gz on gzipped bytes, as the lists serve them: R156-13)
     const file = `${saveBase(name)}.cadmesh${isGzip(bytes) ? '.gz' : ''}`;
     downloadBlob(new Blob([bytes]), file);
-    tell(`saved ${file}, ${sizeText(bytes.byteLength ?? bytes.length)}`, 3000); // (R133-10, R134-4)
+    tellReady(`saved ${file}, ${sizeText(bytes.byteLength ?? bytes.length)}`, 3000); // (R133-10, R134-4, R186-3)
   };
   $('cacheclear').onclick = async () => {
     const err = await cacheClear().then(() => null, (e) => e);

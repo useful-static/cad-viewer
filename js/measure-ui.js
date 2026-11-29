@@ -849,7 +849,17 @@ export function createMeasure(deps) {
     st.listOpen = open && st.results.length > 0;
     $('measlist').hidden = !st.listOpen;
     syncRow();
+    fitList();
   }
+  // (no taller than the room above its bar, below the header: R186-1)
+  function fitList() {
+    const ul = $('measlist'), at = ul?.offsetParent?.getBoundingClientRect?.();
+    if (!at || ul.hidden) return;
+    const hd = globalThis.document?.querySelector('header')?.getBoundingClientRect?.();
+    const top = hd && hd.height ? hd.bottom : 0;
+    ul.style.maxHeight = `${Math.max(48, Math.min(at.top - top - 8, innerHeight / 2))}px`;
+  }
+  globalThis.addEventListener?.('resize', () => { if (st.listOpen) fitList(); });
 
   const offFocus = () => (deps.toolFocus ? deps.toolFocus('measure') : $('measure'));
   function setOn(on, focus = false) {
@@ -1235,6 +1245,7 @@ export function createMeasure(deps) {
     get on() { return st.on; }, get mode() { return st.mode; }, get results() { return st.results; }, get pending() { return st.pending; },
     get snap() { return st.snap; },
     get holes() { return st.holes; },
+    closeList: () => { if (st.listOpen) setList(false); }, // (R186-2)
     // a body's measured geometry (mesh index), built once (js/drawing-svg.js)
     geometry: (mi) => { model(); return geomOf(mi, Infinity); },
     // (for tests: whether q is inside a closed body, walked into the plane pl's kept side)

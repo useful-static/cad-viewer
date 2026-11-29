@@ -438,7 +438,7 @@
     margin:-20px -22px 0; padding:20px 22px 8px; background:var(--panel); }
   #gallery .galhead h2, #embedcard .galhead h2 { margin:0; }
   /* File > Embed in a page…: the code, its theme, Copy (R161-1) */
-  #stage #embedcard { width:min(560px, calc(100% - 24px)); text-align:left; }
+  #stage #embedcard { width:min(560px, calc(100% - 24px)); text-align:left; z-index:3; } /* (over the options bar: its Copy lay under Measure's bar at 844x390, R186-2) */
   #embedcard p { margin:8px 0; }
   #embedcode { width:100%; box-sizing:border-box; font:12px/1.4 ui-monospace, monospace; background:var(--field); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:6px; resize:vertical; }
   #embedcard .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
@@ -611,8 +611,8 @@
   /* (the buttons kept at the card's foot while its words scroll: at 200 % zoom the question's detail
      pushed Convert anyway out of sight, R184-2) */
   /* (its band over the card's own bottom padding too: the words scrolled through under it, R185-8) */
-  #progress .pbtns { position:sticky; bottom:calc(-1 * var(--cpad, 20px)); margin-bottom:calc(-1 * var(--cpad, 20px));
-    background:var(--panel); padding:6px 0 var(--cpad, 20px); }
+  #progress .pbtns { position:sticky; bottom:calc(-3px - var(--cpad, 20px)); margin-bottom:calc(-3px - var(--cpad, 20px));
+    background:var(--panel); padding:6px 0 calc(3px + var(--cpad, 20px)); } /* (3 px past it: a sliver showed, R186-6) */
   .mlabel { position:absolute; transform:translate(-50%, -130%); background:rgba(20,24,30,.92); color:#fff; padding:2px 6px;
     border-radius:4px; font-size:12px; white-space:nowrap; box-shadow:0 0 0 1px #ffd23f; }
   .mlabel small { display:block; color:#c9d1db; font-size:10px; }
