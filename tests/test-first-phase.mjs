@@ -83,8 +83,10 @@ test('the first phase: none of the format readers or the 2D view is in main.js\'
   // 1020.1 KB after round 45, code: a drawing's Measure bar (rounds 44-45) -- no new import; 1027.4 KB
   // after UI design round 176, code: the hole table and its geometry in steps, the saved copy's line
   // -- no new import; 1031.6 KB after UI design round 178, code: the phone's tool row (placeThumb),
-  // a tour's card beside the model in a short landscape window -- no new import)
-  assert.ok(bytes < 1035e3, `first phase ${bytes} bytes in ${first.size} modules`);
+  // a tour's card beside the model in a short landscape window -- no new import; 1037.0 KB after the
+  // page theme (the light/dark toggle, the system default, the brand a link home), code: main.js's
+  // theme helpers and wiring -- no new import)
+  assert.ok(bytes < 1040e3, `first phase ${bytes} bytes in ${first.size} modules`);
 });
 
 test('each one held back is loaded by main.js when a file needs it', () => {

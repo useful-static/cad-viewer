@@ -100,4 +100,88 @@ test('the scene\'s missing faces are every model\'s: a first model with none and
   assert.match(cut('async function addToScene('), /offset: offset \? offset\.slice\(\) : \[0, 0, 0\], unmeshed, turn \}/);
 });
 
+test('the page theme: the system default, the saved choice, the view override, the toggle and the live system', () => {
+  const code = [line('const themeMq = '), line('const themeLight = '), cut('function applyTheme() {'), cut('function readLooks() {'), cut('function wireLooks() {')].join('\n');
+  const mkEnv = ({ stored = {}, systemLight = false, embed = false, themeParam = '' } = {}) => {
+    const prefs = { ...stored };
+    const classes = new Set();
+    const els = {};
+    const el = () => ({ attrs: {}, onclick: null, title: '', hidden: false, setAttribute(k, v) { this.attrs[k] = v; } });
+    const listeners = {};
+    const mq = { matches: systemLight, addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); } };
+    const meta = { content: '#1d2127' };
+    const announced = [];
+    const env = {
+      app: { embed, lightBg: undefined, ghostHidden: false, levelOrbit: false, turntable: false, lastInput: 0 },
+      getPref: (k) => prefs[k] ?? null,
+      setPref: (k, v) => { if (v === null || v === undefined) delete prefs[k]; else prefs[k] = String(v); },
+      embedParams: new URLSearchParams(themeParam ? `theme=${themeParam}` : ''),
+      params: new URLSearchParams(''),
+      reducedMotion: () => false,
+      performance: { now: () => 0 },
+      matchMedia: (q) => q === '(prefers-color-scheme: light)' ? mq : { matches: false, addEventListener() {} },
+      addEventListener: () => {},
+      window: { addEventListener() {} },
+      $: (id) => (els[id] ||= el()),
+      document: { documentElement: { classList: { toggle: (c, on) => { if (on) classes.add(c); else classes.delete(c); } } }, querySelector: () => meta },
+      syncStyleBg() {}, queueFrame() {}, turn() {},
+      announce: (m) => announced.push(m),
+    };
+    return { env, prefs, classes, els, mq, listeners, meta, announced };
+  };
+  const run = (env) => new Function(...Object.keys(env), `${code}\nreturn { themeLight, applyTheme, readLooks, wireLooks };`)(...Object.values(env));
+
+  // system light, nothing saved: the view and the chrome follow it
+  let s = mkEnv({ systemLight: true });
+  let f = run(s.env); f.readLooks(); f.applyTheme();
+  assert.equal(s.env.app.lightBg, true);
+  assert.ok(s.classes.has('light'));
+  assert.equal(s.meta.content, '#f4f4f2');
+  assert.equal(s.els.themebtn.attrs['aria-pressed'], 'true');
+  // a saved dark choice beats the system's light
+  s = mkEnv({ stored: { 'cadv.theme': 'dark' }, systemLight: true });
+  f = run(s.env); f.readLooks(); f.applyTheme();
+  assert.equal(s.env.app.lightBg, false);
+  assert.ok(!s.classes.has('light'));
+  assert.equal(s.meta.content, '#1d2127');
+  // the view's own Light choice overrides the ground, not the chrome
+  s = mkEnv({ stored: { 'cadv.theme': 'dark', 'cadv.bg': 'light' } });
+  f = run(s.env); f.readLooks(); f.applyTheme();
+  assert.equal(s.env.app.lightBg, true);
+  assert.ok(!s.classes.has('light'));
+  // the toggle: chrome and ground together, remembered, said
+  s = mkEnv({});
+  f = run(s.env); f.readLooks(); f.wireLooks(); f.applyTheme();
+  s.els.themebtn.onclick();
+  assert.equal(s.prefs['cadv.theme'], 'light');
+  assert.equal(s.prefs['cadv.bg'], 'light');
+  assert.equal(s.env.app.lightBg, true);
+  assert.ok(s.classes.has('light'));
+  assert.deepEqual(s.announced, ['light mode']);
+  // the Light button stays the view's own: the chrome keeps the theme
+  s.els.lightbg.onclick();
+  assert.equal(s.prefs['cadv.bg'], 'dark');
+  assert.equal(s.prefs['cadv.theme'], 'light');
+  assert.equal(s.env.app.lightBg, false);
+  assert.ok(s.classes.has('light'));
+  // the system changes live while nothing is saved
+  s = mkEnv({});
+  f = run(s.env); f.readLooks(); f.wireLooks(); f.applyTheme();
+  s.mq.matches = true;
+  for (const fn of s.listeners.change || []) fn();
+  assert.ok(s.classes.has('light'));
+  assert.equal(s.env.app.lightBg, true);
+  // a saved choice wins over the system's change
+  s = mkEnv({ stored: { 'cadv.theme': 'dark' } });
+  f = run(s.env); f.readLooks(); f.wireLooks(); f.applyTheme();
+  s.mq.matches = true;
+  for (const fn of s.listeners.change || []) fn();
+  assert.ok(!s.classes.has('light'));
+  // an embed keeps the framing page's theme: applyTheme does nothing
+  s = mkEnv({ embed: true, themeParam: 'light' });
+  f = run(s.env); f.readLooks(); f.applyTheme();
+  assert.equal(s.env.app.lightBg, true);
+  assert.ok(!s.classes.has('light'));
+});
+
 done();

@@ -2727,8 +2727,25 @@ const GHOST_ALPHA = 0.15;
 const TURN_RAD_S = 0.35; // about 18 s a turn
 const IDLE_MS = 2500;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ---------- page theme (light / dark) ----------
+// One choice for the whole page: the chrome (html.light, as the embed's
+// ?theme= paints it) and the view's ground together. No saved choice follows
+// the system; Display > Light stays the view's own override (cadv.bg).
+const themeMq = matchMedia('(prefers-color-scheme: light)');
+const themeLight = () => { const t = getPref('cadv.theme'); return t ? t === 'light' : themeMq.matches; };
+function applyTheme() {
+  if (app.embed) return; // the framing page's theme, painted by the head script
+  const light = themeLight();
+  document.documentElement.classList.toggle('light', light);
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f4f4f2' : '#1d2127';
+  const b = $('themebtn');
+  b.setAttribute('aria-pressed', String(light));
+  b.title = light ? 'Dark mode: a dark page and view (remembered in this browser)' : 'Light mode: a light page and view (remembered in this browser)';
+}
 function readLooks() {
-  app.lightBg = getPref('cadv.bg') === 'light';
+  // the view's ground: the saved Light choice, else the page theme (the
+  // system's, until the visitor picks one); an embed keeps its own default
+  app.lightBg = getPref('cadv.bg') ? getPref('cadv.bg') === 'light' : (!app.embed && themeLight());
   // ?embed=1&theme=light|dark: the framing page's theme, as index.html's head
   // script painted the frame; the Light button still turns it, and nothing
   // is remembered here
@@ -2764,6 +2781,26 @@ function wireLooks() {
     queueFrame();
     announce(app.lightBg ? 'light background' : 'dark background'); // (each toggle said, as Level is: R140-7)
   };
+  // the page theme: the chrome and the view's ground together, remembered;
+  // the Light button stays the view's own override
+  $('themebtn').onclick = () => {
+    const light = !themeLight();
+    setPref('cadv.theme', light ? 'light' : 'dark');
+    setPref('cadv.bg', light ? 'light' : 'dark');
+    app.lightBg = light;
+    applyTheme();
+    press();
+    syncStyleBg();
+    queueFrame();
+    announce(light ? 'light mode' : 'dark mode');
+  };
+  // the system's preference, live, while no saved choice overrides it (the
+  // view too, unless the visitor's own Light choice stands)
+  themeMq.addEventListener?.('change', () => {
+    if (app.embed || getPref('cadv.theme')) return;
+    applyTheme();
+    if (!getPref('cadv.bg')) { app.lightBg = themeLight(); press(); syncStyleBg(); queueFrame(); }
+  });
   $('ghost').onclick = () => {
     app.ghostHidden = !app.ghostHidden;
     setPref('cadv.ghost', app.ghostHidden ? '1' : '0');
@@ -3192,8 +3229,17 @@ function refold(keep = focusNow()) {
   tb.classList.remove('notitle');
   // (Show folds before the model list: UI organization review rank 6)
   tb.classList.remove('nobadge');
-  for (const id of [FOLD_ORDER[0], 'tools', 'title', ...FOLD_ORDER.slice(1), 'modellist', 'badge', 'sheet']) {
+  // the theme icon back at the header's right end; the loop folds it into
+  // Display before View or the list, so a list-bearing row keeps both
+  $('hdend').insertBefore($('themebtn'), $('helpbtn'));
+  for (const id of [FOLD_ORDER[0], 'tools', 'title', 'themebtn', ...FOLD_ORDER.slice(1), 'modellist', 'badge', 'sheet']) {
     if (toolbarFits(tb)) break;
+    if (id === 'themebtn') {
+      // (into Display's panel, hidden while folded: the header's right end
+      // gives the row back its width, keeping View and the list in it)
+      $('displaypanel').prepend($('themebtn'));
+      continue;
+    }
     if (id === 'badge') {
       tb.classList.add('nobadge');
       continue;
@@ -8669,6 +8715,7 @@ async function main() {
   $('export').disabled = true; // a browser may restore the last page's state
   setupEmbed(); // ?embed=1: before the first layout, so it never shows the toolbar
   readLooks(); // the light background before the first frame
+  applyTheme(); // the page theme, as the head script painted it
   updateButtons();
   wireHelp();
   // A file chosen or dropped while the GPU starts (Open… works from the
