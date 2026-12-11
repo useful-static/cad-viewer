@@ -3212,17 +3212,10 @@ function refold(keep = focusNow()) {
   tb.classList.remove('notitle');
   // (Show folds before the model list: UI organization review rank 6)
   tb.classList.remove('nobadge');
-  // the theme icon back at the header's right end; the loop folds it into
-  // Display before View or the list, so a list-bearing row keeps both
-  $('hdend').insertBefore($('themebtn'), $('helpbtn'));
-  for (const id of [FOLD_ORDER[0], 'tools', 'title', 'themebtn', ...FOLD_ORDER.slice(1), 'modellist', 'badge', 'sheet']) {
+  // (the header's right end -- theme, ?, Full screen -- is the family's global
+  // group: it never folds, on every site; the row's own controls fold instead)
+  for (const id of [FOLD_ORDER[0], 'tools', 'title', ...FOLD_ORDER.slice(1), 'modellist', 'badge', 'sheet']) {
     if (toolbarFits(tb)) break;
-    if (id === 'themebtn') {
-      // (into Display's panel, hidden while folded: the header's right end
-      // gives the row back its width, keeping View and the list in it)
-      $('displaypanel').prepend($('themebtn'));
-      continue;
-    }
     if (id === 'badge') {
       tb.classList.add('nobadge');
       continue;

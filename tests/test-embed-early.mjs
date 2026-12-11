@@ -74,6 +74,10 @@ function bootFor({ stored = null, systemLight = false, embed = false, storageOff
       removeAttribute: (k) => { delete attrs[k]; },
     },
     querySelector: () => null,
+    querySelectorAll: () => [], // (the bar's global group: none in a stand-in)
+    readyState: 'loading',
+    addEventListener() {},
+    dispatchEvent() {}, // (themechange)
     currentScript: { getAttribute: (k) => (k === 'data-key' ? 'cadv.theme' : null) },
   };
   const location = { search: embed ? '?embed=1' : '' };

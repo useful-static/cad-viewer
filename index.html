@@ -114,7 +114,7 @@
      draws on, styles.js PAPER). data-theme-resolved is the shared component's
      resolved mode (auto included); the embed's ?theme=light sets it too. */
   [data-theme-resolved="light"] { --acc-text:#c62828; --ring:#c62828; }
-  [data-theme-resolved="light"] :is(button, select, label.btn, a.btn) { background:var(--fill); }
+  [data-theme-resolved="light"] :is(button, select, label.btn, a.btn):not(.siteswitch-trigger, .us-global) { background:var(--fill); } /* (the family's own controls keep the family's look) */
   /* a toggle that is on, in the light frame: the accent's soft fill and its
      darkened text (the pale fill would leave the accent under 4.5:1) */
   [data-theme-resolved="light"] button[aria-pressed=true] { background:var(--accent-soft); border-color:#c62828; color:#b3261e; }
@@ -193,8 +193,8 @@
      (WebGPU / WebGL 2 / WebGL 1) with why a faster one was skipped. An
      embedded page has no header: main.js puts them over the view's top right
      corner there (the theme button hidden: the framing page's own). */
-  #hdend { flex:none; display:flex; gap:6px; align-items:center; padding:6px 10px 6px 0; }
-  #hdend :is(button, a.btn) { min-width:28px; min-height:26px; padding:3px 6px; display:inline-flex; align-items:center; justify-content:center; }
+  /* (its shape, order and sizes are the family's: .us-globals / .us-global in
+     theme.css, put in order by theme.js; never folded) */
   #stage > #hdend { position:absolute; top:8px; right:8px; z-index:1; padding:0; }
   /* (embedded with &maximize=1: the maximize icon, Open in cad.place, stands
      in Full screen's place) */
@@ -327,7 +327,7 @@
   :is(#fullscreen, .maxopen) svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   #fullscreen .fs-off, #fullscreen[aria-pressed=true] .fs-on { display:none; }
   #fullscreen[aria-pressed=true] .fs-off { display:inline; }
-  @media (any-pointer: coarse) { #hdend :is(button, a.btn) { min-width:40px; min-height:40px; padding:6px 8px; } :is(#fullscreen, .maxopen) svg { width:20px; height:20px; } }
+  @media (any-pointer: coarse) { :is(#fullscreen, .maxopen) svg { width:20px; height:20px; } }
   /* The options bar along the bottom of the 3D view: one row per tool that
      is on. Each row scrolls sideways where it is too narrow (wraps in the
      narrow layout, below); its frame (.opt,
@@ -1052,11 +1052,11 @@
 <!-- what the page is, in words, for a reader with no script and for a screen reader's first heading;
      its link out of the Tab order, being unseen (marketing audit 2026-11-26-ai-review-four-brands) -->
 <h1 class="sr-only">cad.place: view STEP, IGES and BREP files in your browser</h1>
-<p class="sr-only">Open a 3D CAD model or a 2D drawing here: the file is opened on this device and is never uploaded. <a href="/help/" tabindex="-1">How-to guides</a> <a href="/llms.txt" tabindex="-1">llms.txt</a></p>
+<p class="sr-only">Open a 3D CAD model or a 2D drawing here: the file is opened on this device and is never uploaded. <a href="/help/" tabindex="-1">How-to guides</a></p>
 <!-- the first Tab stop, shown only while it has the focus: the 3D view was
      the 21st (UI organization review rank 9) -->
 <button id="skipview" class="skip">Skip to the 3D view</button>
-<header><div id="tb">
+<header class="us-bar"><div id="tb">
   <span id="siteswitch"></span>
   <!-- narrow layout: an icon, named by aria-label -->
   <button id="panelbtn" aria-expanded="false" aria-controls="parts" aria-label="Parts" title="Parts list"><span aria-hidden="true">☰</span><span class="lbl">Parts</span></button>
@@ -1130,7 +1130,7 @@
     <div class="menu-panel" id="showpanel" aria-label="Show">
       <button id="isolate" title="Show only the selected parts (I)" aria-keyshortcuts="I" disabled>Isolate</button><button id="hide" title="Hide the selected parts (H)" aria-keyshortcuts="H" disabled>Hide</button><button id="showall" title="Show every hidden part (A)" aria-keyshortcuts="A" disabled>Show all</button><button id="undo" title="Undo the last step: Hide, Isolate, Show all, a checkbox, Colour, Paint or Reset; while measuring, the last measurement (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
     </div></div>
-</div><div id="hdend"><button id="themebtn" aria-label="Theme"></button><button id="helpbtn" aria-expanded="false" aria-controls="helppop" aria-keyshortcuts="?" title="Controls, shortcuts and graphics (?)">?</button><button id="fullscreen" aria-pressed="false" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fs-off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button></div></header>
+</div><div id="hdend" data-us-globals><button id="themebtn" data-us="theme" aria-label="Theme"></button><button id="helpbtn" data-us="help" aria-expanded="false" aria-controls="helppop" aria-keyshortcuts="?" title="Controls, shortcuts and graphics (?)">?</button><button id="fullscreen" data-us="fullscreen" aria-pressed="false" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fs-off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button></div></header>
 <aside id="parts" aria-label="Parts">
   <div id="info" hidden>
     <!-- where positions are measured from: the model, or a part chosen with
