@@ -46,6 +46,23 @@ Example: `https://cad.place/?src=https://example.com/parts/bracket.step&backend=
 
 Example: `<iframe src="https://cad.place/?embed=1&src=https://example.com/parts/bracket.step" width="800" height="600"></iframe>`
 
+## Features
+
+- Measure distances, angles and gaps. Points snap to corners, edges, their midpoints and hole centres.
+- Cut the model with a section plane. Explode pulls the parts apart.
+- List the holes of the selected parts: diameter, position, and how far apart they are. Copy that table.
+- Measure positions from a selection, such as a board, instead of from the whole model.
+- Mass is the volume times a density: PLA, ABS, PETG, aluminium, steel, brass, FR-4, or a density you type.
+- Add a second model and check the clearance between them.
+- Isolate, hide, show all, and undo. Colour by the file, by part name, by assembly, by body, or one colour. Paint faces.
+- Views: Iso, Front, Back, Left, Right, Top, Bottom. Orthographic projection. Treat Z as up.
+- Display: a light background, hidden parts drawn as ghosts, a turntable, walk through the model, and a level orbit.
+- Save a PNG at 1×, 2× or 4×, on the view background, white, or transparent. Print. Save a .cadmesh, download the STEP, save a 1:1 SVG drawing in millimetres, or export a mesh.
+- Lengths in the unit you pick. A mesh that stores no unit can be read again in the unit it was made in.
+- On a board, show or hide the flat sheets: pads, silkscreen and labels.
+- Make a tour: a sequence of views, colours and captions, played step by step or by itself.
+- Full screen, and a light, dark or auto theme.
+
 ## Help pages
 
 - [Open a STEP file online without installing CAD](https://cad.place/help/open-step-file)
