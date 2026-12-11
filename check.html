@@ -21,7 +21,9 @@
 <!-- the family's shared theme (useful-static/theme, vendored): the tokens and
      the auto/light/dark boot, as the viewer's -->
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="switcher.css">
 <script src="theme.js" data-key="cadv.theme"></script>
+<script src="switcher.js"></script>
 <!-- Before the modules, listening as they are fetched: a page whose check-page.js never ran says so,
      with a Reload button, where its owner saw the form and nothing else (r74 A4; js/boot-check.js) -->
 <script src="js/boot-check.js" data-name="The list check" data-flag="__checkStarted"></script>
@@ -32,9 +34,12 @@
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   /* (its content on the main column's left edge: R99-9) */
-  header { display:flex; align-items:center; gap:12px; padding:10px max(16px, calc((100% - 1100px) / 2 + 16px)); border-bottom:1px solid var(--line); }
+  /* (the bar is the family's, theme.css .us-bar; only this page's trail is styled here) */
+  #tb > a { color:var(--text); text-decoration:none; font-weight:600; white-space:nowrap; }
+  #tb > .trail { color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* (a phone: the trail would be cut to "· C"; the page's h1 says it) */
+  @media (max-width: 480px) { #tb > .trail { display:none; } }
   .lbl { flex:1 1 100%; color:var(--dim); font-size:13px; } /* (the field's name shown, not only spoken: R99-10) */
-  header a { color:var(--text); text-decoration:none; font-weight:600; }
   main { max-width:1100px; margin:0 auto; padding:16px; }
   @keyframes bootslow { to { visibility:visible; } }
   h1 { font-size:20px; margin:4px 0 6px; }
@@ -48,12 +53,12 @@
   #lists:focus-visible { outline:none; } /* (one ring, the box's: R104-1) */
   #lists::placeholder { color:var(--dim); opacity:1; } /* (the page's dim, not the browser's 3:1 grey: R104-5) */
   textarea { display:block; width:100%; min-height:1lh;scrollbar-color:#737c88 var(--panel); field-sizing:content; max-height:30vh; /* (grows with the lists: R99-6) */ background:transparent; color:var(--text); border:0; padding:0; outline:none; font:13px/1.4 ui-monospace, monospace; /* (the pitch in the shorthand, which reset a line-height before it: R106-1) */ }
-  button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 16px; font:inherit; font-weight:600; cursor:pointer; } /* (the page's size: R98-5) */
+  button:not(.siteswitch-trigger, .us-global) { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 16px; font:inherit; font-weight:600; cursor:pointer; } /* (the page's size: R98-5) */
   :focus-visible { outline:2px solid var(--accent); outline-offset:2px; } /* (the viewer's ring: R98-3) */
   /* (on touch: a 16 px field iOS does not zoom into, 40 px targets -- R98-1) */
   /* (the example at the page's 13 px, one line whole on a 320 phone: it was cut, then broken after
      its dot with the box jumping at the first key -- R105-5, R106-2) */
-  @media (any-pointer: coarse) { textarea { font-size:16px; } #lists::placeholder { font-size:13px; line-height:22.4px; /* (on the typed text's 16 px line: R107-2) */ } button { min-height:40px; } header a { display:inline-block; padding:10px 0; } }
+  @media (any-pointer: coarse) { textarea { font-size:16px; } #lists::placeholder { font-size:13px; line-height:22.4px; /* (on the typed text's 16 px line: R107-2) */ } button { min-height:40px; } #tb > a { display:inline-block; padding:10px 0; } }
   button:disabled { opacity:.5; cursor:default; }
   #summary { margin:10px 0; font-weight:600; }
   /* (the list notes, coloured as the table's marks: the rule named the field -- R100-2) */
@@ -99,7 +104,10 @@
 </style>
 </head>
 <body>
-<header><a href="./">cad.place</a><span aria-hidden="true" style="color:var(--dim)">·</span><span style="color:var(--dim)">Check a model list</span><button id="themebtn" aria-label="Theme" style="margin-left:auto"></button></header>
+<!-- the family's top bar (useful-static/theme README "The top bar"): the site
+     switcher first, then this page's trail; theme, ? and full screen at the end -->
+<header class="us-bar"><div id="tb" class="us-tb"><span id="siteswitch"></span><a href="./">cad.place</a><span aria-hidden="true" class="trail">·</span><span class="trail">Check a model list</span></div>
+<div id="hdend" data-us-globals><button id="themebtn" data-us="theme" aria-label="Theme"></button><a data-us="help" href="/help/models-on-your-site#list">?</a></div></header>
 <main>
   <!-- the no-script card, shown at 20 s by the style alone, taken away by check-page.js's last
        statement: when js/boot-check.js itself did not arrive (r76 Q4) -->

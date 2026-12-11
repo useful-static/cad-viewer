@@ -66,7 +66,7 @@ function row(entry) {
 
 async function run(urls) {
   // (the header's link opens the viewer with the list being checked, from the start: R100-12, R101-9)
-  const home = document.querySelector?.('header a');
+  const home = document.querySelector?.('#tb > a'); // (not the switcher's rows, which are header links too)
   if (home) home.href = `./?${urls.map((l) => `list=${encodeURIComponent(l)}`).join('&')}`;
   const body = $('results').tBodies[0];
   body.textContent = '';
@@ -240,6 +240,7 @@ $('form').onsubmit = (ev) => {
 };
 if (given.length) run(given);
 Theme.mount($('themebtn')); // the family's shared theme toggle (theme.js)
+globalThis.Switcher?.mount($('siteswitch'), 'cad.place'); // the family's site switcher (switcher.js)
 // (the module's last statement: js/boot-check.js's sign the check started -- r74 A4)
 window.__checkStarted = true;
 document.getElementById('bootslow')?.remove(); // (check.html's no-script card: r76 Q4)
