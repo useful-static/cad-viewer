@@ -6,14 +6,20 @@
 <title>How do I open a STEP file online without installing CAD? — cad.place</title>
 <meta name="description" content="Open a STEP, IGES or BREP file in your web browser with cad.place. Free, no account, and your file stays on your device: it is never uploaded.">
 <link rel="canonical" href="https://cad.place/help/open-step-file">
-<style>body{font:1rem/1.6 system-ui,sans-serif;max-width:38rem;margin:2rem auto;padding:0 1rem;color:#1d2127}a{color:#0b5cad}h1{font-size:1.6rem;line-height:1.3}code{background:#eef1f5;padding:0 .25em;border-radius:3px;overflow-wrap:anywhere}.nav a{display:inline-block;padding:10px 2px}.lead{font-size:1.1rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}:root{color-scheme:light dark}@media (prefers-color-scheme:dark){body{background:#1d2127;color:#d8dde3}a{color:#7cb8ff}code,pre{background:#2a313b}}</style>
+<style>body{font:1rem/1.6 system-ui,sans-serif;margin:0;color:var(--ink);background:var(--ground)}main{max-width:38rem;margin:2rem auto;padding:0 1rem}#tb>a{color:var(--ink);text-decoration:none;font-weight:600;white-space:nowrap}@media (pointer:coarse){#tb>a{padding:10px 0}}main a{color:var(--link)}h1{font-size:1.6rem;line-height:1.3}code{background:var(--fill);padding:0 .25em;border-radius:3px;overflow-wrap:anywhere}.lead{font-size:1.1rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 <link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/switcher.css">
+<script src="/theme.js" data-key="cadv.theme"></script>
+<script src="/switcher.js"></script>
 <script type="application/ld+json">
 {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How do I open a STEP file online without installing CAD?", "acceptedAnswer": {"@type": "Answer", "text": "Your file stays on your device. cad.place reads it in your browser and never uploads it. 1. Go to cad.place. 2. Drop the file on the page, or choose it with Open… (in the File menu on a small screen). 3. A STEP (.stp, .step), IGES (.igs, .iges) or BREP file is converted in your browser, with a progress card that shows each step. The assembly then opens with its parts tree."}}]}
 </script>
 </head>
 <body>
-<p class="nav"><a href="/help/">Help</a> · <a href="/">Open cad.place</a></p>
+<header class="us-bar"><div id="tb" class="us-tb"><span id="siteswitch" data-us-site="cad.place" data-us-home="/"></span><span class="us-trail">Help ·</span><a href="/">Open the app</a></div>
+<div id="hdend" data-us-globals><a data-us="help" href="/help/">?</a></div></header>
+<main>
 <h1>How do I open a STEP file online without installing CAD?</h1>
 <p class="lead"><strong>Your file stays on your device.</strong> cad.place reads it in your browser and never uploads it.</p>
 <ol>
@@ -25,5 +31,6 @@
 <p>cad.place also opens meshes (STL, OBJ, PLY, OFF, 3MF, glTF, GLB), 2D drawings (DXF, DWG) and a <code>.zip</code> holding any of them. It is free and needs no account.</p>
 <h2>Open a file that is online</h2>
 <p>Add the file's address after <code>?src=</code>: <code>https://cad.place/?src=https://example.com/part.step</code>. The site that holds the file must allow it to be read from another page (CORS). When it does not, cad.place says so, and you can download the file and drop it on the page instead.</p>
+</main>
 </body>
 </html>

@@ -34,11 +34,8 @@
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   /* (its content on the main column's left edge: R99-9) */
-  /* (the bar is the family's, theme.css .us-bar; only this page's trail is styled here) */
+  /* (the bar is the family's, theme.css .us-bar and .us-trail; only this page's link is styled here) */
   #tb > a { color:var(--text); text-decoration:none; font-weight:600; white-space:nowrap; }
-  #tb > .trail { color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  /* (a phone: the trail would be cut to "· C"; the page's h1 says it) */
-  @media (max-width: 480px) { #tb > .trail { display:none; } }
   .lbl { flex:1 1 100%; color:var(--dim); font-size:13px; } /* (the field's name shown, not only spoken: R99-10) */
   main { max-width:1100px; margin:0 auto; padding:16px; }
   @keyframes bootslow { to { visibility:visible; } }
@@ -105,8 +102,9 @@
 </head>
 <body>
 <!-- the family's top bar (useful-static/theme README "The top bar"): the site
-     switcher first, then this page's trail; theme, ? and full screen at the end -->
-<header class="us-bar"><div id="tb" class="us-tb"><span id="siteswitch"></span><a href="./">cad.place</a><span aria-hidden="true" class="trail">·</span><span class="trail">Check a model list</span></div>
+     switcher first, then where this page is and Open the app; theme, ? and
+     full screen at the end -->
+<header class="us-bar"><div id="tb" class="us-tb"><span id="siteswitch"></span><span class="us-trail">Check a model list ·</span><a href="./">Open the app</a></div>
 <div id="hdend" data-us-globals><button id="themebtn" data-us="theme" aria-label="Theme"></button><a data-us="help" href="/help/models-on-your-site#list">?</a></div></header>
 <main>
   <!-- the no-script card, shown at 20 s by the style alone, taken away by check-page.js's last
