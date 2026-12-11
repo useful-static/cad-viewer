@@ -57,8 +57,8 @@ const twoD = once(async () => { [dxfLib, dxfViewLib] = await Promise.all([import
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const STATE_W = 1024;
-// (index.html's head script set html.dark already: an embed in a dark page)
-const BG = rgb(document.documentElement.classList.contains('dark') ? EMBED_DARK_BG : VIEW_BG);
+// the dark ground (an embed's dark is the family dark now, the same ground)
+const BG = rgb(VIEW_BG);
 // Selection tint (cyan; the 4th value is set per frame: 1 = something is
 // selected, so the shaders grey out everything else).
 const HIGHLIGHT = [0.1, 0.78, 1.0];
@@ -2727,21 +2727,11 @@ const GHOST_ALPHA = 0.15;
 const TURN_RAD_S = 0.35; // about 18 s a turn
 const IDLE_MS = 2500;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-// ---------- page theme (light / dark) ----------
-// One choice for the whole page: the chrome (html.light, as the embed's
-// ?theme= paints it) and the view's ground together. No saved choice follows
-// the system; Display > Light stays the view's own override (cadv.bg).
-const themeMq = matchMedia('(prefers-color-scheme: light)');
-const themeLight = () => { const t = getPref('cadv.theme'); return t ? t === 'light' : themeMq.matches; };
-function applyTheme() {
-  if (app.embed) return; // the framing page's theme, painted by the head script
-  const light = themeLight();
-  document.documentElement.classList.toggle('light', light);
-  document.querySelector('meta[name="theme-color"]').content = light ? '#f4f4f2' : '#1d2127';
-  const b = $('themebtn');
-  b.setAttribute('aria-pressed', String(light));
-  b.title = light ? 'Dark mode: a dark page and view (remembered in this browser)' : 'Light mode: a light page and view (remembered in this browser)';
-}
+// ---------- page theme (the family's shared component, theme.js) ----------
+// Theme (window.Theme, vendored from useful-static/theme) owns the page theme:
+// auto/light/dark, data-theme before paint, the glyph toggle. The view's ground
+// follows the resolved theme unless Display > Light (cadv.bg) overrides it.
+const themeLight = () => Theme.resolve(Theme.mode()) === 'light';
 function readLooks() {
   // the view's ground: the saved Light choice, else the page theme (the
   // system's, until the visitor picks one); an embed keeps its own default
@@ -2781,25 +2771,18 @@ function wireLooks() {
     queueFrame();
     announce(app.lightBg ? 'light background' : 'dark background'); // (each toggle said, as Level is: R140-7)
   };
-  // the page theme: the chrome and the view's ground together, remembered;
-  // the Light button stays the view's own override
-  $('themebtn').onclick = () => {
-    const light = !themeLight();
-    setPref('cadv.theme', light ? 'light' : 'dark');
-    setPref('cadv.bg', light ? 'light' : 'dark');
-    app.lightBg = light;
-    applyTheme();
-    press();
-    syncStyleBg();
-    queueFrame();
-    announce(light ? 'light mode' : 'dark mode');
-  };
-  // the system's preference, live, while no saved choice overrides it (the
-  // view too, unless the visitor's own Light choice stands)
-  themeMq.addEventListener?.('change', () => {
-    if (app.embed || getPref('cadv.theme')) return;
-    applyTheme();
+  // the page theme: the shared component's glyph toggle (auto/light/dark).
+  // The view's ground follows the resolved theme unless Light overrides it.
+  Theme.mount($('themebtn'));
+  $('themebtn').addEventListener('click', () => {
     if (!getPref('cadv.bg')) { app.lightBg = themeLight(); press(); syncStyleBg(); queueFrame(); }
+    announce('theme: ' + Theme.mode());
+  });
+  // the system's preference, live, while the theme is auto and no Light
+  // choice stands (Theme follows the system for the chrome; the view too)
+  matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => {
+    if (app.embed || Theme.mode() !== 'auto' || getPref('cadv.bg')) return;
+    app.lightBg = themeLight(); press(); syncStyleBg(); queueFrame();
   });
   $('ghost').onclick = () => {
     app.ghostHidden = !app.ghostHidden;
@@ -8714,8 +8697,7 @@ async function main() {
   setStatus('init', 'starting GPU');
   $('export').disabled = true; // a browser may restore the last page's state
   setupEmbed(); // ?embed=1: before the first layout, so it never shows the toolbar
-  readLooks(); // the light background before the first frame
-  applyTheme(); // the page theme, as the head script painted it
+  readLooks(); // the light background before the first frame (theme.js booted the page theme)
   updateButtons();
   wireHelp();
   // A file chosen or dropped while the GPU starts (Open… works from the

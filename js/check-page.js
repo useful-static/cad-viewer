@@ -239,6 +239,7 @@ $('form').onsubmit = (ev) => {
   run(urls);
 };
 if (given.length) run(given);
+Theme.mount($('themebtn')); // the family's shared theme toggle (theme.js)
 // (the module's last statement: js/boot-check.js's sign the check started -- r74 A4)
 window.__checkStarted = true;
 document.getElementById('bootslow')?.remove(); // (check.html's no-script card: r76 Q4)

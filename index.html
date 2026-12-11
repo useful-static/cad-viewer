@@ -8,15 +8,15 @@
      from any site (a ?list= or ?src= names them), since a model list is data
      and nothing it carries is ever run or written as HTML. No plugins, no
      <base>, no forms. The inline <style> below needs 'unsafe-inline'; the one
-     inline script (the first paint: the embed's frame, the page theme) is
-     allowed by its hash alone. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-rVa6FTQSrhqzHHbhI0P7zR2biMQhVSZswpLkBEGnMrE=' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src * data: blob:; img-src * data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+     inline script (the embed's frame) is allowed by its hash alone. The page
+     theme boots from the external theme.js ('self'). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-XJYLSvqil3NfpK07UXQOHv+DcvRSLoDQb3qP9OjG1HY=' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src * data: blob:; img-src * data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <!-- a link's address never leaves with more than this site's origin -->
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cad.place — view STEP, IGES and BREP files in your browser</title>
 <meta name="description" content="Free online 3D CAD viewer for STEP, IGES and BREP assemblies. Runs in your browser with WebGPU or WebGL; your file is opened locally and never uploaded. Parts tree, section planes, isolate and hide.">
-<meta name="theme-color" content="#1d2127">
+<meta name="theme-color" content="#0f1115">
 <link rel="canonical" href="https://cad.place/">
 <meta property="og:site_name" content="Useful Static">
 <meta property="og:url" content="https://cad.place/">
@@ -29,6 +29,9 @@
 "sameAs":["https://github.com/useful-static/cad-viewer"],
 "publisher":{"@type":"Organization","name":"Useful Static","url":"https://known.name/"}}
 </script>
+<!-- the family's shared theme tokens (useful-static/theme, vendored verbatim):
+     colour by role, dark/light/auto. theme.js below boots the page theme. -->
+<link rel="stylesheet" href="theme.css">
 <!-- a link preview's title and words (no picture: the page is static, so it
      could not show the linked model, and a fixed one would mislead) -->
 <meta property="og:type" content="website">
@@ -87,54 +90,47 @@
 <link rel="modulepreload" href="js/tour-sight.js">
 <link rel="modulepreload" href="js/renderer-webgl.js">
 <link rel="modulepreload" href="js/face-order.js">
-<!-- Before first paint: in another page's frame (?embed=1), the embed layout
-     and ?theme=light|dark, the framing page's theme (the light view and a
-     light frame; dark is the default). Standalone, the page theme: the saved
-     choice (cadv.theme), else the system's light preference -- the same
-     reading main.js applies, so a slow link never paints the wrong theme
-     first. Applied by main.js alone, a slow link showed the whole desktop
-     toolbar, dark, for as long as the scripts took. The CSP allows this one
-     inline script by its hash: a change to it is a change to the hash
-     (tests/test-embed-early.mjs checks the two agree). -->
-<script>try{var q=new URLSearchParams(location.search),c=document.documentElement.classList;if(q.get("embed")==="1"){c.add("embed");if(q.get("theme")==="light")c.add("light");else if(q.get("theme")==="dark")c.add("dark")}else{var t=null;try{t=localStorage.getItem("cadv.theme")}catch(e){}if(t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches))c.add("light")}}catch(e){}</script>
+<!-- Before first paint: theme.js (the family's shared component, vendored from
+     useful-static/theme) boots the page theme from the saved choice (cadv.theme),
+     else the system, setting data-theme before the first paint so a slow link
+     never flashes the wrong theme. In another page's frame (?embed=1) the host's
+     ?theme=light|dark wins (dark the default): theme.js defers there and the
+     inline script below sets the frame. The CSP allows that one inline script by
+     its hash: a change to it is a change to the hash (tests/test-embed-early.mjs
+     checks the two agree). -->
+<script src="theme.js" data-key="cadv.theme"></script>
+<script>try{var q=new URLSearchParams(location.search);if(q.get("embed")==="1"){var r=document.documentElement;r.classList.add("embed");var t=q.get("theme");t=(t==="light"||t==="dark")?t:"dark";r.setAttribute("data-theme",t);r.setAttribute("data-theme-resolved",t)}}catch(e){}</script>
 <style>
-  /* --acc fills and borders; --acc-text is the accent as small text (the
-     orange on white is 2.3:1, so the light theme darkens it); --field is a
-     text field's ground; accent-color gives the checkboxes and sliders the
-     accent instead of the browser's blue */
-  :root { --bg:#1d2127; --panel:#252a32; --line:#343b46; --fg:#d8dde5; --dim:#8c95a3; --acc:#ff8c1a; --acc-text:var(--acc);
-    --ring:var(--acc); --field:#1b1f25; color-scheme:dark; accent-color:var(--acc); }
-  /* ?embed=1&theme=light (the head script): a light frame over the light view
-     (--bg is the paper the view draws on, styles.js PAPER) */
-  html.light { --bg:#f4f4f2; --panel:#ffffff; --line:#d0d5dc; --fg:#1d2127; --dim:#5b6472; --acc-text:#b35a00; --ring:#b35a00; --field:#ffffff; color-scheme:light; }
-  html.light :is(button, select, label.btn, a.btn) { background:#eef0f3; }
-  /* a toggle that is on, in the light frame: the dark theme's brown fill lost
-     to the rule above and left its pale text at 1.16:1 */
-  html.light button[aria-pressed=true] { background:#ffe9d4; border-color:#b35a00; color:#7a3d00; }
-  @media (hover: hover) { html.light :is(button:not(:disabled, .primary), label.btn, a.btn):hover { border-color:#9aa3af; } } /* (no hover left on a tapped button: R92-6) */
-  html.light :is(#stage > #hdend, #embedbar) :is(button, a.btn) { background:rgba(255,255,255,.9); }
-  html.light #helpbtn[aria-expanded=true], html.light #stage > #hdend #helpbtn[aria-expanded=true] { background:#dfe3e8; border-color:#9aa3af; }
-  html.light button[aria-pressed=true]:focus-visible { outline-offset:2px; } /* (the ring is the pressed edge's colour) */
-  html.light #helppop kbd { background:#eef0f3; border-color:#b8bfc8; }
-  html.light #tourcard { background:rgba(255,255,255,.96); box-shadow:0 8px 24px rgba(15,23,42,.18); }
-  html.light #embedhint { background:rgba(255,255,255,.92); box-shadow:0 0 0 1px var(--line); }
-  html.light .pbar { background:#e2e6eb; }
-  html.light #stage .card { box-shadow:0 8px 30px rgba(15,23,42,.18); }
-  html.light #stage .card .err { color:#c62828; } /* (the dark theme's pink was 2.51:1 on white: R125-2) */
-  /* ?embed=1&theme=dark: the framing page's dark, a slate ground (the view
-     draws on it too: styles.js EMBED_DARK_BG), in place of the viewer's own
-     neutral dark; a page that passes no theme keeps the viewer's */
-  html.dark { --bg:#0f172a; --panel:#1e293b; --line:#334155; --fg:#e2e8f0; --dim:#94a3b8; --field:#0f172a; }
-  html.dark :is(button, select, label.btn, a.btn) { background:#273449; }
-  html.dark button[aria-pressed=true] { background:#4a3420; color:#ffd9b0; } /* (on: the same fill as the viewer's own dark) */
-  @media (hover: hover) { html.dark :is(button:not(:disabled, .primary), label.btn, a.btn):hover { border-color:#64748b; } }
-  /* (the primary button the accent's in either embed theme: View in 3D was dark text on slate, 1.29:1 -- R124-1) */
-  html:is(.light, .dark) :is(button, a).primary { background:var(--acc); border-color:var(--acc); color:#1d2127; }
-  html.dark :is(#stage > #hdend, #embedbar) :is(button, a.btn) { background:rgba(30,41,59,.88); }
-  html.dark #tourcard { background:rgba(30,41,59,.95); }
-  html.dark #embedhint { background:rgba(15,23,42,.88); }
-  html.dark .pbar { background:#273449; }
-  html.dark #stage:not([data-bg="paper"]) .mlabel { background:rgba(15,23,42,.92); } /* (the slate frame's, as the hover note: R125-7) */
+  /* The family palette (theme.css, useful-static/theme) by role; cad's own
+     names alias it so the viewer's CSS reads --bg/--fg/--dim/--acc/--ring/
+     --field as before. --acc-text is the accent as small text, darkened in
+     light for contrast; --field is a text field's ground; accent-color gives
+     the checkboxes and sliders the accent instead of the browser's blue. */
+  :root { --bg:var(--ground); --fg:var(--ink); --dim:var(--ink-dim); --acc:var(--accent); --acc-text:var(--accent);
+    --ring:var(--accent); --field:var(--fill); accent-color:var(--accent); }
+  /* light: the paper frame over the light view (--bg is the paper the view
+     draws on, styles.js PAPER). data-theme-resolved is the shared component's
+     resolved mode (auto included); the embed's ?theme=light sets it too. */
+  [data-theme-resolved="light"] { --acc-text:#c62828; --ring:#c62828; }
+  [data-theme-resolved="light"] :is(button, select, label.btn, a.btn) { background:var(--fill); }
+  /* a toggle that is on, in the light frame: the accent's soft fill and its
+     darkened text (the pale fill would leave the accent under 4.5:1) */
+  [data-theme-resolved="light"] button[aria-pressed=true] { background:var(--accent-soft); border-color:#c62828; color:#b3261e; }
+  @media (hover: hover) { [data-theme-resolved="light"] :is(button:not(:disabled, .primary), label.btn, a.btn):hover { border-color:var(--line-strong); } } /* (no hover left on a tapped button: R92-6) */
+  [data-theme-resolved="light"] :is(#stage > #hdend, #embedbar) :is(button, a.btn) { background:rgba(255,255,255,.9); }
+  [data-theme-resolved="light"] #helpbtn[aria-expanded=true], [data-theme-resolved="light"] #stage > #hdend #helpbtn[aria-expanded=true] { background:var(--fill); border-color:var(--line-strong); }
+  [data-theme-resolved="light"] button[aria-pressed=true]:focus-visible { outline-offset:2px; } /* (the ring is the pressed edge's colour) */
+  [data-theme-resolved="light"] #helppop kbd { background:var(--fill); border-color:var(--line-strong); }
+  [data-theme-resolved="light"] #tourcard { background:rgba(255,255,255,.96); box-shadow:0 8px 24px rgba(15,23,42,.18); }
+  [data-theme-resolved="light"] #embedhint { background:rgba(255,255,255,.92); box-shadow:0 0 0 1px var(--line); }
+  [data-theme-resolved="light"] .pbar { background:var(--fill); }
+  [data-theme-resolved="light"] #stage .card { box-shadow:0 8px 30px rgba(15,23,42,.18); }
+  [data-theme-resolved="light"] #stage .card .err { color:#c62828; } /* (the dark theme's pink was 2.51:1 on white: R125-2) */
+  /* the primary button carries the accent in either mode (white text on the
+     brand red: View in 3D was dark text on slate, 1.29:1 -- R124-1). The
+     embed's ?theme=dark is the family dark now, the same as the viewer's own,
+     so the slate frame's own overrides are gone. */
+  :is(button, a).primary { background:var(--acc); border-color:var(--acc); color:#fff; }
   /* until main.js has something of its own to show (html.started) the viewer says it is coming, and
      until it has run (html.booted) the toolbar waits unseen: on a slow link its menus lay flat in
      two rows of presses that did nothing for 8 s (high R133-1; the embed's alone said it) */
@@ -148,7 +144,7 @@
   /* and a sweeping bar under it, CSS alone: on a slow connection the words stood still for 6-11 s before
      the code was in (R175-4) */
   html:not(.started) #stage::after { content:""; position:absolute; left:50%; top:calc(50% + 18px); width:160px; height:4px; margin-left:-80px;
-    border-radius:2px; background:#313844 linear-gradient(90deg, transparent, var(--acc), transparent) no-repeat; background-size:40% 100%;
+    border-radius:2px; background:var(--line-strong) linear-gradient(90deg, transparent, var(--acc), transparent) no-repeat; background-size:40% 100%;
     animation:bootsweep 1.4s ease-in-out infinite; }
   @keyframes bootsweep { from { background-position:-60% 0; } to { background-position:160% 0; } }
   @media (prefers-reduced-motion: reduce) { html:not(.started) #stage::after { animation:none; background-size:100% 100%; opacity:.5; } }
@@ -175,12 +171,12 @@
   header .title { font-weight:600; margin-right:8px; color:inherit; text-decoration:none; white-space:nowrap; flex-shrink:0; }
   @media (hover: hover) { header a.title:hover { text-decoration:underline; } } /* (the name links home) */
   #tb.notitle .title { display:none; } /* (main.js refold: the row had no room for it) */
-  button, select, label.btn, a.btn { background:#313844; color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:3px 8px; font:inherit; cursor:pointer; }
-  @media (hover: hover) { button:not(:disabled):hover, label.btn:hover, a.btn:hover { border-color:#566173; } } /* (a greyed button stays still: R122-9) */
+  button, select, label.btn, a.btn { background:var(--fill); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:3px 8px; font:inherit; cursor:pointer; }
+  @media (hover: hover) { button:not(:disabled):hover, label.btn:hover, a.btn:hover { border-color:var(--line-strong); } } /* (a greyed button stays still: R122-9) */
   a.btn { text-decoration:none; }
   a.btn[hidden] { display:none; }
   button:disabled { opacity:.4; cursor:default; }
-  button[aria-pressed=true] { background:#4a3420; border-color:var(--acc); color:#ffd9b0; } /* a toggle that is on */
+  button[aria-pressed=true] { background:var(--accent-soft); border-color:var(--acc); color:color-mix(in srgb, var(--accent) 45%, white); } /* a toggle that is on */
   .secval { color:var(--dim); font-variant-numeric:tabular-nums; min-width:0; }
   .secval:empty { display:none; }
   .sep { width:1px; align-self:stretch; background:var(--line); margin:0 4px; }
@@ -198,11 +194,10 @@
   body.embedmax #fullscreen { display:none !important; }
   /* the buttons over the view (an embed's ? and Full screen, its Fit and Open
      in cad.place): one translucent style and height (a near miss starts a drag) */
-  :is(#stage > #hdend, #embedbar) :is(button, a.btn) { background:rgba(37,42,50,.85); min-width:32px; min-height:32px; }
+  :is(#stage > #hdend, #embedbar) :is(button, a.btn) { background:color-mix(in srgb, var(--panel) 85%, transparent); min-width:32px; min-height:32px; }
   #helpbtn { font-weight:600; }
   /* open: the open-menu grey, over the view too (an embed's overlay fill has two ids) */
-  #helpbtn[aria-expanded=true], #stage > #hdend #helpbtn[aria-expanded=true] { background:#3a4250; border-color:#566173; }
-  html.dark #stage > #hdend #helpbtn[aria-expanded=true] { background:#334155; border-color:#64748b; }
+  #helpbtn[aria-expanded=true], #stage > #hdend #helpbtn[aria-expanded=true] { background:var(--line-strong); border-color:color-mix(in srgb, var(--ink) 28%, var(--line-strong)); }
   /* the box: under ?, at its right edge (main.js sets top and right) */
   #helppop { position:fixed; z-index:10; width:min(560px, calc(100vw - 16px)); max-height:calc(100dvh - 64px); overflow:auto;
     padding:10px 12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.45);
@@ -254,7 +249,7 @@
   .menu.folded { display:inline-flex; }
   .menu.folded > .menu-btn { display:inline-flex; align-items:center; }
   .menu.folded > .menu-panel { display:none; }
-  .menu.folded.open > .menu-btn { background:#3a4250; border-color:#566173; }
+  .menu.folded.open > .menu-btn { background:var(--line-strong); border-color:color-mix(in srgb, var(--ink) 28%, var(--line-strong)); }
   .menu.folded.open > .menu-panel { display:flex; flex-wrap:wrap; gap:6px; position:fixed; z-index:10;
     width:max-content; max-width:calc(100vw - 16px); padding:8px; background:var(--panel);
     border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.45); }
@@ -314,20 +309,18 @@
   /* Number-key hints: in the open View panel only (the row keeps its width),
      and not on a touch-only device (no keyboard to press them on) */
   kbd, .kbdnote { display:none; }
-  .menu.folded kbd { display:inline-block; margin-left:6px; padding:0 4px; border:1px solid #566173; border-radius:3px;
+  .menu.folded kbd { display:inline-block; margin-left:6px; padding:0 4px; border:1px solid color-mix(in srgb, var(--ink) 28%, var(--line-strong)); border-radius:3px;
     color:var(--fg); font:11px/15px ui-monospace, monospace; } /* (dim on the button fill was 3.9:1) */
   .menu.folded .kbdnote { display:block; flex-basis:100%; color:var(--dim); font-size:12px; }
   .menu.folded .kbdnote kbd { margin:0 4px 0 0; }
   @media (any-pointer: coarse) and (not (any-pointer: fine)) { .menu.folded :is(kbd, .kbdnote) { display:none; } }
-  /* Full screen and the page theme: icons, in #hdend */
+  /* Full screen: an icon, in #hdend. The page theme is the shared component's
+     glyph toggle (A / sun / moon), styled by theme.css's .theme-toggle. */
   #fullscreen[hidden] { display:none; }
-  :is(#fullscreen, .maxopen, #themebtn) svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  :is(#fullscreen, .maxopen) svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   #fullscreen .fs-off, #fullscreen[aria-pressed=true] .fs-on { display:none; }
   #fullscreen[aria-pressed=true] .fs-off { display:inline; }
-  /* the theme icon: the moon while dark, the sun while light (pressed) */
-  #themebtn .theme-sun, #themebtn[aria-pressed=true] .theme-moon { display:none; }
-  #themebtn[aria-pressed=true] .theme-sun { display:inline; }
-  @media (any-pointer: coarse) { #hdend :is(button, a.btn) { min-width:40px; min-height:40px; padding:6px 8px; } :is(#fullscreen, .maxopen, #themebtn) svg { width:20px; height:20px; } }
+  @media (any-pointer: coarse) { #hdend :is(button, a.btn) { min-width:40px; min-height:40px; padding:6px 8px; } :is(#fullscreen, .maxopen) svg { width:20px; height:20px; } }
   /* The options bar along the bottom of the 3D view: one row per tool that
      is on. Each row scrolls sideways where it is too narrow (wraps in the
      narrow layout, below); its frame (.opt,
@@ -488,7 +481,7 @@
   /* (the floor counts the phone's row under the bars too: a step's bar lifted the card's buttons 57 px, R182-4) */
   #tourcard { position:absolute; left:12px; bottom:calc(12px + max(var(--optbar-h, 0px), var(--tour-floor, 0px) + var(--thumb-h, 0px))); z-index:2;
     width:min(440px, calc(100% - 24px)); box-sizing:border-box; padding:10px 12px; border:1px solid var(--line); border-radius:10px;
-    background:rgba(37,42,50,.94); box-shadow:0 8px 24px rgba(0,0,0,.45); color:var(--fg); font-size:13px;
+    background:color-mix(in srgb, var(--panel) 94%, transparent); box-shadow:0 8px 24px rgba(0,0,0,.45); color:var(--fg); font-size:13px;
     max-height:min(50%, calc(100% - 24px - max(var(--optbar-h, 0px), var(--tour-floor, 0px) + var(--thumb-h, 0px)))); display:flex; flex-direction:column; }
   #tourcard > * { flex:none; }
   #tourcard #tourbody { flex:0 1 auto; overflow:auto; min-height:0; touch-action:pan-y; overscroll-behavior:contain; } /* (sideways is the card's swipe: R154-2) */ /* (a long caption scrolls, title and buttons kept: R70-2) */
@@ -548,7 +541,7 @@
   #testeps .tename { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   /* (a stand-in name, and the title field's placeholder that repeats it: R74-5, at 4.5:1 -- R79-2) */
   #testeps .tename.untitled, #touredit input::placeholder { color:#aab3bf; opacity:1; } #testeps .tename.untitled { font-style:italic; }
-  html.light #testeps .tename.untitled { color:var(--dim); } html.light #touredit input::placeholder { color:var(--dim); } /* (a pseudo-element is not allowed in :is(): R80-4) */
+  [data-theme-resolved="light"] #testeps .tename.untitled { color:var(--dim); } [data-theme-resolved="light"] #touredit input::placeholder { color:var(--dim); } /* (a pseudo-element is not allowed in :is(): R80-4) */
   #testeps li button:not(.tename) { padding:3px 6px; } /* (the height of the step name beside it) */
   #touredit #tesave, #touredit #telink { padding:3px 8px; } /* (one height with Preview: R155-7) */
   #touredit .terow label { display:inline-flex; align-items:center; gap:4px; } /* (Loop's box on its word's line) */
@@ -671,7 +664,7 @@
   #holes .holesscroll { max-height:40vh; overflow:auto; scrollbar-width:thin; } /* (one scrollbar style in the panel: round 17 R17-4) */
   #holes thead th { position:sticky; top:0; background:var(--panel); }
   #holes td, #holes th { padding:1px 4px; text-align:left; border-bottom:1px solid var(--line); }
-  #holes tr.pick td { background:#3a4250; }
+  #holes tr.pick td { background:var(--line-strong); }
   #holes tbody tr { cursor:pointer; }
   /* a small button beside a heading or a value: one style (the hole table's
      Copy and × were full size) */
@@ -823,7 +816,7 @@
     #empty h2 { margin-top:0; }
   }
   #stage.drop #progress { display:none; }
-  .pbar { height:8px; border-radius:4px; background:#313844; overflow:hidden; margin:12px 0 8px; }
+  .pbar { height:8px; border-radius:4px; background:var(--line-strong); overflow:hidden; margin:12px 0 8px; }
   #pfill { height:100%; width:0; background:var(--acc); border-radius:4px; transition:width .2s; }
   /* unknown length (tessellation, a stream with no size): a sweeping segment */
   .pbar.busy #pfill { width:30%; animation:sweep 1.4s ease-in-out infinite; }
@@ -846,7 +839,7 @@
   /* a chip under the words wherever they stand (over a lime part a tour's
      touch hint was 2.5:1) */
   #hover:not(:empty) { background:rgba(29,33,39,.8); padding:1px 6px; border-radius:4px; }
-  html.dark #hover:not(:empty) { background:rgba(15,23,42,.8); } /* (the slate frame's own) */
+  [data-theme-resolved="dark"] #hover:not(:empty) { background:color-mix(in srgb, var(--ground) 80%, transparent); } /* (the slate frame's own) */
   /* (a drawing is on paper too: its notices were the dark view's grey, 2.9:1) */
   :is(#stage[data-bg="paper"], body.mode2d #stage) #hover { color:#222; text-shadow:none; }
   :is(#stage[data-bg="paper"], body.mode2d #stage) #hover:not(:empty) { background:rgba(255,255,255,0.9); padding:1px 6px; border-radius:4px; box-shadow:0 0 0 1px #d0d0cc; }
@@ -1018,7 +1011,7 @@
     #stage { grid-row:2; grid-column:1; }
     #panelbtn { display:inline-flex; align-items:center; justify-content:center; gap:5px; }
     /* open: the grey of an open menu (a disclosure), not a pressed tool's orange */
-    body.panel-open #panelbtn { background:#3a4250; border-color:#566173; }
+    body.panel-open #panelbtn { background:var(--line-strong); border-color:color-mix(in srgb, var(--ink) 28%, var(--line-strong)); }
     /* (z 5 and its scrim 4: over the view's tour maker (3) and card (2), under the help box (10) and
        the picture toast (6) -- R70-1, R71-1, R71-2) */
     aside { grid-row:2; grid-column:1; z-index:5; justify-self:start; width:min(86vw, 340px); height:100%;
@@ -1130,7 +1123,7 @@
     <div class="menu-panel" id="showpanel" aria-label="Show">
       <button id="isolate" title="Show only the selected parts (I)" aria-keyshortcuts="I" disabled>Isolate</button><button id="hide" title="Hide the selected parts (H)" aria-keyshortcuts="H" disabled>Hide</button><button id="showall" title="Show every hidden part (A)" aria-keyshortcuts="A" disabled>Show all</button><button id="undo" title="Undo the last step: Hide, Isolate, Show all, a checkbox, Colour, Paint or Reset; while measuring, the last measurement (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
     </div></div>
-</div><div id="hdend"><button id="themebtn" aria-pressed="false" aria-label="Light mode" title="Light mode: a light page and view (remembered in this browser)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="theme-moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/><path class="theme-sun" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg></button><button id="helpbtn" aria-expanded="false" aria-controls="helppop" aria-keyshortcuts="?" title="Controls, shortcuts and graphics (?)">?</button><button id="fullscreen" aria-pressed="false" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fs-off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button></div></header>
+</div><div id="hdend"><button id="themebtn" aria-label="Theme"></button><button id="helpbtn" aria-expanded="false" aria-controls="helppop" aria-keyshortcuts="?" title="Controls, shortcuts and graphics (?)">?</button><button id="fullscreen" aria-pressed="false" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fs-off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button></div></header>
 <aside id="parts" aria-label="Parts">
   <div id="info" hidden>
     <!-- where positions are measured from: the model, or a part chosen with

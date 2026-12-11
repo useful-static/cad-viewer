@@ -45,12 +45,15 @@ export const styleFor = (choice) => (styleById(choice) ? choice : DEFAULT_STYLE)
 // the caller says so on #hover.
 export const toggleEdges = (id) => ({ shaded: 'edges', edges: 'shaded' }[id] || null);
 
+// the drawing paper: a deliberate warm exception to the family light ground
+// (#f4f5f7) — the paper styles' edge colours are contrast-tuned for it
+// (tests/test-styles.mjs pins the figures)
 export const PAPER = '#f4f4f2';
-// the dark view's background (the shaded styles, the dark ground)
-export const VIEW_BG = '#1d2127';
-// an embed's dark when the framing page asks for it (?embed=1&theme=dark,
-// index.html's html.dark): the slate the page is painted in
-export const EMBED_DARK_BG = '#0f172a';
+// the dark view's background (the shaded styles, the dark ground): the family
+// ground (theme.css --ground), so the canvas blends with the page
+export const VIEW_BG = '#0f1115';
+// an embed's dark (?embed=1&theme=dark) is the family dark now, the same ground
+export const EMBED_DARK_BG = '#0f1115';
 export const CUT_FILL = '#b8b8b2';
 
 // Paper edge colours by state: [visible, hidden]. Each state keeps hidden

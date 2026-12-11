@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// index.html's one inline script -- the first paint: the embed's frame
-// (html.embed, html.light/dark from ?embed=1&theme=) and the standalone page
-// theme (html.light from the saved cadv.theme, else the system's light
-// preference) -- against the page's Content-Security-Policy, which allows it
-// by its hash alone, and against main.js's own reading of the same:
+// The first paint, now the family's shared theme (useful-static/theme, vendored
+// as theme.css + theme.js): index.html's one inline script sets only the embed's
+// frame (html.embed + data-theme from ?embed=1&theme=, dark the default), and
+// theme.js boots the standalone page theme (the saved cadv.theme, else the
+// system) before paint. This checks the inline script against the CSP hash that
+// allows it, theme.js's boot against stand-ins, and main.js's reading of both:
 //   node tests/test-embed-early.mjs   (exit 0 = all pass)
 //
 // Must-fire arm: a changed script with the old hash is reported, so a pass
@@ -18,6 +19,7 @@ import { test, done } from './harness.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
+const themejs = readFileSync(join(root, 'theme.js'), 'utf8');
 
 const inlineScripts = (h) => [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const cspHashes = (h) => {
@@ -40,52 +42,74 @@ test('must fire: an edited script with the old hash is refused', () => {
   assert.equal(unallowed(edited).length, 1);
 });
 
-// the script, run against stand-ins per address, saved choice and system
-function classesFor(search, { stored = null, systemLight = false, storageOff = false } = {}) {
-  const list = new Set();
-  const document = { documentElement: { classList: { add: (c) => list.add(c) } } };
+// the embed inline script, run against a stand-in document: the class it adds
+// and the data-theme it sets (the host page's theme; dark the default)
+function embedFor(search) {
+  const classes = new Set(); const attrs = {};
+  const document = { documentElement: { classList: { add: (c) => classes.add(c) },
+    setAttribute: (k, v) => { attrs[k] = v; } } };
   const location = { search };
-  const localStorage = storageOff
-    ? { getItem() { throw new Error('storage off'); } }
-    : { getItem: (k) => (k === 'cadv.theme' ? stored : null) };
-  const matchMedia = (q) => ({ matches: q === '(prefers-color-scheme: light)' && systemLight });
-  new Function('document', 'location', 'URLSearchParams', 'localStorage', 'matchMedia',
-    inlineScripts(html)[0])(document, location, URLSearchParams, localStorage, matchMedia);
-  return [...list].sort();
+  new Function('document', 'location', 'URLSearchParams', inlineScripts(html)[0])(document, location, URLSearchParams);
+  return { classes: [...classes].sort(), theme: attrs['data-theme'] ?? null, resolved: attrs['data-theme-resolved'] ?? null };
 }
 
-test('embed and theme: the classes the first paint gets', () => {
-  assert.deepEqual(classesFor(''), []);
-  assert.deepEqual(classesFor('?src=x.cadmesh.gz'), []);
-  assert.deepEqual(classesFor('?theme=light'), []); // a theme is the frame's only
-  assert.deepEqual(classesFor('?embed=1'), ['embed']);
-  assert.deepEqual(classesFor('?embed=1&theme=dark'), ['dark', 'embed']);
-  assert.deepEqual(classesFor('?theme=dark'), []);
-  assert.deepEqual(classesFor('?embed=1&theme=light'), ['embed', 'light']);
-  assert.deepEqual(classesFor('?embed=1&theme=LIGHT'), ['embed']);
+test('the embed frame: html.embed and the host theme (dark the default)', () => {
+  assert.deepEqual(embedFor(''), { classes: [], theme: null, resolved: null });
+  assert.deepEqual(embedFor('?src=x.cadmesh.gz'), { classes: [], theme: null, resolved: null });
+  assert.deepEqual(embedFor('?theme=light'), { classes: [], theme: null, resolved: null }); // a theme is the frame's only
+  assert.deepEqual(embedFor('?embed=1'), { classes: ['embed'], theme: 'dark', resolved: 'dark' });
+  assert.deepEqual(embedFor('?embed=1&theme=light'), { classes: ['embed'], theme: 'light', resolved: 'light' });
+  assert.deepEqual(embedFor('?embed=1&theme=dark'), { classes: ['embed'], theme: 'dark', resolved: 'dark' });
+  assert.deepEqual(embedFor('?embed=1&theme=LIGHT'), { classes: ['embed'], theme: 'dark', resolved: 'dark' }); // not a mode: the default
 });
 
-test('the standalone page theme: the saved choice, else the system', () => {
-  assert.deepEqual(classesFor('', { stored: 'light' }), ['light']);
-  assert.deepEqual(classesFor('?src=x', { stored: 'light' }), ['light']);
-  assert.deepEqual(classesFor('', { stored: 'dark', systemLight: true }), []); // the choice beats the system
-  assert.deepEqual(classesFor('', { systemLight: true }), ['light']);
-  assert.deepEqual(classesFor('', { systemLight: false }), []);
-  assert.deepEqual(classesFor('', { storageOff: true, systemLight: true }), ['light']); // storage off, the system still read
-  // an embed keeps the framing page's theme: neither the saved choice nor the system paints it
-  assert.deepEqual(classesFor('?embed=1', { stored: 'light', systemLight: true }), ['embed']);
-  assert.deepEqual(classesFor('?embed=1&theme=dark', { stored: 'light', systemLight: true }), ['dark', 'embed']);
+// theme.js's standalone boot, run against stand-ins: data-theme is the choice
+// (absent = auto), data-theme-resolved what it paints. An embed defers to the host.
+function bootFor({ stored = null, systemLight = false, embed = false, storageOff = false } = {}) {
+  const attrs = {};
+  const document = {
+    documentElement: {
+      classList: { add() {} },
+      setAttribute: (k, v) => { attrs[k] = v; },
+      removeAttribute: (k) => { delete attrs[k]; },
+    },
+    querySelector: () => null,
+    currentScript: { getAttribute: (k) => (k === 'data-key' ? 'cadv.theme' : null) },
+  };
+  const location = { search: embed ? '?embed=1' : '' };
+  const localStorage = storageOff
+    ? { getItem() { throw new Error('storage off'); }, setItem() {}, removeItem() {} }
+    : { getItem: (k) => (k === 'cadv.theme' ? stored : null), setItem() {}, removeItem() {} };
+  const matchMedia = (q) => ({ matches: q === '(prefers-color-scheme: light)' && systemLight, addEventListener() {} });
+  const window = { matchMedia };
+  new Function('document', 'location', 'URLSearchParams', 'localStorage', 'matchMedia', 'window', themejs)(
+    document, location, URLSearchParams, localStorage, matchMedia, window);
+  return { theme: attrs['data-theme'] ?? null, resolved: attrs['data-theme-resolved'] ?? null };
+}
+
+test('theme.js boots the standalone theme: the saved choice, else the system', () => {
+  assert.deepEqual(bootFor({}), { theme: null, resolved: 'dark' }); // auto, system dark
+  assert.deepEqual(bootFor({ systemLight: true }), { theme: null, resolved: 'light' }); // auto follows the system
+  assert.deepEqual(bootFor({ stored: 'light' }), { theme: 'light', resolved: 'light' });
+  assert.deepEqual(bootFor({ stored: 'dark', systemLight: true }), { theme: 'dark', resolved: 'dark' }); // the choice beats the system
+  assert.deepEqual(bootFor({ stored: 'auto', systemLight: true }), { theme: null, resolved: 'light' });
+  assert.deepEqual(bootFor({ storageOff: true, systemLight: true }), { theme: null, resolved: 'light' }); // storage off, the system still read
+  // an embedded instance defers: theme.js neither boots nor sets the theme
+  assert.deepEqual(bootFor({ embed: true, stored: 'light', systemLight: true }), { theme: null, resolved: null });
 });
 
-test('main.js reads the theme the same way (embed ?theme=, standalone cadv.theme / system)', () => {
+test('main.js reads the theme the same way (embed ?theme=, standalone via Theme)', () => {
   const main = readFileSync(join(root, 'js', 'main.js'), 'utf8');
-  // the view's own ground follows html.dark, which only the script sets
-  assert.match(main, /const BG = rgb\(document\.documentElement\.classList\.contains\('dark'\) \? EMBED_DARK_BG : VIEW_BG\);/);
+  // the dark ground is the family ground (an embed's dark is the same now)
+  assert.match(main, /const BG = rgb\(VIEW_BG\);/);
+  assert.match(main, /const themeLight = \(\) => Theme\.resolve\(Theme\.mode\(\)\) === 'light';/);
+  // the embed's ?theme= still wins for the view's ground
   assert.match(main, /const theme = app\.embed \? embedParams\.get\('theme'\) : null;/);
   assert.match(main, /if \(theme === 'light' \|\| theme === 'dark'\) app\.lightBg = theme === 'light';/);
   // the standalone ground: the saved Light choice, else the page theme
   assert.match(main, /app\.lightBg = getPref\('cadv\.bg'\) \? getPref\('cadv\.bg'\) === 'light' : \(!app\.embed && themeLight\(\)\);/);
-  assert.match(main, /const themeLight = \(\) => \{ const t = getPref\('cadv\.theme'\); return t \? t === 'light' : themeMq\.matches; \};/);
+  // the shared component wires the toggle
+  assert.match(main, /Theme\.mount\(\$\('themebtn'\)\);/);
 });
 
 done();

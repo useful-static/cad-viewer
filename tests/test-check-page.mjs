@@ -63,6 +63,7 @@ async function page(query, { entries = [], lists = [], throws = null } = {}) {
   globalThis.location = { href: `http://x/check.html${query ? `?${query}` : ''}`, search: query ? `?${query}` : '' };
   globalThis.history = { replaceState: (s, t, u) => replaced.push(String(u)) };
   globalThis.window = {};
+  globalThis.Theme = { mount() {} }; // the shared theme component (theme.js), stood in
   globalThis.__lc = lc;
   const code = SRC.replace(IMPORT, 'const { checkLists, insertInOrder, summary } = globalThis.__lc;') + `\n// case ${++n}\n`;
   await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
