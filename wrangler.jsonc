@@ -1,8 +1,13 @@
 {
-  // Cloudflare Workers static assets. Build command: ./fetch-deps.sh (stages
-  // the OpenCascade WASM into vendor/, which is not in git). Deploy: npx wrangler deploy.
+  // Cloudflare Workers static assets, served at https://cad.place/.
+  // Build: ./fetch-deps.sh stages the OpenCascade WASM into vendor/ (not in
+  // git). Deployed after a push from a clean export of the pushed commit, which
+  // runs the build command, then uploads the root minus .assetsignore.
   "name": "cad-viewer",
   "compatibility_date": "2026-10-24",
+  "build": {
+    "command": "./fetch-deps.sh"
+  },
   "assets": {
     "directory": "."
   }
