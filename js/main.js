@@ -8526,6 +8526,13 @@ function wireInput() {
       if (!field && app.dxf?.view?.measuring) { e.preventDefault(); $('measundo').click(); } else if (!field && app.measure?.on && (app.measure.pending.length || app.measure.results.length)) { e.preventDefault(); app.measure.undo(); } else if (!field && app.visUndo.length) { e.preventDefault(); undoVisibility(); }
       return;
     }
+    // Ctrl/⌘+O: Open…, as on json.place and pcb.place (the family's keys); not an embed's, which has no Open
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'o' || (nonLatinLetter(e.key) && e.code === 'KeyO'))) {
+      if (app.embed || !$('open') || !$('open').closest('label')?.getClientRects().length) return;
+      e.preventDefault();
+      if (!e.repeat) $('open').click();
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // only fields that take typed text swallow the letters; a focused tree
     // checkbox or button must not disable the shortcuts
@@ -8542,8 +8549,7 @@ function wireInput() {
     // clears first, in its own handler) closes the slide-out, as from its tree
     if (typed && e.key === 'Escape' && panelOpen() && $('parts').contains(t)) { e.preventDefault(); setPanel(false, true); return; }
     if (typed) return;
-    // ? opens and closes the ? box (a typed ?: Shift+/ on most layouts)
-    if (e.key === '?') { e.preventDefault(); if (!e.repeat) setHelp(!helpOpen(), true); return; }
+    // (? presses the ? button: the family's theme.js owns that key on every site)
     // a tour: → / PageDown the next step, ← / PageUp the one before, Esc
     // leaves it (ahead of the camera's arrows; a control's own arrows win)
     if (app.tour && !e.defaultPrevented && !(t.type === 'range' || (t instanceof Node && $('tree').contains(t)))) {
