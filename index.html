@@ -32,6 +32,7 @@
 <!-- the family's shared theme tokens (useful-static/theme, vendored verbatim):
      colour by role, dark/light/auto. theme.js below boots the page theme. -->
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="switcher.css">
 <!-- a link preview's title and words (no picture: the page is static, so it
      could not show the linked model, and a fixed one would mislead) -->
 <meta property="og:type" content="website">
@@ -99,6 +100,7 @@
      its hash: a change to it is a change to the hash (tests/test-embed-early.mjs
      checks the two agree). -->
 <script src="theme.js" data-key="cadv.theme"></script>
+<script src="switcher.js"></script>
 <script>try{var q=new URLSearchParams(location.search);if(q.get("embed")==="1"){var r=document.documentElement;r.classList.add("embed");var t=q.get("theme");t=(t==="light"||t==="dark")?t:"dark";r.setAttribute("data-theme",t);r.setAttribute("data-theme-resolved",t)}}catch(e){}</script>
 <style>
   /* The family palette (theme.css, useful-static/theme) by role; cad's own
@@ -153,13 +155,14 @@
      shown and pressable (Measure's modes R20-1, Full screen without the API R21-1, Open… with no GPU R21-2) */
   [hidden] { display:none !important; }
   /* no GPU: nothing in the toolbar can act; the card says why (R21-2) */
-  body.nogpu #tb > :not(.title), body.nogpu #empty :is(.drop-hint, .note), body.nogpu #parts, body.nogpu #helppop :is(.hcols, .head),
+  body.nogpu #tb > :not(.title):not(.siteswitch), body.nogpu #empty :is(.drop-hint, .note), body.nogpu #parts, body.nogpu #helppop :is(.hcols, .head),
   body.nogpu #skipview { display:none !important; } /* (R22-4, R23-2, R23-4, R23-5) */
   body.nogpu #backend { background:#4a2a2a; color:#ffc7c7; } /* (not the green of a working renderer: R23-4) */
   body.nogpu #tb { align-self:stretch; } /* (the name level with ?: R23-6) */
   body.nogpu { grid-template-columns:minmax(0, 1fr); } /* (no panel: the card centred over the whole width, R22-4) */
   body.nogpu :is(header, #stage) { grid-column:1 / -1; }
   body.nogpu #tb > .title { display:inline !important; } /* (the page's name in an otherwise empty header, R22-10) */
+  body.nogpu #tb > .siteswitch { display:inline-flex !important; } /* (the switcher is the brand + family navigation: it stays without a GPU) */
   body.nogpu #view { visibility:hidden; } /* (a dead canvas showed white behind the card after a give-up: R170-1) */
   html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; overscroll-behavior-x:none; } /* (a sideways swipe on a panel was the browser's Back: R154-1) */
   body { display:grid; grid-template-columns: 300px 1fr; grid-template-rows: auto 1fr; height:100vh; }
@@ -1050,7 +1053,7 @@
      the 21st (UI organization review rank 9) -->
 <button id="skipview" class="skip">Skip to the 3D view</button>
 <header><div id="tb">
-  <a class="title" href="./">cad.place</a>
+  <span id="siteswitch"></span>
   <!-- narrow layout: an icon, named by aria-label -->
   <button id="panelbtn" aria-expanded="false" aria-controls="parts" aria-label="Parts" title="Parts list"><span aria-hidden="true">☰</span><span class="lbl">Parts</span></button>
   <label class="btn" tabindex="0" role="button">Open…<input id="open" type="file" multiple hidden></label>

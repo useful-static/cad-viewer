@@ -3153,7 +3153,7 @@ function placeThumb() {
     if (t.parentElement !== bar) bar.append(t);
     t.classList.remove('compact');
   } else {
-    if (pb.parentElement === bar) $('tb').querySelector('.title').after(pb);
+    if (pb.parentElement === bar) $('siteswitch').after(pb);
     if (fit.parentElement === bar) fitHome().after(fit);
     if (t.parentElement === bar) fit.after(t);
   }
@@ -8698,6 +8698,7 @@ async function main() {
   $('export').disabled = true; // a browser may restore the last page's state
   setupEmbed(); // ?embed=1: before the first layout, so it never shows the toolbar
   readLooks(); // the light background before the first frame (theme.js booted the page theme)
+  Switcher.mount($('siteswitch'), 'cad.place'); // the family site switcher (switcher.js)
   updateButtons();
   wireHelp();
   // A file chosen or dropped while the GPU starts (Open… works from the
