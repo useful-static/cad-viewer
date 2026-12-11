@@ -40,6 +40,26 @@ Example: `https://cad.place/?src=https://example.com/parts/bracket.step&orient=u
 
 Example: `https://cad.place/?src=https://example.com/parts/bracket.step&backend=webgl2`
 
+## Play a tour: `?tour=`
+
+`?tour=<url of a .cadtour.json>` plays that tour. `?step=` starts at one step of it. With no `?src=`, the tour's own model opens.
+
+Example: `https://cad.place/?tour=https://example.com/models/bracket.cadtour.json&step=2`
+
+## A picture until the model is asked for: `?poster=`
+
+`?poster=<url of an image>` shows that picture until the visitor asks for the model. Use it with `?embed=1`.
+
+Example: `https://cad.place/?embed=1&poster=https://example.com/models/bracket.png&src=https://example.com/models/bracket.step`
+
+## Theme inside a frame: `?theme=`
+
+With `?embed=1`, `?theme=light` or `?theme=dark` sets the frame. Dark is the default there.
+
+## The unit a mesh was made in: `?unit=`
+
+`?unit=mm`, `cm`, `m` or `in` is the unit of a mesh file that stores none, so a link opens it at that size.
+
 ## Embed a model in a page: `?embed=1`
 
 `?embed=1` with `src=` (and any `list=`) shows the model alone for an `<iframe>`: no toolbar or parts panel, with Fit, full screen and a link to open it in cad.place.
