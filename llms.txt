@@ -56,6 +56,12 @@ Example: `https://cad.place/?embed=1&poster=https://example.com/models/bracket.p
 
 With `?embed=1`, `?theme=light` or `?theme=dark` sets the frame. Dark is the default there.
 
+## Add another model: `?add=`
+
+`?add=<url>` adds another model beside the one the page opened. Repeat `?add=` for more than one. `?addat=x,y,z`, in millimetres, places that added model, in the same order as the `?add=` parameters. A relative address is resolved the same way as a relative `?src=`. Clearance between the models is then measured in the viewer. There is no parameter that runs the clearance check.
+
+Example: `https://cad.place/?src=https://example.com/models/case.step&add=https://example.com/models/board.step&addat=0,0,2`
+
 ## The unit a mesh was made in: `?unit=`
 
 `?unit=mm`, `cm`, `m` or `in` is the unit of a mesh file that stores none, so a link opens it at that size.
@@ -73,7 +79,7 @@ Example: `<iframe src="https://cad.place/?embed=1&src=https://example.com/parts/
 - List the holes of the selected parts: diameter, position, and how far apart they are. Copy that table.
 - Measure positions from a selection, such as a board, instead of from the whole model.
 - Mass is the volume times a density: PLA, ABS, PETG, aluminium, steel, brass, FR-4, or a density you type.
-- Add a second model and check the clearance between them.
+- Add a second model with `?add=` (and `?addat=x,y,z` in millimetres) and check the clearance between them in the viewer.
 - Isolate, hide, show all, and undo. Colour by the file, by part name, by assembly, by body, or one colour. Paint faces.
 - Views: Iso, Front, Back, Left, Right, Top, Bottom. Orthographic projection. Treat Z as up.
 - Display: a light background, hidden parts drawn as ghosts, a turntable, walk through the model, and a level orbit.
