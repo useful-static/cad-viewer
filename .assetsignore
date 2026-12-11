@@ -8,3 +8,4 @@ fetch-deps.sh
 stp2mesh.mjs
 tests
 models
+.export-manifest.json
