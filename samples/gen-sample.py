@@ -199,7 +199,8 @@ def make_cooling():
     for k in range(7):
         blade = Pos(fx, fy, fz + 3.5) * Rot(0, 0, 360 / 7 * k) * Pos(9.0, 0, 0) * Rot(28, 0, 0) * Box(8.5, 5.5, 0.8)
         rotor += blade
-    fan = named(frame + rotor, 'Fan', CHIP)
+    # (two solids, each named: as one shape their bodies had no names, "mesh 63" in the parts list)
+    fan = group('Fan', [named(frame, 'Fan frame', CHIP), named(rotor, 'Fan rotor', CHIP)])
     lid_top = BASE_H + LID_H
     fs = Pos(0, 0, lid_top) * Cylinder(2.0, 1.4, align=CEN_XY) + Pos(0, 0, lid_top - 6.0) * Cylinder(1.0, 6.0, align=CEN_XY)
     screws = [named(Pos(fx + dx, fy + dy, 0) * fs, 'Fan screw', STEEL) for dx, dy in FAN_HOLES]

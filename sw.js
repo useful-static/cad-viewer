@@ -10,10 +10,10 @@
 // after one visit got the page and not js/main.js -- a dead page. (The converter, vendor/, is kept
 // once fetched: a STEP file opens offline after one has been converted online.) APP_JS is every
 // file in js/ (tests/test-sw.mjs holds the two to each other)
-const APP_JS = ['boot-check.js', 'box-tree.js', 'cadmesh.js', 'camera.js', 'check-page.js', 'clearance-worker.js', 'clearance.js', 'cli-args.js', 'codepages.js', 'companions.js', 'converter-choice.js', 'crc32.js', 'datum.js',
+const APP_JS = ['assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.js', 'cadmesh.js', 'camera.js', 'check-page.js', 'clearance-worker.js', 'clearance.js', 'cli-args.js', 'codepages.js', 'companions.js', 'converter-choice.js', 'crc32.js', 'datum.js',
   'drawing-svg.js', 'dwg.js', 'dxf-view.js', 'dxf.js', 'early-fetch.js', 'early.js', 'edges-worker.js', 'edges.js', 'export-mesh.js', 'face-order.js', 'formats.js',
-  'import-progress.js', 'list-check.js', 'main.js', 'mat4.js', 'measure-geom.js', 'measure-ui.js', 'mesh-cache.js', 'mesh-formats.js',
-  'model-list.js', 'open-url.js', 'orient.js', 'palettes.js', 'prefs.js', 'raycast.js', 'read-file.js', 'read-worker.js', 'renderer-webgl.js',
+  'import-progress.js', 'list-check.js', 'main.js', 'mass-props.js', 'mat4.js', 'measure-geom.js', 'measure-ui.js', 'mesh-cache.js', 'mesh-formats.js',
+  'model-list.js', 'open-url.js', 'orient.js', 'overlaps-worker.js', 'overlaps.js', 'palettes.js', 'prefs.js', 'raycast.js', 'read-file.js', 'read-worker.js', 'renderer-webgl.js',
   'renderer-webgpu.js', 'same-place.js', 'scene.js', 'snap-worker.js', 'solid.js', 'source-units.js', 'srgb.js', 'step-features.js', 'step-meta.js', 'step-text.js', 'step-worker.js',
   'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour.js', 'tri-distance.js', 'units.js', 'vec3.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
 const SHELL = ['./', 'index.html', 'check.html', 'favicon.svg', 'manifest.webmanifest', ...APP_JS.map((f) => `js/${f}`)];
@@ -62,4 +62,4 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
-// build 4090855ab7b6: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
+// build d5d43865968a: the app's files, hashed by export-public.py (a deploy that changes them changes this file)

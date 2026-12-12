@@ -23,6 +23,8 @@ import { aboveBelow, pastWords, rangesFrom } from './datum.js';
 import { EXPORTS, NOTHING_TO_EXPORT, exportBasis, exportable } from './export-mesh.js';
 import { drawingSVG } from './drawing-svg.js';
 import { createMeasure, TOUCH_ONLY } from './measure-ui.js';
+// (the assembly checks -- js/bom.js, js/mass-props.js, js/overlaps.js -- loaded when first used,
+// as the format readers are: none is needed to show a model; `lazy` below)
 import { copiesOf, mergeModels, sceneUnitsRefusal, modelRanges, modelOfBody, sceneEdgesFacts, staleModels, edgesUsable, turnBox } from './scene.js';
 import { clearance } from './clearance.js';
 import { CUT_FILL, EMBED_DARK_BG, PAPER, STYLES, VIEW_BG, edgePasses, rgb, styleById, styleFor, toggleEdges } from './styles.js';
@@ -3395,7 +3397,11 @@ function focusInPanel(f, wasInTree) {
   if (!f.isConnected) return wasInTree && row && usable(row) ? (row.focus(), true) : false;
   const before = all.filter((e) => e.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING);
   const after = all.filter((e) => e !== f && !before.includes(e));
-  const to = before.reverse().find(usable) || after.find(usable);
+  // (its own part of the panel first, the info block or the rest: Esc on the colour swatch went to
+  // the info block's Check overlaps, enabled with no selection, not to the parts list beside it)
+  const inInfo = $('info').contains(f), same = (e) => $('info').contains(e) === inInfo;
+  const to = [...before].reverse().find((e) => same(e) && usable(e)) || after.find((e) => same(e) && usable(e))
+    || before.reverse().find(usable) || after.find(usable);
   if (to) to.focus();
   return !!to;
 }
@@ -4576,6 +4582,8 @@ function clearModel() {
   app.selected.clear();
   app.ref = null;
   app.holesFor = null;
+  showBom(null);
+  showOvl(null);
   app.partLabels = null;
   // (and the cleared model's bytes and part data: a drawing shown next held them until the next 3D load)
   app.meshSource = null;
@@ -4727,6 +4735,8 @@ async function loadBuffer(buf, name, seq, stepBuf = null, conversion = null, rea
   app.selected.clear();
   app.ref = null; // a part of the old model is no reference for this one
   app.holesFor = null;
+  showBom(null); // nor its parts list
+  showOvl(null); // nor its overlaps
   if (app.measure) app.measure.reset(); // nor are its measurements and holes
   app.hidden.clear();
   app.visUndo = [];
@@ -4925,6 +4935,8 @@ async function showScene(models, { newTree = false, quiet = false } = {}) {
   explodeOffForModel();
   app.holesFor = null;
   $('holes').hidden = true;
+  showBom(null);
+  showOvl(null);
   app.lastStepBuffer = null; // (Save .cadmesh writes one converted file, not a scene)
   $('export').disabled = true;
   app.hover = 0;
@@ -7187,6 +7199,8 @@ function showInfo() {
   el.innerHTML = '';
   if (app.dxf) fillInfo2D(el); else fillInfo(el);
   syncMassRow();
+  // (an open parts list's volumes, once the facts it waited on have come)
+  if (app.bomFor && app.bomFacts !== (app.baseMesh?.edgeInfo?.value?.facts || null)) showBom(app.bomFor);
   syncScene();
   // no renderer and no model: no blank box or double rule
   $('info').hidden = !el.childElementCount;
@@ -7248,6 +7262,7 @@ function syncRefRow() {
   syncHoles();
   // an open hole table follows the reference and the display unit
   if (app.holesFor && app.measure) showHoles(app.holesFor);
+  if (app.bomFor) showBom(app.bomFor); // (and an open parts list, its sizes in the display unit)
 }
 
 // List holes' state and an open "parts shown" table after a selection or visibility change (R25-3..5)
@@ -7259,10 +7274,50 @@ function syncHoles() {
   $('holesbtn').title = faces
     ? 'List the holes of the selected parts, or of every part shown: diameter, position from the corner of the whole model (or of the parts chosen with Measure from selection), and how far apart they lie'
     : 'Holes need a CAD file\'s faces: a STEP, IGES or BREP file, or a .cadmesh saved with them';
+  // the parts list: any model, with or without faces (an STL's bodies are parts too)
+  $('bombtn').disabled = !app.selected.size && !shown.length;
+  $('ovlbtn').disabled = app.selected.size < 2 && shown.length < 2;
+  if (app.bomFor?.shown) {
+    if (!shown.length) showBom(null);
+    else if (shown.length !== app.bomFor.ids.length || shown.some((id, i) => id !== app.bomFor.ids[i])) showBom({ ...app.bomFor, ids: shown });
+  }
   if (app.holesFor?.shown && app.measure) {
     if (!shown.length) { showHoles(null); return; }
     if (shown.length !== app.holesFor.ids.length || shown.some((id, i) => id !== app.holesFor.ids[i])) showHoles({ ...app.holesFor, ids: shown });
   }
+}
+
+// The assembly checks (js/assembly-ui.js: the parts list, centre of mass, overlaps), imported when
+// first used: none is needed to show a model (tests/test-first-phase.mjs). A download that fails
+// is said, and tried again at the next use.
+let asm = null, asmLoading = null;
+function withAsm(then) {
+  if (asm) { then(); return; }
+  if (asmLoading) { asmLoading.then(() => asm && then()); return; }
+  asmLoading = import('./assembly-ui.js').then((m) => {
+    m.init({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob });
+    asm = m;
+  }, (e) => {
+    tell('the viewer\'s assembly checks could not be downloaded: check the connection, then try again', 5000);
+    console.error(e);
+  }).finally(() => { asmLoading = null; });
+  asmLoading.then(() => asm && then());
+}
+// The parts list of `f` ({ ids, name, shown }); null closes it
+function showBom(f) {
+  app.bomFor = f;
+  if (!f || !app.header) { $('bom').hidden = true; return; }
+  withAsm(() => app.bomFor && asm.showBom(app.bomFor));
+}
+
+// The overlap check of `ids` (two or more); showOvl(null) stops a run and closes its list
+function checkOverlaps(ids, name, shown) {
+  withAsm(() => asm.checkOverlaps(ids, name, shown));
+}
+function showOvl(r) {
+  if (asm) { asm.showOvl(r); return; }
+  app.ovlFor = null;
+  $('ovl').hidden = true;
 }
 
 // The hole table of the parts `f.ids` ({ ids, name }), positions from the reference
@@ -7420,6 +7475,13 @@ function fillInfo(el) {
       // "· Z" from "0.0 to 84.0": round 15 R15-4)
       .map(([lo, hi], k) => `${'XYZ'[k]} ${lenNum(lo, 'size')} to ${lenNum(hi, 'size')}`).join(' · '));
   }
+  // the selection's centre of mass, its closed bodies taken as one material (js/mass-props.js), from
+  // the same corner as its position; with a selection only, as its mass
+  const mp = ids.length && ref && geomMm() ? massOf(ids) : null;
+  if (mp) {
+    add(`centre of mass (${lenUnit()})`, mp.centre.map((v, k) => `${'XYZ'[k]} ${lenNum(v - ref.min[k], 'size')}`).join(' · ')
+      + (mp.closed < ids.length ? ` (the ${fmtInt(mp.closed)} closed)` : ''));
+  }
   if (app.ref && b && ref) {
     // (how far it stands out past the reference's top and its bottom; a part
     // that does not reach past one says so, rather than a negative number
@@ -7429,6 +7491,11 @@ function fillInfo(el) {
     add(`above / below it (${lenUnit()})`, `${past(ab.above, 'above')} · ${past(ab.below, 'below')}`);
   }
   addMore('triangles', fmtInt(tris));
+  // the principal moments of inertia about the centre of mass, in the material "mass if" names
+  if (mp) {
+    const d = density();
+    addMore('inertia', d === null ? 'pick a material under "mass if"' : `${inertiaWords(mp.principal, d)} about the centre of mass (principal, one material)`);
+  }
   // volume and area (js/edges.js facts: from the file, or the worker's once it
   // answers): the volume of the closed bodies only, an open sheet having none;
   // the bodies counted by their b-rep kind
@@ -7470,6 +7537,15 @@ function fillInfo(el) {
 }
 
 const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
+
+// The centre of mass and principal moments of the closed bodies among ids (js/assembly-ui.js); null
+// until its module has come (the panel is shown again then) or with no closed volume
+function massOf(ids) {
+  if (asm) return asm.massOf(ids);
+  if (app.baseMesh?.edgeInfo?.value?.facts) withAsm(() => showInfo());
+  return null;
+}
+const inertiaWords = (principal, d) => asm.inertiaWords(principal, d);
 
 // What the volume counts, in words (Details, under the volume; R34-2)
 function noSurface(ids, then) {
@@ -8433,7 +8509,8 @@ function wireInput() {
   blurAfterPick($('material'));
   $('material').onchange = () => {
     setPref('cadv.material', $('material').value);
-    syncMassRow();
+    showInfo(); // (the mass row and Details' inertia)
+    if (app.bomFor) showBom(app.bomFor); // (its mass column follows the material)
     // "other…": the density is typed next (the pick's blur has run already)
     if ($('material').value === 'custom') $('density').focus();
   };
@@ -8443,6 +8520,10 @@ function wireInput() {
   $('density').oninput = () => {
     setPref('cadv.density', $('density').value);
     syncMassRow();
+    // (Details' inertia, rebuilt with the panel, when it is open: a rebuild per key would move the
+    // typed field's caret otherwise -- the field is outside the rebuilt values, so it keeps it)
+    if ($('infomore')?.open) showInfo();
+    if (app.bomFor) showBom(app.bomFor);
   };
   $('refset').onclick = () => setRef(true);
   $('refclear').onclick = () => setRef(false);
@@ -8483,6 +8564,26 @@ function wireInput() {
     }
   };
   $('holesclose').onclick = () => { showHoles(null); $('holesbtn').focus(); };
+  // the parts list: of the selection, else of every part shown
+  $('bombtn').onclick = () => {
+    const ids = app.selected.size ? [...app.selected] : shownIds();
+    const name = app.selected.size ? app.selName || (ids.length === 1 ? meshLabel(ids[0]) : `${ids.length} bodies`) : 'the parts shown';
+    const kb = $('bombtn').matches(':focus-visible');
+    showBom({ ids, name, shown: !app.selected.size });
+    if (!$('bom').hidden) {
+      $('bomtitle').scrollIntoView({ block: 'nearest' });
+      if (kb) $('bomcsv').focus({ preventScroll: true });
+    }
+  };
+  $('bomclose').onclick = () => { showBom(null); $('bombtn').focus(); };
+  $('ovlbtn').onclick = () => {
+    const sel = app.selected.size >= 2;
+    const ids = sel ? [...app.selected] : shownIds();
+    const name = sel ? app.selName || `${ids.length} bodies` : 'the parts shown';
+    checkOverlaps(ids, name, !sel);
+    $('ovltitle').scrollIntoView({ block: 'nearest' });
+  };
+  $('ovlclose').onclick = () => { showOvl(null); $('ovlbtn').focus(); };
   // 'change', not 'input': a picker drag fires input continuously, and each
   // recolour re-uploads the model
   $('partcolour').onchange = (e) => setPartColour(e.target.value);

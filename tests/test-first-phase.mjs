@@ -85,8 +85,10 @@ test('the first phase: none of the format readers or the 2D view is in main.js\'
   // -- no new import; 1031.6 KB after UI design round 178, code: the phone's tool row (placeThumb),
   // a tour's card beside the model in a short landscape window -- no new import; 1037.0 KB after the
   // page theme (the light/dark toggle, the system default, the brand a link home), code: main.js's
-  // theme helpers and wiring -- no new import)
-  assert.ok(bytes < 1040e3, `first phase ${bytes} bytes in ${first.size} modules`);
+  // theme helpers and wiring -- no new import; 1044.4 KB after the assembly checks, code: main.js's
+  // buttons, rows and refreshes for the parts list, centre of mass and overlaps, their panels and
+  // modules (js/assembly-ui.js, bom.js, mass-props.js, overlaps.js, 34 KB) loaded when first used)
+  assert.ok(bytes < 1048e3, `first phase ${bytes} bytes in ${first.size} modules`);
 });
 
 test('each one held back is loaded by main.js when a file needs it', () => {
