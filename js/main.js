@@ -1859,7 +1859,11 @@ function linkToldText(copied, hasUrl, nNotes, nLocal = 0, nMeas = 0, is2d = fals
 // the card's strip at the left instead (R178-2)
 const TOUR_SIDE = '(orientation: landscape) and (max-height: 500px)';
 const tourSide = () => !!globalThis.matchMedia?.(TOUR_SIDE).matches;
-const tourCover = () => (app.tour && !$('tourcard').hidden && !tourSide() ? $('tourcard').offsetHeight + 16 : 0);
+// (from the view's foot to the card's top, 4 px over it: the card stands on the tallest of the tour's
+// bars, not on the view's foot -- a 320 x 640 phone had a third of a step's parts under the card,
+// framed as if it sat on the foot; this span holds the bars under it too)
+const tourCover = () => (app.tour && !$('tourcard').hidden && !tourSide()
+  ? Math.max(0, $('view').getBoundingClientRect().bottom - $('tourcard').getBoundingClientRect().top + 4) : 0);
 const tourLeft = () => (app.tour && !$('tourcard').hidden && tourSide() ? $('tourcard').offsetLeft + $('tourcard').offsetWidth + 8 : 0);
 
 // a name with its owner, as compared: lower case, one space either side of each ›
@@ -1979,7 +1983,7 @@ function stepPose(s, proj) {
     if (!box) return null;
     if (s.from === 'outside') q = outsideQuat(box, ids, s) || q;
     const eb = $('embedbar'), top = eb && !eb.hidden ? eb.offsetTop + eb.offsetHeight : 0; // (R91-2)
-    const pad = s.margin === undefined ? 16 : 0, cover = optbarHeight() + tourCover();
+    const pad = s.margin === undefined ? 16 : 0, cover = Math.max(optbarHeight(), tourCover());
     const side = tourLeft();
     let f = fitPose(box, q, s.margin ?? 1.05, cover, pad, ortho, top, side);
     if (top) {
