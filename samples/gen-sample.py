@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Write cad.place's showcase sample: an original single-board computer in its case.
 
-  ~/local/venvs/build123d/bin/python gen-sample.py [--out DIR]
+  .venv/bin/python gen-sample.py [--out DIR]
 
 Writes DIR/sample-case.stp (the assembly: named parts in four groups, colours per
 part) and DIR/sample-panel.dxf (the case's connector-side panel, dimensioned, on
 layers). Every number is our own; nothing is a product's outline. Needs build123d
 (and the ezdxf it brings) in a venv:
-python3 -m venv ~/local/venvs/build123d && ~/local/venvs/build123d/bin/pip install build123d
+python3 -m venv .venv && .venv/bin/pip install build123d
 """
 import argparse
 import math

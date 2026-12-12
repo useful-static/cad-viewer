@@ -681,6 +681,15 @@
   #pmisvg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden; fill:none; stroke-width:1.1; stroke-linecap:round; }
   #pmisvg .lit { stroke-width:2.2; }
   #pmisvg .fill { stroke:none; }
+  /* Full screen's menu (Full screen / View in AR), under the button */
+  #fsmenu { position:fixed; z-index:40; display:flex; flex-direction:column; gap:2px; padding:4px; background:var(--panel); border:1px solid var(--line-strong); border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.25); }
+  #fsmenu[hidden] { display:none; }
+  #fsmenu button { text-align:left; white-space:nowrap; }
+  /* AR's overlay (js/ar.js): words at the top, Exit at the bottom, the camera between */
+  #aroverlay { position:fixed; inset:0; pointer-events:none; display:flex; flex-direction:column; justify-content:space-between; align-items:center; padding:16px; z-index:50; }
+  #aroverlay[hidden] { display:none; }
+  #arsay { margin:0; padding:8px 12px; border-radius:8px; background:rgba(0,0,0,.6); color:#fff; font:15px system-ui, sans-serif; text-align:center; max-width:90vw; }
+  #arexit { pointer-events:auto; font-size:16px; padding:10px 18px; border-radius:22px; }
   #cmp td small { display:block; color:var(--dim); font-size:10px; }
   #cmp td i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; vertical-align:0; }
   #ovl td:nth-child(n+2), #ovl th:nth-child(n+2) { white-space:nowrap; text-align:right; }
@@ -907,6 +916,7 @@
   #helppop .helpmore { margin:10px 0 0; }
   #helppop .kept { padding-bottom:8px; margin-bottom:6px; border-bottom:1px solid var(--line); color:var(--dim); max-width:46em; }
   #helppop .kept p { margin:0 0 6px; }
+  #helppop .langrow { display:flex; align-items:center; gap:8px; margin:0 0 8px; }
   @media (any-pointer: coarse) { a.helplink { display:inline-flex; align-items:center; min-height:40px; } }
   /* (wraps rather than cut the scheme's name: "File colou" in a phone's drawer) */
   #colours { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:4px 10px 6px; color:var(--dim); font-size:12px; }
@@ -1294,6 +1304,8 @@
   <!-- the box ? opens (in the header's #hdend): the controls and shortcuts,
        and the renderer (main.js wireHelp) -->
   <div id="helppop" class="help" role="dialog" aria-label="Controls, shortcuts and graphics" tabindex="-1" hidden>
+    <!-- the page's language (js/i18n.js; README "Languages"), each named in its own -->
+    <label class="langrow">Language <select id="lang" translate="no"><option value="en">English</option><option value="de">Deutsch</option><option value="es">Español</option><option value="fr">Français</option><option value="id">Bahasa Indonesia</option><option value="it">Italiano</option><option value="pl">Polski</option><option value="pt-BR">Português (Brasil)</option><option value="tr">Türkçe</option><option value="vi">Tiếng Việt</option><option value="uk">Українська</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="zh-Hans">简体中文</option><option value="zh-Hant">繁體中文</option></select></label>
     <div class="gfx"><span id="backend">…</span><span id="gfxnote"></span></div>
     <!-- (what this browser keeps, said where every visitor finds it, and one way to forget it: R171-5;
          at the top, not under the keys' fold, its button on a line of its own -- R172-6, R172-8) -->
@@ -1460,6 +1472,10 @@
 <!-- File > Print: the view's picture alone on the printed page -->
 <div id="printout" aria-hidden="true"><img id="printimg" alt=""><p id="printname">To print the model, use Print… in the File menu.</p></div>
 <span id="announce" class="sr-only" role="status" aria-live="polite"></span>
+<!-- over the camera's picture in an Android AR session (js/ar.js, WebXR's DOM overlay) -->
+<!-- the Full screen button's menu where the device can also show AR (main.js wireFullscreen) -->
+<div id="fsmenu" role="menu" aria-label="Fill the screen" hidden><button id="fsgo" role="menuitem">Full screen</button><button id="arbtn" role="menuitem" title="See the parts shown at their real size in the room, through this device's camera">View in AR</button></div>
+<div id="aroverlay" hidden><p id="arsay" role="status"></p><button id="arexit">Exit AR</button></div>
 <footer hidden><span id="status">loading</span><span id="model"></span></footer>
 <!-- js/early.js first: the address's list and model downloads start with it, before main.js's
      modules have all arrived -->

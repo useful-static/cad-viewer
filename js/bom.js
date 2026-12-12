@@ -1,4 +1,4 @@
-// The parts list (plan/assembly-checks.md): the bodies grouped into kinds of part, each kind
+// The parts list (README "Assembly checks"): the bodies grouped into kinds of part, each kind
 // once with its count. Two bodies are one kind on the rule js/scene.js copiesOf uses for "all N":
 // the same name, the same triangle count, and the same size in any axis order, within the
 // tolerance it allows for float positions far from the origin.

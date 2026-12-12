@@ -29,7 +29,7 @@ const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding:
 await test('all three formats written from a .cadmesh.gz', () => {
   const r = run(inp, '--model-up', 'y');
   assert.equal(r.status, 0, r.stderr);
-  for (const ext of ['stl', '3mf', 'glb']) assert.ok(existsSync(join(dir, `two.${ext}`)), ext);
+  for (const ext of ['stl', '3mf', 'glb', 'usdz']) assert.ok(existsSync(join(dir, `two.${ext}`)), ext);
   assert.match(r.stdout, /two\.stl: 2 of 2 bodies/);
 });
 
@@ -99,7 +99,7 @@ await test('a format that refuses is that format\'s result: the others still wri
   const { EXPORTS, ExportRefused } = await import('../js/export-mesh.js');
   const table = { ...EXPORTS, '3mf': { ...EXPORTS['3mf'], write: async () => { throw new ExportRefused('not written as 3MF: too much'); } } };
   const out = await exportCadmesh(readFileSync(inp), { modelUp: 'y', table });
-  assert.deepEqual(out.map((f) => [f.kind, f.error || (f.bytes.length > 0)]), [['stl', true], ['3mf', 'not written as 3MF: too much'], ['glb', true]], 'must fire: thrown, nothing written');
+  assert.deepEqual(out.map((f) => [f.kind, f.error || (f.bytes.length > 0)]), [['stl', true], ['3mf', 'not written as 3MF: too much'], ['glb', true], ['usdz', true]], 'must fire: thrown, nothing written');
   // (and only a refusal: a writer's own fault is thrown as one, not said as that format's refusal -- r73 Q5)
   const broken = { ...EXPORTS, glb: { ...EXPORTS.glb, write: async () => { throw new TypeError("Cannot read properties of undefined (reading 'length')"); } } };
   await assert.rejects(exportCadmesh(readFileSync(inp), { modelUp: 'y', table: broken }), TypeError, 'must fire: reported as glb\'s refusal');
@@ -112,7 +112,7 @@ await test('a model in another unit is refused, not written as mm; an inherited 
   const ri = run(inchFile, '--out', join(dir, 'inch'));
   assert.equal(ri.status, 1, ri.stdout);
   assert.match(ri.stderr, /lengths are in in, not converted/); // (the page's spelling: r90 A4)
-  for (const ext of ['stl', '3mf', 'glb']) assert.ok(!existsSync(join(dir, `inch.${ext}`)), `must fire: inch.${ext} written`);
+  for (const ext of ['stl', '3mf', 'glb', 'usdz']) assert.ok(!existsSync(join(dir, `inch.${ext}`)), `must fire: inch.${ext} written`);
   const { geomIsMm, notMmWords } = await import('../js/cadmesh.js');
   assert.deepEqual([geomIsMm(null), geomIsMm({}), geomIsMm({ units: 'millimeter' }), geomIsMm({ units: 'mm' }), geomIsMm({ units: 'inch' })], [true, true, true, true, false]);
   assert.equal(notMmWords({ units: 'mm' }, 'x'), null);

@@ -48,11 +48,11 @@ function bodyRange(model, m, basis, scale, pos, idx, v0, v1, t0, t1) {
 // turn after every body's piece cost 4 ms a body, seconds over an assembly of small ones -- r72)
 const BODY_PIECE = 200000;
 // pacer() -> step(n): true when n more units bring the work since the last turn to BODY_PIECE
-function pacer() {
+export function pacer() {
   let left = BODY_PIECE;
   return (n = 1) => ((left -= n) <= 0 ? ((left = BODY_PIECE), true) : false);
 }
-async function bodyOfInTurns(model, id, basis, scale, pace) {
+export async function bodyOfInTurns(model, id, basis, scale, pace) {
   const m = model.header.meshes[id - 1];
   const pos = new Float32Array(m.vtxCount * 3), idx = new Uint32Array(m.idxCount);
   for (let v = 0; v < m.vtxCount; v += BODY_PIECE) {
@@ -199,7 +199,7 @@ export const NOTHING_TO_EXPORT = 'nothing to export (no body left to write has a
 // writer's own fault (a TypeError), which cadmesh-export.mjs reported as a format's refusal (r73 Q5).
 // Its name stays "Error": the page and the tests read its words as they were.
 export class ExportRefused extends Error {}
-function withTriangles(model, ids, names) {
+export function withTriangles(model, ids, names) {
   const keep = ids.map((id, j) => [id, names[j]]);
   const ok = new Set(exportable(model, ids));
   const kept = keep.filter(([id]) => ok.has(id));
@@ -377,4 +377,6 @@ export const EXPORTS = {
   stl: { label: 'STL', about: 'one piece: triangles, no colours or part names', type: 'model/stl', up: 'z', write: (m, ids, b, { base }) => toSTL(m, ids, b, base) },
   '3mf': { label: '3MF', about: 'colours, in mm', type: 'model/3mf', up: 'z', write: (m, ids, b, { names }) => to3MF(m, ids, b, names) },
   glb: { label: 'GLB', about: 'colours, in metres', type: 'model/gltf-binary', up: 'y', write: (m, ids, b, { names }) => toGLB(m, ids, b, names) },
+  // (its writer, js/usdz.js, loaded when first used)
+  usdz: { label: 'USDZ', about: 'colours, in metres, for Apple\'s AR Quick Look', type: 'model/vnd.usdz+zip', up: 'y', write: async (m, ids, b, { names }) => (await import('./usdz.js')).toUSDZ(m, ids, b, names) },
 };

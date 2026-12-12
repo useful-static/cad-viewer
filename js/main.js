@@ -1246,6 +1246,8 @@ for (const v of VIEW_ROWS) {
   }
 }
 for (const [fmt, x] of Object.entries(EXPORTS)) {
+  // (USDZ, AR Quick Look's file, offered with View in AR alone: ?ar=1 until tried on a phone)
+  if (fmt === 'usdz' && params.get('ar') !== '1') continue;
   const b = document.createElement('button');
   b.dataset.fmt = fmt;
   b.disabled = true;
@@ -3032,6 +3034,12 @@ function withAids() {
     queueFrame();
   }, (e) => console.error(e)).finally(() => { aidsLoading = false; });
 }
+// The parts View in AR shows (js/ar.js): those File > Save as writes, Y up as GLB's
+function arParts() {
+  const own = exportState(), model = { ...app.baseMesh, color: own.color };
+  const ids = exportable(model, app.header.meshes.map((_, i) => i + 1).filter((id) => !own.hidden.has(id)));
+  return { model, ids, names: ids.map((id) => meshLabel(id)), basis: exportBasis(app.cam.orient, 'y'), mm: geomIsMm(app.header) };
+}
 // A STEP file's PMI (js/pmi-ui.js), read from the bytes kept at its load once model seq is shown
 let pmiM = null;
 function pmiFor(seq) {
@@ -4249,29 +4257,103 @@ const fsElement = () => document.fullscreenElement || document.webkitFullscreenE
 const fsApi = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)
   && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true);
 
+// ---------- language (js/i18n.js, README "Languages") ----------
+// The languages are the Language menu's options (index.html #lang). Chosen: ?lang= (not kept),
+// else the one picked here before (kept), else the browser's first that is offered, else English.
+
+function matchLang(want, have) {
+  const l = String(want).toLowerCase();
+  const exact = have.find((h) => h.toLowerCase() === l);
+  if (exact) return exact;
+  if (/^zh-(tw|hk|mo|hant)/.test(l)) return have.includes('zh-Hant') ? 'zh-Hant' : null;
+  if (/^zh(-|$)/.test(l)) return have.includes('zh-Hans') ? 'zh-Hans' : null;
+  const base = l.split('-')[0];
+  return have.find((h) => h.toLowerCase().split('-')[0] === base) || null;
+}
+
+function wireLang() {
+  const sel = $('lang');
+  const have = [...sel.options].map((o) => o.value);
+  const asked = [params.get('lang'), getPref('cadv.lang'), ...(navigator.languages || [navigator.language])].filter(Boolean);
+  const code = asked.map((w) => matchLang(w, have)).find(Boolean) || 'en';
+  sel.value = code;
+  let mod = null;
+  const show = (c) => (mod ? Promise.resolve(mod) : import('./i18n.js').then((m) => (mod = m)))
+    .then((m) => m.use(c))
+    .then((got) => { sel.value = got; if (got !== c) tellReady(`this language could not be loaded: ${c}`); }, (e) => console.error(e));
+  if (code !== 'en') show(code);
+  sel.onchange = () => { setPref('cadv.lang', sel.value); if (sel.value !== 'en' || mod) show(sel.value); };
+}
+
+// View in AR is the button's other choice (js/ar.js offers it where the device can): a tap out of
+// full screen opens a menu of the two, or goes straight to AR where there is no full screen to
+// offer (an iPhone's Safari); in full screen a tap leaves it, as before.
+let arStart = null;
+
 function syncFullscreen() {
   const on = !!fsElement();
   const b = $('fullscreen');
+  const words = on ? 'Exit full screen' : !arStart ? 'Full screen' : fsApi() ? 'Full screen or AR' : $('arbtn').textContent; // (i18n)
   b.setAttribute('aria-pressed', String(on));
-  b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
-  b.title = on ? 'Exit full screen' : 'Full screen';
+  b.setAttribute('aria-label', words);
+  b.title = words;
+  if (arStart && fsApi() && !on) b.setAttribute('aria-haspopup', 'menu');
+  else b.removeAttribute('aria-haspopup');
   queueFrame();
 }
 
+function toggleFullscreen() {
+  const el = document.documentElement;
+  const p = fsElement()
+    ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+    : (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+  // refused (no user gesture, a policy): nothing changes, the button says so
+  if (p && p.catch) p.catch(() => syncFullscreen());
+}
+
 function wireFullscreen() {
-  const b = $('fullscreen');
+  const b = $('fullscreen'), menu = $('fsmenu');
   b.hidden = !fsApi();
-  if (b.hidden) return;
-  b.onclick = () => {
-    const el = document.documentElement;
-    const p = fsElement()
-      ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
-      : (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
-    // refused (no user gesture, a policy): nothing changes, the button says so
-    if (p && p.catch) p.catch(() => syncFullscreen());
+  const close = (focus) => {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    b.setAttribute('aria-expanded', 'false');
+    if (focus) b.focus();
   };
+  const open = () => {
+    const r = b.getBoundingClientRect();
+    menu.style.top = `${r.bottom + 4}px`;
+    menu.style.right = `${Math.max(4, document.documentElement.clientWidth - r.right)}px`;
+    menu.hidden = false;
+    b.setAttribute('aria-expanded', 'true');
+    $('fsgo').focus();
+  };
+  b.onclick = () => {
+    if (fsElement() || !arStart) { toggleFullscreen(); return; }
+    if (!fsApi()) { arStart(); return; }
+    if (menu.hidden) open(); else close();
+  };
+  $('fsgo').onclick = () => { close(); toggleFullscreen(); };
+  $('arbtn').onclick = () => { close(); arStart(); };
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); close(true); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      (document.activeElement === $('fsgo') ? $('arbtn') : $('fsgo')).focus();
+    }
+  });
+  document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target) && !b.contains(e.target)) close(); }, true);
+  menu.addEventListener('focusout', (e) => { if (!menu.contains(e.relatedTarget) && e.relatedTarget !== b) close(); });
+  if (b.hidden) return;
   document.addEventListener('fullscreenchange', syncFullscreen);
   document.addEventListener('webkitfullscreenchange', syncFullscreen);
+  syncFullscreen();
+}
+
+// (js/ar.js: the device can show AR -- the button shows, even where full screen is not offered)
+function offerAr(start) {
+  arStart = start;
+  $('fullscreen').hidden = false;
   syncFullscreen();
 }
 
@@ -8178,6 +8260,7 @@ function wireInput() {
   wireMenus();
   wireOptbar();
   wireFullscreen();
+  wireLang();
   // The narrow toolbar is one scrolling row: let a plain mouse wheel scroll it
   // sideways, and fade its right edge while more controls lie past it.
   // #tb is the scrolling row; the fade is an overlay on the header around it.
@@ -8580,6 +8663,12 @@ function wireInput() {
   wireModelList();
   wireHistory();
   wireLooks();
+  // View in AR (js/ar.js), a choice on the Full screen button: loaded only where the browser has
+  // AR Quick Look or WebXR, and asked for with ?ar=1 until it has been tried on a phone (README
+  // "View in AR")
+  if (!app.embed && params.get('ar') === '1' && (navigator.xr || document.createElement('a').relList?.supports?.('ar'))) {
+    import('./ar.js').then((m) => m.init({ app, $, tell, tellReady, parts: arParts, offer: offerAr, sync: syncFullscreen }), (e) => console.error(e));
+  }
   syncStyleBg();
   const sty = $('style');
   for (const s of STYLES) sty.add(new Option(s.label, s.id));

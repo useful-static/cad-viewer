@@ -297,7 +297,8 @@ await test('a body wound inward with its normals out (a mirrored placement) is w
   assert.equal(windOut(gp.map((x) => x * 1000), gi), 12, 'GLB winding out');
 });
 await test('EXPORTS: each row writes its own format through the one call shape', async () => {
-  const magic = { stl: (b) => b.length === 84 + 50 * 3, '3mf': (b) => b[0] === 0x50 && b[1] === 0x4b, glb: (b) => new TextDecoder().decode(b.slice(0, 4)) === 'glTF' };
+  const magic = { stl: (b) => b.length === 84 + 50 * 3, '3mf': (b) => b[0] === 0x50 && b[1] === 0x4b, glb: (b) => new TextDecoder().decode(b.slice(0, 4)) === 'glTF',
+    usdz: (b) => b[0] === 0x50 && b[1] === 0x4b && new TextDecoder().decode(b.slice(30, 40)) === 'model.usda' };
   for (const [fmt, row] of Object.entries(EXPORTS)) {
     const b = await row.write(model, [1, 2], IDENT, { names: ['plate', 'tri'], base: 'plate' });
     assert.ok(magic[fmt](b), fmt);

@@ -10,12 +10,12 @@
 // after one visit got the page and not js/main.js -- a dead page. (The converter, vendor/, is kept
 // once fetched: a STEP file opens offline after one has been converted online.) APP_JS is every
 // file in js/ (tests/test-sw.mjs holds the two to each other)
-const APP_JS = ['assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.js', 'cadmesh.js', 'camera.js', 'check-page.js', 'clearance-worker.js', 'clearance.js', 'cli-args.js', 'codepages.js', 'companions.js', 'compare.js', 'converter-choice.js', 'crc32.js', 'datum.js',
+const APP_JS = ['ar.js', 'assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.js', 'cadmesh.js', 'camera.js', 'check-page.js', 'clearance-worker.js', 'clearance.js', 'cli-args.js', 'codepages.js', 'companions.js', 'compare.js', 'converter-choice.js', 'crc32.js', 'datum.js',
   'drawing-svg.js', 'dwg.js', 'dxf-view.js', 'dxf.js', 'early-fetch.js', 'early.js', 'edges-worker.js', 'edges.js', 'export-mesh.js', 'face-order.js', 'formats.js',
-  'import-progress.js', 'list-check.js', 'main.js', 'mass-props.js', 'mat4.js', 'measure-geom.js', 'measure-ui.js', 'mesh-cache.js', 'mesh-formats.js',
+  'i18n.js', 'import-progress.js', 'list-check.js', 'main.js', 'mass-props.js', 'mat4.js', 'measure-geom.js', 'measure-ui.js', 'mesh-cache.js', 'mesh-formats.js',
   'model-list.js', 'open-url.js', 'orient.js', 'overlaps-worker.js', 'overlaps.js', 'palettes.js', 'pmi-ui.js', 'prefs.js', 'print-check.js','raycast.js', 'read-file.js', 'read-worker.js', 'renderer-webgl.js',
   'renderer-webgpu.js', 'same-place.js', 'scene.js', 'snap-worker.js', 'solid.js', 'source-units.js', 'srgb.js', 'step-features.js', 'step-meta.js', 'step-pmi.js', 'step-text.js', 'step-worker.js',
-  'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour.js', 'tri-distance.js', 'units.js', 'vec3.js', 'view-aids.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
+  'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour.js', 'tri-distance.js', 'units.js', 'usdz.js', 'vec3.js', 'view-aids.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
 const SHELL = ['./', 'index.html', 'check.html', 'favicon.svg', 'manifest.webmanifest', ...APP_JS.map((f) => `js/${f}`)];
 // the cache's name follows the list (a client keeps an old cache until the name changes: written by
 // hand, a new list under the old name left the new files out)
@@ -36,7 +36,7 @@ function isApp(url) {
   if (url.origin !== self.location.origin || !url.pathname.startsWith(scope)) return false;
   const p = url.pathname.slice(scope.length);
   // (the shell's own names: SHELL, the one list -- './' is the empty path here)
-  return SHELL.includes(p || './') || /^js\/[\w.-]+\.js$/.test(p) || /^vendor\//.test(p);
+  return SHELL.includes(p || './') || /^js\/[\w.-]+\.js$/.test(p) || /^vendor\//.test(p) || /^i18n\/[\w-]+\.json$/.test(p);
 }
 
 self.addEventListener('fetch', (e) => {
@@ -62,4 +62,4 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
-// build 3ffaf15bda00: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
+// build 4066cabfc6a5: the app's files, hashed by export-public.py (a deploy that changes them changes this file)

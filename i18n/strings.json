@@ -1,0 +1,1391 @@
+{
+ "#": [
+  "index.html"
+ ],
+ ", shown in": [
+  "index.html"
+ ],
+ "0 results": [
+  "index.html"
+ ],
+ "1×": [
+  "index.html"
+ ],
+ "2D": [
+  "index.html"
+ ],
+ "2D drawing": [
+  "index.html"
+ ],
+ "2×": [
+  "index.html"
+ ],
+ "3D view: no model open": [
+  "js/main.js"
+ ],
+ "4×": [
+  "index.html"
+ ],
+ "; this file is in": [
+  "index.html"
+ ],
+ "<kbd>9</kbd> The opposite view": [
+  "index.html"
+ ],
+ "<kbd>Home</kbd> <kbd>End</kbd>:": [
+  "index.html"
+ ],
+ "?": [
+  "index.html"
+ ],
+ "A flat view without perspective, as a drawing shows it: orthographic (5)": [
+  "index.html"
+ ],
+ "A note pinned to a point of the model: a view link carries it": [
+  "index.html"
+ ],
+ "A part of it has not arrived after 20 s: the connection may be slow or have stopped.": [
+  "index.html"
+ ],
+ "A whole model is rarely one material: select the parts made of it": [
+  "js/main.js"
+ ],
+ "ABS (1.04)": [
+  "index.html"
+ ],
+ "Add a model": [
+  "js/main.js"
+ ],
+ "Add model…": [
+  "index.html"
+ ],
+ "Add step": [
+  "index.html"
+ ],
+ "Along X only": [
+  "index.html"
+ ],
+ "Along Y only": [
+  "index.html"
+ ],
+ "Along Z only": [
+  "index.html"
+ ],
+ "Also as": [
+  "index.html"
+ ],
+ "Angle": [
+  "index.html"
+ ],
+ "Annotations only: the file says nothing of what they mean.": [
+  "js/pmi-ui.js"
+ ],
+ "Anywhere": [
+  "index.html"
+ ],
+ "Assembly": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Auto": [
+  "index.html"
+ ],
+ "Background": [
+  "index.html"
+ ],
+ "Browse models…": [
+  "index.html"
+ ],
+ "Camera": [
+  "index.html"
+ ],
+ "Cancel": [
+  "index.html"
+ ],
+ "Check overlaps": [
+  "index.html"
+ ],
+ "Check this list…": [
+  "index.html"
+ ],
+ "Check this page's model list, for its owner: each model, picture, STEP file and tour fetched as the viewer fetches them, with the reason for any it cannot open (a new tab)": [
+  "index.html"
+ ],
+ "Choose a file…": [
+  "index.html"
+ ],
+ "Clear": [
+  "index.html"
+ ],
+ "Clear all": [
+  "index.html"
+ ],
+ "Clearance": [
+  "index.html"
+ ],
+ "Click": [
+  "index.html"
+ ],
+ "Click a line": [
+  "index.html"
+ ],
+ "Click to turn and zoom the model": [
+  "index.html"
+ ],
+ "Close (Esc)": [
+  "index.html"
+ ],
+ "Close the PMI list": [
+  "index.html"
+ ],
+ "Close the comparison": [
+  "index.html"
+ ],
+ "Close the embed code": [
+  "index.html"
+ ],
+ "Close the hole table": [
+  "index.html"
+ ],
+ "Close the models": [
+  "index.html"
+ ],
+ "Close the overlap list": [
+  "index.html"
+ ],
+ "Close the parts list": [
+  "index.html"
+ ],
+ "Close the tour maker": [
+  "index.html"
+ ],
+ "Collapse": [
+  "js/main.js"
+ ],
+ "Colour of the selected parts": [
+  "index.html"
+ ],
+ "Colour of the selected parts (select a part first; remembered in this browser, not carried by a view link)": [
+  "index.html"
+ ],
+ "Colour scheme: the file's own colours, or one colour per part name, per assembly, per body, or one colour for all (remembered in this browser)": [
+  "index.html"
+ ],
+ "Colours": [
+  "index.html"
+ ],
+ "Compare": [
+  "index.html"
+ ],
+ "Compare the first two models as two versions of one design: the parts changed, moved, added and removed from the first to the second": [
+  "index.html"
+ ],
+ "Compared: the same": [
+  "js/assembly-ui.js"
+ ],
+ "Controls, shortcuts and graphics": [
+  "index.html"
+ ],
+ "Controls, shortcuts and graphics (?)": [
+  "index.html"
+ ],
+ "Controls<span> &amp; shortcuts</span>": [
+  "index.html"
+ ],
+ "Convert anyway": [
+  "index.html"
+ ],
+ "Converted STEP / IGES / BREP files are kept in this browser, on this device only, so opening the same file again is instant": [
+  "index.html"
+ ],
+ "Copy": [
+  "index.html",
+  "js/measure-ui.js"
+ ],
+ "Copy a link that carries the tour: it opens the model and plays it, with no file to put online": [
+  "index.html"
+ ],
+ "Copy a link that opens this drawing": [
+  "js/main.js"
+ ],
+ "Copy a link that opens this model at this view: camera, projection, style, section, explode, hidden and selected parts, notes": [
+  "index.html"
+ ],
+ "Copy image": [
+  "index.html"
+ ],
+ "Copy link": [
+  "index.html"
+ ],
+ "Copy the code": [
+  "index.html"
+ ],
+ "Copy the picture to the clipboard instead of saving a file": [
+  "index.html"
+ ],
+ "Copy the table, to paste into a spreadsheet": [
+  "index.html"
+ ],
+ "Copy this result": [
+  "js/measure-ui.js"
+ ],
+ "Copy view link": [
+  "index.html"
+ ],
+ "Copy view link: this drawing was opened from this device, so no link can open it; put it on a web page to share it": [
+  "js/main.js"
+ ],
+ "Ctrl+Z": [
+  "js/main.js"
+ ],
+ "Ctrl+click": [
+  "js/main.js"
+ ],
+ "Cut across X": [
+  "index.html"
+ ],
+ "Cut across Y": [
+  "index.html"
+ ],
+ "Cut across Z": [
+  "index.html"
+ ],
+ "Cut away the other side": [
+  "index.html"
+ ],
+ "Cut the model with a plane; its controls show along the bottom of the view": [
+  "index.html"
+ ],
+ "Cut through the selection": [
+  "index.html"
+ ],
+ "Dark": [
+  "index.html"
+ ],
+ "Delete the conversions saved in this browser": [
+  "index.html"
+ ],
+ "Density, in grams per cubic centimetre": [
+  "index.html"
+ ],
+ "Details": [
+  "js/main.js"
+ ],
+ "Dismiss": [
+  "index.html"
+ ],
+ "Display": [
+  "index.html"
+ ],
+ "Display style": [
+  "index.html"
+ ],
+ "Display style. E switches the edges on and off in the Shaded styles (a choice is remembered in this browser)": [
+  "index.html"
+ ],
+ "Display unit": [
+  "index.html"
+ ],
+ "Distance": [
+  "index.html"
+ ],
+ "Double-click": [
+  "index.html"
+ ],
+ "Double-tap": [
+  "index.html"
+ ],
+ "Download STEP": [
+  "index.html"
+ ],
+ "Drag": [
+  "index.html"
+ ],
+ "Drag (any button)": [
+  "index.html"
+ ],
+ "Draw Shaded, Shaded + edges and X-ray on a light background, with a soft shadow under the model (remembered in this browser)": [
+  "index.html"
+ ],
+ "Draw a grid of round-sized squares on the ground under the model, a heavier line every tenth (remembered in this browser)": [
+  "index.html"
+ ],
+ "Draw the file's annotations over the model": [
+  "index.html"
+ ],
+ "Draw the hidden parts faintly, as ghosts, instead of not at all (remembered in this browser)": [
+  "index.html"
+ ],
+ "Draw the selected parts as selected in the picture": [
+  "index.html"
+ ],
+ "Drawing": [
+  "index.html"
+ ],
+ "Drop": [
+  "index.html"
+ ],
+ "Drop a half-taken measurement, then stop measuring, then let go of the selected layer": [
+  "index.html"
+ ],
+ "Drop to open": [
+  "index.html"
+ ],
+ "Each part straight out from the middle: this file has no subassemblies": [
+  "js/main.js"
+ ],
+ "Each step as a picture at twice the view's size, its caption drawn in, all in a zip": [
+  "index.html"
+ ],
+ "Each subassembly away from the rest, then its parts within it": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Edges on / off": [
+  "index.html"
+ ],
+ "Edit this step": [
+  "js/tour-recorder.js"
+ ],
+ "Embed in a page": [
+  "index.html"
+ ],
+ "Embed in a page…": [
+  "index.html"
+ ],
+ "Every model of the list, by its picture": [
+  "index.html"
+ ],
+ "Exit AR": [
+  "index.html"
+ ],
+ "Exit full screen": [
+  "js/main.js"
+ ],
+ "Expand": [
+  "js/main.js"
+ ],
+ "Explode": [
+  "index.html"
+ ],
+ "Explode <span>×</span>": [
+  "index.html"
+ ],
+ "Exploded view: pull the parts apart; how far, and along what, show along the bottom of the view (X)": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Exploded view: this model is one part, so there is nothing to pull apart": [
+  "js/main.js"
+ ],
+ "Export the shown parts as a mesh file": [
+  "index.html"
+ ],
+ "FR-4 (1.85)": [
+  "index.html"
+ ],
+ "Face": [
+  "index.html"
+ ],
+ "File": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Fill the screen": [
+  "index.html"
+ ],
+ "Filter parts": [
+  "index.html"
+ ],
+ "Filter parts by name": [
+  "index.html"
+ ],
+ "Find the parts that sit inside each other, among the selected parts (two or more) or every part shown: deepest first": [
+  "index.html"
+ ],
+ "Fit": [
+  "index.html"
+ ],
+ "Fit the drawing": [
+  "index.html"
+ ],
+ "Fit the model in view": [
+  "index.html"
+ ],
+ "Fit the part clicked": [
+  "index.html"
+ ],
+ "Fit the part tapped": [
+  "index.html"
+ ],
+ "Fit the selection, or the model": [
+  "index.html"
+ ],
+ "Fit the selection, or the whole model, in view (F)": [
+  "index.html"
+ ],
+ "Flip": [
+  "index.html"
+ ],
+ "Fly": [
+  "index.html"
+ ],
+ "Forget all": [
+  "index.html"
+ ],
+ "Full screen": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Full screen or AR": [
+  "js/main.js"
+ ],
+ "Ghosts": [
+  "index.html"
+ ],
+ "Give every recoloured part its scheme colour again, and clear the painted faces": [
+  "js/main.js"
+ ],
+ "Give the selected parts their scheme's colour again": [
+  "index.html"
+ ],
+ "Grid": [
+  "index.html"
+ ],
+ "Hide": [
+  "index.html"
+ ],
+ "Hide the first model's parts but those removed, and colour every part by how it changed (Undo puts both back)": [
+  "index.html"
+ ],
+ "Hide the selected parts (H)": [
+  "index.html"
+ ],
+ "Hide the selection": [
+  "index.html"
+ ],
+ "Hold": [
+  "index.html"
+ ],
+ "Holes": [
+  "index.html"
+ ],
+ "How far apart": [
+  "index.html"
+ ],
+ "How far one part reaches into the other, at least: its deepest point found. A fit closer than the tessellation (a pin in its hole) reads about the mesh's chord error": [
+  "index.html"
+ ],
+ "How-to guides ↗": [
+  "index.html"
+ ],
+ "Include selection": [
+  "index.html"
+ ],
+ "Isolate": [
+  "index.html"
+ ],
+ "Isolate the selection": [
+  "index.html"
+ ],
+ "Isolate, hide and show parts": [
+  "index.html"
+ ],
+ "Keep the model's up axis upright while dragging (off: the view turns freely, upside down too; remembered in this browser)": [
+  "index.html"
+ ],
+ "Keys": [
+  "index.html"
+ ],
+ "Language": [
+  "index.html"
+ ],
+ "Layers": [
+  "js/main.js"
+ ],
+ "Leave the tour": [
+  "index.html"
+ ],
+ "Leave the tour (Esc)": [
+  "index.html"
+ ],
+ "Level": [
+  "index.html"
+ ],
+ "Light": [
+  "index.html"
+ ],
+ "Light background, ground grid, ghosted hidden parts, turntable, walk, level orbit": [
+  "index.html"
+ ],
+ "Light, for a white page": [
+  "index.html"
+ ],
+ "List holes": [
+  "index.html"
+ ],
+ "List the holes of the selected parts (select the board for its mounting holes): diameter, position from the corner of the whole model (or of the parts chosen with Measure from selection), and how far apart they lie": [
+  "index.html"
+ ],
+ "List the kinds of part in the selection, or in every part shown: how many of each, its size, volume and mass, and its part number, to copy into a spreadsheet": [
+  "index.html"
+ ],
+ "Loop": [
+  "index.html"
+ ],
+ "Loop needs two steps or more": [
+  "js/tour-recorder.js"
+ ],
+ "Make a tour": [
+  "index.html"
+ ],
+ "Make a tour of this model: a sequence of views, part colours and captions, played step by step or by itself, saved as a file or copied as a link": [
+  "index.html"
+ ],
+ "Make a tour…": [
+  "index.html"
+ ],
+ "Material the mass is worked out for": [
+  "index.html"
+ ],
+ "Measure": [
+  "index.html"
+ ],
+ "Measure <span>×</span>": [
+  "index.html"
+ ],
+ "Measure distances and angles, or pin a note: this file has no CAD faces, so points snap to the surface (M)": [
+  "js/main.js"
+ ],
+ "Measure distances, angles and gaps between faces, or pin a note: points snap to corners, edges, their midpoints and hole centres (M)": [
+  "index.html"
+ ],
+ "Measure from selection": [
+  "index.html"
+ ],
+ "Measure from the whole model again": [
+  "index.html"
+ ],
+ "Measure is off; its results stay until cleared": [
+  "js/measure-ui.js"
+ ],
+ "Measure positions from the selected parts (e.g. select the board, then this): the position row, the heights above and below, and the Section position then refer to them": [
+  "index.html"
+ ],
+ "Measure results": [
+  "index.html"
+ ],
+ "Measure: click points; they snap to corners, edges and hole centres. Its Note pins a note to the model": [
+  "index.html"
+ ],
+ "Models": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Models of this page": [
+  "index.html"
+ ],
+ "More options ↗": [
+  "index.html"
+ ],
+ "Mouse": [
+  "index.html"
+ ],
+ "Move (": [
+  "index.html"
+ ],
+ "Next / previous step": [
+  "index.html"
+ ],
+ "Next / previous step, as": [
+  "index.html"
+ ],
+ "Next step": [
+  "index.html"
+ ],
+ "Next step (→)": [
+  "index.html"
+ ],
+ "No 3D in this browser": [
+  "js/main.js"
+ ],
+ "No file to hand?": [
+  "index.html"
+ ],
+ "No model to show": [
+  "js/main.js"
+ ],
+ "No round holes found": [
+  "js/measure-ui.js"
+ ],
+ "Note": [
+  "index.html"
+ ],
+ "Note text, then Enter": [
+  "index.html"
+ ],
+ "One finger": [
+  "index.html"
+ ],
+ "One step back per press: Measure, Paint, Walk, Explode, the section, then the selection": [
+  "index.html"
+ ],
+ "Open": [
+  "index.html"
+ ],
+ "Open / close": [
+  "index.html"
+ ],
+ "Open a 3D CAD model or a 2D drawing here: the file is opened on this device and is never uploaded. <a>How-to guides</a>": [
+  "index.html"
+ ],
+ "Open a CAD file": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Open a file": [
+  "index.html"
+ ],
+ "Open a sample 2D drawing: the case's connector side, dimensioned": [
+  "index.html"
+ ],
+ "Open a sample model, a small computer in its case, with a tour of what the viewer does": [
+  "index.html"
+ ],
+ "Open a saved tour file": [
+  "index.html"
+ ],
+ "Open a tour…": [
+  "index.html"
+ ],
+ "Open another model from the list this page was given": [
+  "index.html"
+ ],
+ "Open from list…": [
+  "js/main.js"
+ ],
+ "Open in cad.place ↗": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Open the full viewer": [
+  "js/main.js"
+ ],
+ "Open the full viewer, at this view, in a new tab (cad.place)": [
+  "js/main.js"
+ ],
+ "Open the sample 2D drawing, in place of the model open now": [
+  "index.html"
+ ],
+ "Open the sample model with its tour, in place of the model open now": [
+  "index.html"
+ ],
+ "Open this model in the full viewer, at this view, in a new tab": [
+  "index.html"
+ ],
+ "Open…": [
+  "index.html"
+ ],
+ "Orbit": [
+  "index.html"
+ ],
+ "Ortho on / off": [
+  "index.html"
+ ],
+ "Ortho<kbd>5</kbd>": [
+  "index.html"
+ ],
+ "Overlaps": [
+  "index.html",
+  "js/assembly-ui.js"
+ ],
+ "PETG (1.27)": [
+  "index.html"
+ ],
+ "PLA (1.24 g/cm³)": [
+  "index.html"
+ ],
+ "PMI": [
+  "index.html"
+ ],
+ "Paint": [
+  "index.html"
+ ],
+ "Paint faces: while on, a click paints the face under it in the swatch's colour (Reset all, with nothing selected, clears them)": [
+  "index.html"
+ ],
+ "Pan": [
+  "index.html"
+ ],
+ "Parts": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Parts list": [
+  "index.html"
+ ],
+ "Paste this into your page's HTML: it shows this model at this view, and visitors can turn it and open it here.": [
+  "index.html"
+ ],
+ "Pause (Space)": [
+  "js/main.js"
+ ],
+ "Pause the tour": [
+  "js/main.js"
+ ],
+ "Picture options": [
+  "index.html"
+ ],
+ "Picture options: size, background, selection": [
+  "index.html"
+ ],
+ "Picture ready": [
+  "index.html"
+ ],
+ "Pictures (zip)": [
+  "index.html"
+ ],
+ "Pinch to zoom, and pan": [
+  "index.html"
+ ],
+ "Pinch to zoom, drag to pan": [
+  "index.html"
+ ],
+ "Play / pause": [
+  "index.html"
+ ],
+ "Play the tour": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Play the tour here, as a visitor will see it": [
+  "index.html"
+ ],
+ "Play: each step in turn (Space)": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Plays": [
+  "index.html"
+ ],
+ "Positions are already measured from the selection (× measures from the whole model again)": [
+  "js/main.js"
+ ],
+ "Preview": [
+  "index.html"
+ ],
+ "Previous step": [
+  "index.html"
+ ],
+ "Previous step (←)": [
+  "index.html"
+ ],
+ "Print": [
+  "index.html"
+ ],
+ "Print check (overhangs, thin walls)": [
+  "js/main.js"
+ ],
+ "Print the view: the picture Save picture makes, with the model's name (Ctrl+P)": [
+  "index.html"
+ ],
+ "Print…": [
+  "index.html"
+ ],
+ "Put another model in this view, where its own file places it (a board in its case, two boards): move it in the info panel, and check the clearance between them": [
+  "index.html"
+ ],
+ "Put one of the list's models beside this one, upright as the list stands it, or a file of your own: then move it in the info panel, and check the clearance": [
+  "js/main.js"
+ ],
+ "Put the cut through the middle of the selected parts": [
+  "index.html"
+ ],
+ "Put the parts back together": [
+  "index.html"
+ ],
+ "Radial (flat file)": [
+  "js/main.js"
+ ],
+ "Reload": [
+  "index.html",
+  "js/boot-check.js"
+ ],
+ "Reload the page": [
+  "js/main.js"
+ ],
+ "Remove every result": [
+  "index.html"
+ ],
+ "Remove every setting, colour and saved conversion this browser keeps for the viewer": [
+  "index.html"
+ ],
+ "Reset": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Reset all": [
+  "js/main.js"
+ ],
+ "Right-drag, middle-drag, Shift+drag": [
+  "index.html"
+ ],
+ "STEP": [
+  "js/main.js"
+ ],
+ "Sample drawing": [
+  "index.html"
+ ],
+ "Sample model": [
+  "index.html"
+ ],
+ "Save": [
+  "index.html"
+ ],
+ "Save .cadmesh": [
+  "index.html"
+ ],
+ "Save a picture": [
+  "index.html"
+ ],
+ "Save as": [
+  "index.html"
+ ],
+ "Save drawing (SVG)": [
+  "index.html"
+ ],
+ "Save picture": [
+  "index.html"
+ ],
+ "Save the converted model as a .cadmesh file, which opens without converting": [
+  "index.html"
+ ],
+ "Save the converted model, or copy a link to this view": [
+  "index.html"
+ ],
+ "Save the parts shown as a mesh, for a printer or another 3D program, turned as the view is oriented, whole (not cut or exploded)": [
+  "index.html"
+ ],
+ "Save the selected parts (else all shown) as a 1:1 SVG drawing in mm, seen straight along the nearest view (Top, Front, …): their edges, holes as circles; hidden edges are not removed, so select what you want drawn (the board alone: its outline and holes)": [
+  "index.html"
+ ],
+ "Save the tour as a .cadtour.json file, to send or put online": [
+  "index.html"
+ ],
+ "Save the view as a PNG picture at the size and background chosen in the picture options (▾), without the hover highlight, with Measure's results drawn in (P)": [
+  "index.html"
+ ],
+ "Save tour": [
+  "index.html"
+ ],
+ "Saving a copy of this conversion for next time…": [
+  "js/main.js"
+ ],
+ "Section": [
+  "index.html"
+ ],
+ "Section <span>×</span>": [
+  "index.html"
+ ],
+ "Section plane axis": [
+  "index.html"
+ ],
+ "Section plane position": [
+  "index.html"
+ ],
+ "See it as a visitor ↗": [
+  "index.html"
+ ],
+ "See the parts shown at their real size in the room, through this device's camera": [
+  "index.html"
+ ],
+ "Select": [
+  "index.html"
+ ],
+ "Select a part": [
+  "index.html"
+ ],
+ "Select a part (Ctrl+click or Shift+click adds)": [
+  "index.html"
+ ],
+ "Select every part shown": [
+  "index.html"
+ ],
+ "Select its layer": [
+  "index.html"
+ ],
+ "Set the view: pin notes with Measure first, then turn it, colour parts with the swatch, hide, cut or explode them. Then Add step.": [
+  "index.html"
+ ],
+ "Share": [
+  "index.html"
+ ],
+ "Share or embed it ↗": [
+  "index.html"
+ ],
+ "Sheet": [
+  "index.html"
+ ],
+ "Sheet: the drawing, or a layout": [
+  "index.html"
+ ],
+ "Show": [
+  "index.html"
+ ],
+ "Show / hide": [
+  "index.html"
+ ],
+ "Show all": [
+  "index.html"
+ ],
+ "Show every hidden part (A)": [
+  "index.html"
+ ],
+ "Show only the selected parts (I)": [
+  "index.html"
+ ],
+ "Show or hide every flat sheet of the model at once: on a board its pads, silkscreen and labels (Undo steps back)": [
+  "index.html"
+ ],
+ "Show step": [
+  "index.html"
+ ],
+ "Show the changes": [
+  "index.html"
+ ],
+ "Show this step as the tour will": [
+  "index.html"
+ ],
+ "Size": [
+  "index.html"
+ ],
+ "Skip to the 3D view": [
+  "index.html",
+  "js/main.js"
+ ],
+ "Skip to the drawing": [
+  "js/main.js"
+ ],
+ "Starting AR…": [
+  "js/ar.js"
+ ],
+ "Step title": [
+  "index.html"
+ ],
+ "Steps": [
+  "index.html"
+ ],
+ "Stop measuring (Esc)": [
+  "index.html"
+ ],
+ "Stop walking (Esc)": [
+  "index.html"
+ ],
+ "Swipe a tour's card": [
+  "index.html"
+ ],
+ "Tap": [
+  "index.html"
+ ],
+ "Tap a line": [
+  "index.html"
+ ],
+ "Tap points; hold to aim with the magnifier, lift to place. Its Note pins a note": [
+  "index.html"
+ ],
+ "Text": [
+  "index.html"
+ ],
+ "The 3D graphics stopped": [
+  "js/main.js"
+ ],
+ "The angle at the middle of three points": [
+  "index.html"
+ ],
+ "The code to show this model, at this view, in your own web page or slide": [
+  "index.html"
+ ],
+ "The dimensions, tolerances and datums the STEP file carries (its PMI), and its annotations drawn over the model": [
+  "index.html"
+ ],
+ "The distance between two points, and its X, Y and Z parts": [
+  "index.html"
+ ],
+ "The drawing (Model), or one of its layouts: a print sheet showing the drawing through its windows": [
+  "index.html"
+ ],
+ "The gap between two faces, the first one flat": [
+  "index.html"
+ ],
+ "The material the selected parts are made of: their mass is their volume times its density (remembered in this browser)": [
+  "index.html"
+ ],
+ "The material's density in g/cm³ (water is 1; remembered in this browser)": [
+  "index.html"
+ ],
+ "The note's text (Enter pins it, Esc drops it)": [
+  "index.html"
+ ],
+ "The opposite view": [
+  "index.html"
+ ],
+ "The other parts": [
+  "index.html"
+ ],
+ "The paper styles are always drawn light": [
+  "js/main.js"
+ ],
+ "The parts list": [
+  "index.html"
+ ],
+ "The results: copy or remove one": [
+  "index.html"
+ ],
+ "The smallest gap between the selected parts (else the first model) and the other models' shown parts, drawn as a distance": [
+  "index.html"
+ ],
+ "The tour played once through, recorded as a WebM video in this browser (as long as the tour plays)": [
+  "index.html"
+ ],
+ "The unit lengths are shown in. Auto: the display unit nearest the one the file was drawn in (in for feet), mm for a model in metres under a metre across, mm when it does not say (a choice other than Auto is remembered in this browser)": [
+  "index.html"
+ ],
+ "The unit this file is in": [
+  "index.html"
+ ],
+ "Theme": [
+  "index.html"
+ ],
+ "This box": [
+  "index.html"
+ ],
+ "This file could not be loaded": [
+  "js/main.js"
+ ],
+ "This mesh file stores no unit: it was read as mm. Pick the unit it was made in and it is read again at that size": [
+  "index.html"
+ ],
+ "This model could not be shown": [
+  "js/main.js"
+ ],
+ "This model was opened from this device: an embed needs it at a web address. Put the file on your site, open it from there, then embed it.": [
+  "js/main.js"
+ ],
+ "This step takes the view as it is now": [
+  "index.html"
+ ],
+ "Title": [
+  "index.html"
+ ],
+ "To print the model, use Print… in the File menu.": [
+  "index.html"
+ ],
+ "Tools": [
+  "index.html"
+ ],
+ "Touch": [
+  "index.html"
+ ],
+ "Tour": [
+  "index.html"
+ ],
+ "Tour maker": [
+  "index.html"
+ ],
+ "Transparent": [
+  "index.html"
+ ],
+ "Treat Z as the model's up axis (off: Y up); returns to the Iso view": [
+  "index.html"
+ ],
+ "Turn (Shift: pan)": [
+  "index.html"
+ ],
+ "Turn (orbit)": [
+  "index.html"
+ ],
+ "Turn the model slowly while the view is left alone (not offered where the system asks for reduced motion)": [
+  "index.html"
+ ],
+ "Turn the section off": [
+  "index.html"
+ ],
+ "Turntable": [
+  "index.html"
+ ],
+ "Two fingers": [
+  "index.html"
+ ],
+ "Two points; they snap to line ends, middles and circle centres": [
+  "index.html"
+ ],
+ "Undo": [
+  "index.html",
+  "js/tour-recorder.js"
+ ],
+ "Undo the last measurement": [
+  "index.html"
+ ],
+ "Undo the last point or result": [
+  "index.html"
+ ],
+ "Undo the last step: Hide, Isolate, Show all, a checkbox, Colour, Paint or Reset; while measuring, the last measurement (Ctrl+Z)": [
+  "index.html"
+ ],
+ "Update from the view": [
+  "index.html"
+ ],
+ "Video (WebM)": [
+  "index.html"
+ ],
+ "View": [
+  "index.html",
+  "js/main.js"
+ ],
+ "View (paper)": [
+  "js/main.js"
+ ],
+ "View from this corner": [
+  "js/view-aids.js"
+ ],
+ "View in 3D": [
+  "index.html"
+ ],
+ "View in AR": [
+  "index.html"
+ ],
+ "View presets, projection, up axis and display style": [
+  "index.html"
+ ],
+ "View presets: Iso, Front, Back, Left, Right, Top, Bottom": [
+  "index.html"
+ ],
+ "Views": [
+  "index.html"
+ ],
+ "W A S D move, Q E down and up, drag to look (Shift: faster)": [
+  "index.html"
+ ],
+ "Walk": [
+  "index.html"
+ ],
+ "Walk (when on): move; <kbd>Q</kbd> <kbd>E</kbd> down / up": [
+  "index.html"
+ ],
+ "Walk <span>×</span>": [
+  "index.html"
+ ],
+ "Walk through the model: W A S D move, Q E down and up, a drag looks around (Shift: faster)": [
+  "index.html"
+ ],
+ "What to measure": [
+  "index.html"
+ ],
+ "Wheel": [
+  "index.html"
+ ],
+ "Which way the parts move": [
+  "index.html"
+ ],
+ "White": [
+  "index.html"
+ ],
+ "X": [
+  "index.html"
+ ],
+ "Y": [
+  "index.html"
+ ],
+ "Your file is opened on this device and never uploaded.<br><a>How-to guides ↗</a>": [
+  "index.html"
+ ],
+ "Your files are never uploaded. On this device, this browser keeps your display choices and the colours you pick for each model, and saved conversions (converted copies of STEP, IGES and BREP files) so they open faster.": [
+  "index.html"
+ ],
+ "Z": [
+  "index.html"
+ ],
+ "Z up": [
+  "index.html"
+ ],
+ "Zoom": [
+  "index.html"
+ ],
+ "Zoom toward the pointer": [
+  "index.html"
+ ],
+ "a density from 0.01 to 25 g/cm³": [
+  "js/main.js"
+ ],
+ "a mass is": [
+  "js/main.js"
+ ],
+ "a model file": [
+  "index.html"
+ ],
+ "aluminium (2.70)": [
+  "index.html"
+ ],
+ "as they are": [
+  "index.html"
+ ],
+ "background": [
+  "index.html"
+ ],
+ "brass (8.5)": [
+  "index.html"
+ ],
+ "by itself": [
+  "index.html"
+ ],
+ "cad.place has not started": [
+  "index.html"
+ ],
+ "cad.place — view STEP, IGES and BREP files in your browser": [
+  "index.html"
+ ],
+ "cad.place: view STEP, IGES and BREP files in your browser": [
+  "index.html"
+ ],
+ "change": [
+  "index.html"
+ ],
+ "depth": [
+  "index.html"
+ ],
+ "faint (ghosts)": [
+  "index.html"
+ ],
+ "first, last)": [
+  "index.html"
+ ],
+ "flat sheets (pads, labels)": [
+  "index.html"
+ ],
+ "frame the selection, from this side": [
+  "index.html"
+ ],
+ "g/cm³": [
+  "index.html"
+ ],
+ "give the list's URL": [
+  "js/check-page.js"
+ ],
+ "grey": [
+  "index.html"
+ ],
+ "here, or": [
+  "index.html"
+ ],
+ "hidden": [
+  "index.html"
+ ],
+ "is not kept: open it again with Open…": [
+  "js/main.js"
+ ],
+ "its corner": [
+  "js/measure-ui.js"
+ ],
+ "mass": [
+  "index.html"
+ ],
+ "mass if": [
+  "index.html"
+ ],
+ "measured from": [
+  "index.html"
+ ],
+ "no 3D": [
+  "js/main.js"
+ ],
+ "none closed: no volume": [
+  "js/main.js"
+ ],
+ "not stored in the file": [
+  "js/main.js"
+ ],
+ "other…": [
+  "index.html"
+ ],
+ "part": [
+  "index.html"
+ ],
+ "part, size": [
+  "index.html"
+ ],
+ "parts": [
+  "index.html"
+ ],
+ "point 1 of 2": [
+  "js/measure-ui.js"
+ ],
+ "point 2 of 2": [
+  "js/measure-ui.js"
+ ],
+ "position": [
+  "index.html"
+ ],
+ "preparing the picture…": [
+  "js/main.js"
+ ],
+ "preparing the print…": [
+  "js/main.js"
+ ],
+ "qty": [
+  "index.html"
+ ],
+ "reading the list…": [
+  "js/check-page.js"
+ ],
+ "s": [
+  "index.html"
+ ],
+ "size": [
+  "index.html"
+ ],
+ "steel (7.85)": [
+  "index.html"
+ ],
+ "step by step": [
+  "index.html"
+ ],
+ "the tour in this address waits": [
+  "js/main.js"
+ ],
+ "the whole model": [
+  "js/measure-ui.js"
+ ],
+ "this exact view": [
+  "index.html"
+ ],
+ "type a density (g/cm³, water is 1)": [
+  "js/main.js"
+ ],
+ "units": [
+  "index.html"
+ ],
+ "value": [
+  "index.html"
+ ],
+ "volume": [
+  "index.html"
+ ],
+ "what": [
+  "index.html"
+ ],
+ "°": [
+  "index.html"
+ ],
+ "×": [
+  "index.html"
+ ],
+ "Ø": [
+  "index.html"
+ ],
+ "▾": [
+  "index.html"
+ ],
+ "☰": [
+  "index.html"
+ ]
+}

@@ -1,4 +1,4 @@
-// The overlap check (plan/assembly-checks.md): which pairs of parts in one model sit inside each
+// The overlap check (README "Assembly checks"): which pairs of parts in one model sit inside each
 // other. Candidate pairs by their boxes, swept along x; then a pair overlaps
 //   - where a triangle of one crosses a triangle of the other: each has corners on both sides of
 //     the other's plane, past a hair, and their two crossing segments overlap. A face against a

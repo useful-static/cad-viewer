@@ -91,7 +91,11 @@ test('the first phase: none of the format readers or the 2D view is in main.js\'
   // 1049.7 KB after the view cube and ground grid, code: renderer-webgl.js's grid in the ground
   // shader, main.js's Grid toggle and loader -- the cube and grid themselves (js/view-aids.js) loaded
   // with the first model
-  assert.ok(bytes < 1052e3, `first phase ${bytes} bytes in ${first.size} modules`);
+  // 1053.6 KB after View in AR on the Full screen button, code: main.js's button menu and the parts
+  // AR is given -- AR itself (js/ar.js, js/usdz.js) loaded only where the browser has it
+  // 1055.0 KB after Languages, code: main.js's choice of language -- the translating (js/i18n.js)
+  // and the catalogues loaded only for a language other than English
+  assert.ok(bytes < 1058e3, `first phase ${bytes} bytes in ${first.size} modules`);
 });
 
 test('each one held back is loaded by main.js when a file needs it', () => {

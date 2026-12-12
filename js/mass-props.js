@@ -1,4 +1,4 @@
-// Centre of mass and moments of inertia (plan/assembly-checks.md) of closed bodies at one
+// Centre of mass and moments of inertia (README "Assembly checks") of closed bodies at one
 // density, from their triangles. Each triangle and the origin make a tetrahedron; their signed
 // volumes, first moments and second moments sum to the body's (the divergence theorem, as
 // Mirtich's integrals). A triangle is first turned to face as its vertex normals do

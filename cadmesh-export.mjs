@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // A .cadmesh (or .cadmesh.gz) to the standard mesh formats, offline: the same writers as the
 // viewer's File > Export (js/export-mesh.js) -- STL (binary, mm, no colour), 3MF (mm, one object
-// per body, colours) and GLB (metres, one node per body, colours) -- each turned as the viewer
-// turns it: Z up for STL and 3MF, Y up for GLB. The model's own orientation is --orient /
+// per body, colours), GLB (metres, one node per body, colours) and USDZ (metres, for AR Quick
+// Look) -- each turned as the viewer turns it: Z up for STL and 3MF, Y up for GLB and USDZ. The
+// model's own orientation is --orient /
 // --model-up, +z-y (STEP's usual) when neither is given -- not the page's default for a file
 // with no orientation of its own, the file's frame (+y+z): give --model-up y for such a model.
 //
-//   node cadmesh-export.mjs <in.cadmesh[.gz]> [--to stl,3mf,glb] [--out <base>]
+//   node cadmesh-export.mjs <in.cadmesh[.gz]> [--to stl,3mf,glb,usdz] [--out <base>]
 //                           [--orient <up,front> | --model-up y|z] [--skip <regex>]
 //
-//   --to        formats to write (default: all three)
+//   --to        formats to write (default: all four)
 //   --out       output path without extension (default: the input's, less .cadmesh[.gz])
 //   --orient    the model's orientation as the viewer takes it (js/orient.js: "+z-y",
 //               "up:+z,front:-y"), the axes then derived as File > Export derives them
