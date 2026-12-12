@@ -1,0 +1,165 @@
+{
+  "cadtour": 1,
+  "title": "A single-board computer in its case",
+  "model": "sample-case.stp",
+  "orient": "up:+z,front:-y",
+  "mode": "animated",
+  "defaults": {
+    "transition": 1.4,
+    "hold": 4.5
+  },
+  "steps": [
+    {
+      "title": "Opened in your browser",
+      "text": "A STEP file, read here on your device: nothing was uploaded. Drag to turn it, scroll or pinch to zoom.",
+      "view": "iso",
+      "show": "all",
+      "orbit": 30
+    },
+    {
+      "title": "Inside the case",
+      "text": "The lid and base faded back to show the board. Every part has its name from the file; the list on the left shows and hides them.",
+      "frame": [
+        "Board",
+        "Cooling"
+      ],
+      "from": "iso",
+      "isolate": [
+        "Board",
+        "Cooling",
+        "Hardware"
+      ],
+      "dim": "ghost"
+    },
+    {
+      "title": "Pulled apart",
+      "text": "Explode spreads the parts out, here straight up, in the order they stack: feet, base, standoffs, board, heatsink, fan, lid.",
+      "frame": "all",
+      "from": "iso",
+      "show": "all",
+      "explode": 0.8,
+      "explodeAlong": "z"
+    },
+    {
+      "title": "Cut through the middle",
+      "text": "Section cuts the model on a plane you can slide: through the fan's hub, the heatsink's fins and the board.",
+      "frame": "all",
+      "from": "front",
+      "explode": 0,
+      "section": {
+        "axis": "y",
+        "t": 0.5,
+        "flip": true
+      }
+    },
+    {
+      "title": "Its ports",
+      "text": "Colours come from the file, part by part. Notes stay pinned to their parts as the view moves.",
+      "frame": [
+        "Board"
+      ],
+      "from": "iso",
+      "section": "off",
+      "isolate": [
+        "Board"
+      ],
+      "dim": "none",
+      "callouts": [
+        {
+          "text": "Ethernet",
+          "part": "Ethernet"
+        },
+        {
+          "text": "USB-A",
+          "part": "USB-A 1"
+        },
+        {
+          "text": "HDMI",
+          "part": "HDMI"
+        },
+        {
+          "text": "USB-C",
+          "part": "USB-C"
+        },
+        {
+          "text": "40-pin header",
+          "part": "Header"
+        }
+      ]
+    },
+    {
+      "title": "Holes and distances",
+      "text": "Select the board, then List holes: four mounting holes, 2.7 mm across, 82 by 52 mm apart. Measure snaps to their centres.",
+      "frame": [
+        "PCB"
+      ],
+      "from": "top",
+      "isolate": [
+        "PCB",
+        "Silkscreen"
+      ],
+      "dim": "none",
+      "ortho": true,
+      "callouts": [
+        {
+          "text": "Ø 2.7",
+          "at": [
+            9,
+            9,
+            9.6
+          ]
+        },
+        {
+          "text": "82 mm",
+          "at": [
+            50,
+            61,
+            9.6
+          ]
+        },
+        {
+          "text": "52 mm",
+          "at": [
+            91,
+            35,
+            9.6
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Eight of the same screw",
+      "text": "Select one M2.5 screw: the panel says how many the model holds. Four hold the board to the standoffs, four the standoffs to the case.",
+      "frame": [
+        "PCB"
+      ],
+      "from": "iso",
+      "isolate": [
+        "Standoff",
+        "Screw M2.5x6",
+        "PCB"
+      ],
+      "dim": "none",
+      "ortho": false,
+      "colour": {
+        "Screw M2.5x6": "#e5484d"
+      }
+    },
+    {
+      "title": "Seen through",
+      "text": "Display styles: shaded, with edges, hidden line, or X-ray, which shows what is behind.",
+      "frame": "all",
+      "from": "iso",
+      "show": "all",
+      "style": "xray"
+    },
+    {
+      "title": "Yours to keep",
+      "text": "File has the rest: copy a link to this exact view, save a picture or a drawing, export STL, 3MF or GLB, or embed the model in your own page. Open your own file with Open… or drop it here.",
+      "frame": "all",
+      "from": "iso",
+      "style": "shaded",
+      "orbit": 20
+    }
+  ]
+}

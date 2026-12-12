@@ -85,7 +85,8 @@ function bootFor({ stored = null, systemLight = false, embed = false, storageOff
     ? { getItem() { throw new Error('storage off'); }, setItem() {}, removeItem() {} }
     : { getItem: (k) => (k === 'cadv.theme' ? stored : null), setItem() {}, removeItem() {} };
   const matchMedia = (q) => ({ matches: q === '(prefers-color-scheme: light)' && systemLight, addEventListener() {} });
-  const window = { matchMedia };
+  // (addEventListener: theme.js binds the family's ? key on the window)
+  const window = { matchMedia, addEventListener() {} };
   new Function('document', 'location', 'URLSearchParams', 'localStorage', 'matchMedia', 'window', themejs)(
     document, location, URLSearchParams, localStorage, matchMedia, window);
   return { theme: attrs['data-theme'] ?? null, resolved: attrs['data-theme-resolved'] ?? null };

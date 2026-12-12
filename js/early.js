@@ -10,6 +10,21 @@ import { fetchModelLists, modelNameFrom, modelUrlFrom, posterAsked, timedFetch }
 import { directFor } from './open-url.js';
 import { setEarlyLists, startEarly } from './early-fetch.js';
 
+// ?sample=1 (the sample model, with its tour) and ?sample=drawing (the sample drawing): the address
+// the Sample buttons and the help pages use, written as the viewer's own ?tour= / ?src= before this
+// module and main.js read the address (this module runs first: index.html)
+const SAMPLE ={ model: 'samples/sample-case.cadtour.json', drawing: 'samples/sample-panel.dxf' };
+{
+  const p = new URLSearchParams(location.search);
+  const s = p.get('sample');
+  if (s !== null) {
+    p.delete('sample');
+    if (s === 'drawing') p.set('src', SAMPLE.drawing);
+    else p.set('tour', SAMPLE.model);
+    history.replaceState(history.state, '', `${location.pathname}?${p}${location.hash}`);
+  }
+}
+
 const params = new URLSearchParams(location.search);
 const lists = params.getAll('list');
 const poster = posterAsked(params);

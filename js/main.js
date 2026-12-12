@@ -338,7 +338,7 @@ function showEmpty() {
   if (app.embed) {
     const failed = app.status === 'error';
     document.querySelector('#empty h2').textContent = failed ? 'This model could not be shown' : 'No model to show';
-    for (const sel of ['.drop-hint', '.drop-now', '#emptyopen', '#empty .note']) {
+    for (const sel of ['.drop-hint', '.drop-now', '#emptyopen', '#samples', '#empty .note']) {
       const el = document.querySelector(sel);
       if (el) el.hidden = true;
     }
@@ -8736,6 +8736,7 @@ async function main() {
       addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('helppop') && !$('helppop').hidden) $('helpbtn').click(); });
       openLbl.hidden = true;
       $('emptyopen').hidden = true;
+      $('samples').hidden = true; // (nothing it opens could be shown)
       window.addEventListener('dragover', over);
       window.addEventListener('drop', (e) => { e.preventDefault(); announce('this browser has no GPU the viewer can use, so it cannot open a model'); });
     }

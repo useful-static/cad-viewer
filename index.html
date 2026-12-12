@@ -813,7 +813,9 @@
   #empty .drop-now { display:none; font-size:15px; color:var(--acc); font-weight:600; }
   #stage.drop #empty { display:block !important; } /* a drag over a loaded model shows it too (over [hidden]'s: R126-5) */
   #stage.drop #empty .drop-now { display:block; }
-  #stage.drop #empty :is(.drop-hint, #emptyopen, .note, .err) { display:none; }
+  #stage.drop #empty :is(.drop-hint, #emptyopen, #samples, .note, .err) { display:none; }
+  #samples { margin:14px 0 0; text-wrap:balance; }
+  #samples a.btn { margin:4px 2px 0; }
   #empty .drop-hint { text-wrap:balance; } /* (its lines even, not "here, or" alone: R123-8) */
   /* (a short view -- a phone at 200 % zoom -- the cube left out and the card tightened, so "Choose a
      file…" is whole within it: it was cut at y 215 of 243, R181-2) */
@@ -1079,7 +1081,7 @@
       <!-- a drawing's sheet select, where the row is short (main.js refold) -->
       <span class="mhead" id="fhsheet" aria-hidden="true" hidden>Sheet</span>
       <span class="mhead" id="fhopen" aria-hidden="true">Open</span>
-      <button id="gallerybtn" autocomplete="off" hidden title="Every model of the list, by its picture">Browse models…</button><span id="tourlinks"></span><button id="addmodelbtn" autocomplete="off" disabled title="Put another model in this view, where its own file places it (a board in its case, two boards): move it in the info panel, and check the clearance between them">Add model…</button><input id="addmodel" type="file" multiple hidden>
+      <button id="gallerybtn" autocomplete="off" hidden title="Every model of the list, by its picture">Browse models…</button><span id="tourlinks"></span><a class="btn noembed" id="samplemodelm" href="?sample=1" title="Open the sample model with its tour, in place of the model open now">Sample model</a><a class="btn noembed" id="sampledrawingm" href="?sample=drawing" title="Open the sample 2D drawing, in place of the model open now">Sample drawing</a><button id="addmodelbtn" autocomplete="off" disabled title="Put another model in this view, where its own file places it (a board in its case, two boards): move it in the info panel, and check the clearance between them">Add model…</button><input id="addmodel" type="file" multiple hidden>
       <span class="mhead" aria-hidden="true">Share</span>
       <button id="sharelink" autocomplete="off" disabled title="Copy a link that opens this model at this view: camera, projection, style, section, explode, hidden and selected parts, notes">Copy view link</button><button id="embedbtn" autocomplete="off" disabled title="The code to show this model, at this view, in your own web page or slide">Embed in a page…</button><a id="checklist" class="btn" hidden target="_blank" rel="noopener" title="Check this page's model list, for its owner: each model, picture, STEP file and tour fetched as the viewer fetches them, with the reason for any it cannot open (a new tab)">Check this list…</a><button id="tourmake" autocomplete="off" disabled title="Make a tour of this model: a sequence of views, part colours and captions, played step by step or by itself, saved as a file or copied as a link">Make a tour…</button>
       <!-- Save: every file the viewer writes, under one verb -->
@@ -1357,6 +1359,8 @@
     <p class="drop-hint">Drop <span id="dropwhat">a model file</span> here,&nbsp;or</p><!-- ("or" never alone on a line: R122-3) -->
     <p class="drop-now">Drop to open</p>
     <button id="emptyopen" class="primary">Choose a file…</button>
+    <!-- no file to hand: our own sample, a model with its tour, and a drawing (plan/showcase-sample.md) -->
+    <p id="samples">No file to hand? <a class="btn" id="samplemodel" href="?sample=1" title="Open a sample model, a small computer in its case, with a tour of what the viewer does">Sample model</a> <a class="btn" id="sampledrawing" href="?sample=drawing" title="Open a sample 2D drawing: the case's connector side, dimensioned">Sample drawing</a></p>
     <p class="note">Your file is opened on this device and never uploaded.<br><a class="helplink" href="/help/" target="_blank" rel="noopener">How-to guides ↗</a></p><!-- (its own line, whole: R152-6) -->
     <p id="emptyerr" class="err" hidden></p>
   </div>

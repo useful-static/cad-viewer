@@ -52,6 +52,28 @@ await test('nothing is fetched behind an embed\'s poster, nor a list\'s first be
   assert.deepEqual(await runAndTake(''), []);
 });
 
+await test('?sample=drawing and ?sample=1 are written as the sample\'s ?src= and ?tour= before the address is read', async () => {
+  const seen = [];
+  const at = (q) => ({ href: `${SITE}?${q}`, search: `?${q}`, pathname: '/v/', hash: '' });
+  globalThis.history = { state: null, replaceState(_s, _t, u) { seen.push(u); globalThis.location = at(u.slice(u.indexOf('?') + 1)); } };
+  asked = [];
+  globalThis.location = at('sample=drawing&theme=light');
+  await import(`../js/early.js?case=${++n}`);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(seen, ['/v/?theme=light&src=samples%2Fsample-panel.dxf']);
+  // (the drawing fetched at once, as any ?src=)
+  assert.deepEqual(asked, ['samples/sample-panel.dxf']);
+  await earlyFetch('samples/sample-panel.dxf');
+  seen.length = 0;
+  asked = [];
+  globalThis.location = at('sample=1');
+  await import(`../js/early.js?case=${++n}`);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(seen, ['/v/?tour=samples%2Fsample-case.cadtour.json']);
+  assert.deepEqual(asked, [], 'a tour\'s model is main.js\'s to open');
+  delete globalThis.history;
+});
+
 await test('a full-URL ?src= beside a ?list= is fetched at once, not after the list answers (r53 A1)', async () => {
   // (the list held: its answer never comes in this arm)
   const held = globalThis.fetch;
