@@ -7,11 +7,45 @@ import { partsList, partsRows } from './bom.js';
 import { bodyIntegrals, massProps } from './mass-props.js';
 import { compareModels } from './compare.js';
 import { modelRanges } from './scene.js';
+import { printCheck, printColours } from './print-check.js';
+import { makeCaster } from './raycast.js';
 
 // main.js's helpers and state, by init
-let app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb;
+let app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb, recolour, PRINT_ID;
 export function init(c) {
-  ({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb } = c);
+  ({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb, recolour, PRINT_ID } = c);
+}
+
+// The Colours scheme "Print check" worked out for `base` along `up` (js/print-check.js), its
+// colours kept in app.printView for main.js's printView to draw, and what it found said
+export function runPrintCheck(base, up, run, bodies) {
+  const facts = base.edgeInfo?.value?.facts, meshes = base.header.meshes;
+  const caster = makeCaster(base);
+  let r;
+  try {
+    r = printCheck(base.position, base.index, base.normal || null, meshes, bodies, up,
+      { closed: (mi) => !!facts?.closed[mi], cast: (mi, o, d, t) => caster.body(mi, o, d, t) });
+  } catch (e) {
+    if (app.printRun === run) app.printRun = null;
+    tell(`print check failed: ${e?.message || e}`, 5000);
+    return;
+  }
+  if (app.printRun === run) app.printRun = null;
+  if (app.baseMesh !== base) return;
+  app.printView = { of: base, up, key: run.key, color: printColours(base.color, base.index, meshes, bodies, r.flags), r };
+  if (app.palette !== PRINT_ID) return;
+  recolour();
+  tell(printWords(r, up), 9000);
+}
+// what a print check found, in words (and to the screen reader)
+function printWords(r, up) {
+  const ax = `${up.find((v) => v) > 0 ? '+' : '-'}${'XYZ'[up.findIndex((v) => v)]}`;
+  const area = (mm2) => (lenUnit() === 'in' ? `${Number((mm2 / 645.16).toPrecision(3))} in²` : `${Number((mm2 / 100).toPrecision(3))} cm²`);
+  const parts = (n) => `${fmtInt(n)} ${n === 1 ? 'part' : 'parts'}`;
+  const over = r.overhangArea ? `red: ${area(r.overhangArea)} overhangs past 45° on ${parts(r.overhangParts.length)}` : 'no overhangs past 45°';
+  const thin = !r.wallsChecked ? 'walls not checked (too many triangles)'
+    : r.thinArea ? `orange: walls under 0.8 mm on ${parts(r.thinParts.length)}, the thinnest ${lenNum(r.thinnest, 'size')} ${lenUnit()}` : 'no walls under 0.8 mm';
+  return `print check, built along ${ax} (the view's up): ${over}; ${thin}`;
 }
 
 // Two versions compared (js/compare.js): the scene's first model as rev A, its second as rev B,

@@ -23,8 +23,8 @@ import { aboveBelow, pastWords, rangesFrom } from './datum.js';
 import { EXPORTS, NOTHING_TO_EXPORT, exportBasis, exportable } from './export-mesh.js';
 import { drawingSVG } from './drawing-svg.js';
 import { createMeasure, TOUCH_ONLY } from './measure-ui.js';
-// (the assembly checks -- js/bom.js, js/mass-props.js, js/overlaps.js -- loaded when first used,
-// as the format readers are: none is needed to show a model; `lazy` below)
+// (the assembly checks -- js/assembly-ui.js and what it imports -- and the print check loaded when
+// first used, as the format readers are: none is needed to show a model; withAsm below)
 import { copiesOf, mergeModels, sceneUnitsRefusal, modelRanges, modelOfBody, sceneEdgesFacts, staleModels, edgesUsable, turnBox } from './scene.js';
 import { clearance } from './clearance.js';
 import { CUT_FILL, EMBED_DARK_BG, PAPER, STYLES, VIEW_BG, edgePasses, rgb, styleById, styleFor, toggleEdges } from './styles.js';
@@ -169,8 +169,28 @@ app.refreshState = () => pushState(); // for tests that change a body's facts
 // The model as drawn in the current colour scheme and part colours: the
 // decoded model itself for the file's colours with nothing overridden, else a
 // copy that differs only in its colours.
-const inScheme = (base, overrides = app.overrides, faces = app.faceOverrides || new Map()) => (app.palette === 'file' && overrides.size === 0 && !faces.size
-  ? base : { ...base, color: schemeColours(base, app.palette, overrides, faces) });
+const inScheme = (base, overrides = app.overrides, faces = app.faceOverrides || new Map()) => (app.palette === PRINT_ID ? printView(base)
+  : app.palette === 'file' && overrides.size === 0 && !faces.size
+    ? base : { ...base, color: schemeColours(base, app.palette, overrides, faces) });
+
+// The Colours scheme "Print check" (js/print-check.js, loaded when first picked): a check drawn as a
+// scheme, overhangs red and thin walls orange for printing with the view's up as the build
+// direction. Never remembered (it casts a ray a triangle); its colours kept for the model and the
+// up they were worked out for, the file's colours drawn meanwhile.
+const PRINT_ID = 'print';
+// (of the parts shown: Isolate the lid, and the lid alone is checked, on its own plate)
+function printView(base) {
+  const up = orientUp(app.cam.orient), pv = app.printView;
+  const key = `${up.join()}|${[...app.hidden].sort((a, b) => a - b).join()}`;
+  if (pv && pv.of === base && pv.key === key) return pv.mesh || (pv.mesh = { ...base, color: pv.color });
+  if (!app.printRun || app.printRun.of !== base || app.printRun.key !== key) {
+    const run = (app.printRun = { of: base, up, key });
+    const bodies = base.header.meshes.map((_, i) => i).filter((i) => !app.hidden.has(i + 1));
+    tell('print check: working…', 4000, '');
+    factsReady(base).then(() => withAsm(() => app.printRun === run && asm.runPrintCheck(base, up, run, bodies)));
+  }
+  return base;
+}
 
 // The ONE writer of #announce: each write numbered, a deferred repeat landing only if nothing newer
 // was said; one task's words together, in order (r45 Q2, r46 Q2); a "still …" beat gives way (R177-6)
@@ -4459,6 +4479,7 @@ function stale(seq) {
 // the converted model in its colours, uploaded as a load's would be. During a
 // load it only records the choice.
 function setPalette(id) {
+  if (id === PRINT_ID) { app.palette = id; recolour(); return; } // (said when worked out: printWords)
   if (!PALETTES.some((p) => p.id === id)) return;
   app.palette = id;
   setPref('cadv.palette', id);
@@ -4531,7 +4552,7 @@ function resetPartColour() {
 // What the picker shows: the first selected body's colour as drawn
 function partColourOf(id) {
   if (app.overrides.has(id - 1)) return app.overrides.get(id - 1);
-  const per = bodyColours(app.header, app.palette);
+  const per = bodyColours(app.header, app.palette === PRINT_ID ? 'file' : app.palette);
   if (per) return per[id - 1];
   const m = app.header.meshes[id - 1];
   if (m.color) return m.color;
@@ -7008,6 +7029,7 @@ function setSheets(show) {
 function syncTreeChecks() {
   syncSheets();
   syncHoles();
+  if (app.palette === PRINT_ID) recolour(); // (a print check is of the parts shown)
   document.querySelectorAll('#tree li').forEach((li) => {
     const shown = li._ids.filter((id) => !app.hidden.has(id)).length;
     li._cb.checked = shown > 0;
@@ -7299,7 +7321,7 @@ function withAsm(then) {
   if (asm) { then(); return; }
   if (asmLoading) { asmLoading.then(() => asm && then()); return; }
   asmLoading = import('./assembly-ui.js').then((m) => {
-    m.init({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb });
+    m.init({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb, recolour, PRINT_ID });
     asm = m;
   }, (e) => {
     tell('the viewer\'s assembly checks could not be downloaded: check the connection, then try again', 5000);
@@ -8265,6 +8287,7 @@ function wireInput() {
     app.cam.orient = app.userOrient;
     updateButtons();
     showInfo(); // above / below are along the new up
+    if (app.palette === PRINT_ID) recolour(); // (the print check's build direction is the up)
     setView('iso');
   };
   // (greyed by its own press, the focus to the view, not the next menu button an Enter would open: R120-5)
@@ -8503,6 +8526,7 @@ function wireInput() {
   $('secflip').onclick = () => { app.section.flip = !app.section.flip; updateButtons(); viewChanged(); };
   const pal = $('palette');
   for (const p of PALETTES) pal.add(new Option(p.label, p.id));
+  pal.add(new Option('Print check (overhangs, thin walls)', PRINT_ID));
   pal.value = app.palette;
   blurAfterPick(pal);
   // Undo's key as this OS names it (both work everywhere)
