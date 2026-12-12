@@ -666,11 +666,21 @@
   .menu.folded #tools .lbl { display:inline; }
   .menu.folded #tools .ico { margin-right:4px; }
   /* (the parts list, #bom, is a table as the hole table is, in its styles) */
-  :is(#holes, #bom, #ovl, #cmp) { margin-top:6px; }
-  :is(#holes, #bom, #ovl, #cmp)[hidden] { display:none; }
-  :is(#holes, #bom, #ovl, #cmp) .holeshead { display:flex; gap:4px; align-items:center; }
-  :is(#holes, #bom, #ovl, #cmp) .holeshead b { flex:1; color:var(--fg); }
-  :is(#bomnote, #ovlnote, #cmpnote) { margin:2px 0; color:var(--dim); }
+  :is(#holes, #bom, #ovl, #cmp, #pmi) { margin-top:6px; }
+  :is(#holes, #bom, #ovl, #cmp, #pmi)[hidden] { display:none; }
+  :is(#holes, #bom, #ovl, #cmp, #pmi) .holeshead { display:flex; gap:4px; align-items:center; }
+  :is(#holes, #bom, #ovl, #cmp, #pmi) .holeshead b { flex:1; color:var(--fg); }
+  :is(#bomnote, #ovlnote, #cmpnote, #pminote) { margin:2px 0; color:var(--dim); }
+  /* PMI: the value first (a drawing's numbers, never wrapped), a row lit as its annotation is */
+  #pmi td:first-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  #pmi td small { display:block; color:var(--dim); font-size:10px; }
+  #pmi tr[data-i] { cursor:pointer; }
+  #pmi tr.hot td { background:color-mix(in srgb, #ff9f1c 22%, transparent); }
+  #pmi tr.nodraw td:first-child { color:var(--dim); }
+  #pmi label.mini { display:inline-flex; align-items:center; gap:3px; font-size:12px; }
+  #pmisvg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden; fill:none; stroke-width:1.1; stroke-linecap:round; }
+  #pmisvg .lit { stroke-width:2.2; }
+  #pmisvg .fill { stroke:none; }
   #cmp td small { display:block; color:var(--dim); font-size:10px; }
   #cmp td i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; vertical-align:0; }
   #ovl td:nth-child(n+2), #ovl th:nth-child(n+2) { white-space:nowrap; text-align:right; }
@@ -684,14 +694,14 @@
   #holessumbox.flat > summary { display:none; } /* (6 sizes or fewer: a plain list, no heading over it) */
   #holesnote { margin:2px 0; color:var(--dim); }
   #holesnote[hidden] { display:none; }
-  :is(#holes, #bom, #ovl, #cmp) table { border-collapse:collapse; width:100%; font-size:11px; font-variant-numeric:tabular-nums; } /* (positions line up down the column: R30-2) */
+  :is(#holes, #bom, #ovl, #cmp, #pmi) table { border-collapse:collapse; width:100%; font-size:11px; font-variant-numeric:tabular-nums; } /* (positions line up down the column: R30-2) */
   /* a board's 30-odd holes scroll in a box of their own, so the table never
      pushes the parts list out of the panel (UI organization review rank 1) */
-  :is(#holes, #bom, #ovl, #cmp) .holesscroll { max-height:40vh; overflow:auto; scrollbar-width:thin; } /* (one scrollbar style in the panel: round 17 R17-4) */
-  :is(#holes, #bom, #ovl, #cmp) thead th { position:sticky; top:0; background:var(--panel); }
-  :is(#holes, #bom, #ovl, #cmp) td, :is(#holes, #bom, #ovl, #cmp) th { padding:1px 4px; text-align:left; border-bottom:1px solid var(--line); }
-  :is(#holes, #bom, #ovl, #cmp) tr.pick td { background:var(--line-strong); }
-  :is(#holes, #bom, #ovl, #cmp) tbody tr { cursor:pointer; }
+  :is(#holes, #bom, #ovl, #cmp, #pmi) .holesscroll { max-height:40vh; overflow:auto; scrollbar-width:thin; } /* (one scrollbar style in the panel: round 17 R17-4) */
+  :is(#holes, #bom, #ovl, #cmp, #pmi) thead th { position:sticky; top:0; background:var(--panel); }
+  :is(#holes, #bom, #ovl, #cmp, #pmi) td, :is(#holes, #bom, #ovl, #cmp, #pmi) th { padding:1px 4px; text-align:left; border-bottom:1px solid var(--line); }
+  :is(#holes, #bom, #ovl, #cmp, #pmi) tr.pick td { background:var(--line-strong); }
+  :is(#holes, #bom, #ovl, #cmp, #pmi) tbody tr { cursor:pointer; }
   /* a small button beside a heading or a value: one style (the hole table's
      Copy and × were full size) */
   button.mini { padding:0 6px; font-size:11px; margin-left:4px; }
@@ -973,7 +983,7 @@
     .seg button { min-width:41px; } /* (joined, 39 px apart: their 40 px circles overlapped -- R178-10) */
     #colours input[type=color] { width:44px; height:40px; }
     #infomore summary, #holessumhead { line-height:40px; margin-bottom:0; }
-    :is(#holes, #bom, #ovl, #cmp) tbody td { height:40px; } /* (18 px rows to tap: R24-6) */
+    :is(#holes, #bom, #ovl, #cmp, #pmi) tbody td { height:40px; } /* (18 px rows to tap: R24-6) */
     #measlist li button { min-width:40px; min-height:40px; } /* (R24-12) */
     button.mini, #testeps li button:not(.tename), #picopts button, #teclose { min-width:40px; }
     button.mini { font-size:13px; } /* (11 px on a 40 px button) */
@@ -1175,7 +1185,8 @@
       <button id="refset" disabled title="Measure positions from the selected parts (e.g. select the board, then this): the position row, the heights above and below, and the Section position then refer to them">Measure from selection</button>
       <button id="holesbtn" disabled title="List the holes of the selected parts (select the board for its mounting holes): diameter, position from the corner of the whole model (or of the parts chosen with Measure from selection), and how far apart they lie">List holes</button>
       <button id="bombtn" disabled title="List the kinds of part in the selection, or in every part shown: how many of each, its size, volume and mass, and its part number, to copy into a spreadsheet">Parts list</button>
-      <button id="ovlbtn" disabled title="Find the parts that sit inside each other, among the selected parts (two or more) or every part shown: deepest first">Check overlaps</button></div>
+      <button id="ovlbtn" disabled title="Find the parts that sit inside each other, among the selected parts (two or more) or every part shown: deepest first">Check overlaps</button>
+      <button id="pmibtn" hidden aria-expanded="false" aria-controls="pmi" title="The dimensions, tolerances and datums the STEP file carries (its PMI), and its annotations drawn over the model">PMI</button></div>
       <!-- shown once a part is the reference: for the whole model the
            selection row below already says so -->
       <span id="refline" hidden><b>measured from</b> <span id="refname"></span>
@@ -1201,6 +1212,12 @@
       <button id="bomcsv" class="mini" title="Copy the table, to paste into a spreadsheet">Copy</button>
       <button id="bomclose" class="mini" aria-label="Close the parts list" title="Close the parts list">×</button></div>
       <div class="holesscroll"><p id="bomnote"></p><table><thead><tr><th id="bomsize">part, size</th><th>qty</th><th id="bomvol">volume</th><th id="bommass" hidden>mass</th></tr></thead><tbody id="bomrows"></tbody></table></div></div>
+    <!-- a STEP file's PMI (js/pmi-ui.js, js/step-pmi.js): its dimensions, tolerances and datums; a row lights its annotation -->
+    <div id="pmi" hidden><div class="holeshead"><b id="pmititle">PMI</b>
+      <label class="mini" title="Draw the file's annotations over the model"><input type="checkbox" id="pmishow" checked> Show</label>
+      <button id="pmicsv" class="mini" title="Copy the table, to paste into a spreadsheet">Copy</button>
+      <button id="pmiclose" class="mini" aria-label="Close the PMI list" title="Close the PMI list">×</button></div>
+      <div class="holesscroll"><p id="pminote"></p><table><thead><tr><th>value</th><th>what</th></tr></thead><tbody id="pmirows"></tbody></table></div></div>
     <!-- the overlap check (js/overlaps.js): pairs of parts inside each other, deepest first; a row selects both -->
     <div id="ovl" hidden><div class="holeshead"><b id="ovltitle">Overlaps</b>
       <button id="ovlcsv" class="mini" title="Copy the table, to paste into a spreadsheet">Copy</button>
@@ -1240,7 +1257,7 @@
   <div id="cachebar" hidden title="Converted STEP / IGES / BREP files are kept in this browser, on this device only, so opening the same file again is instant"><span id="cacheinfo"></span><button id="cacheclear" title="Delete the conversions saved in this browser">Clear</button></div>
 </aside>
 <div id="scrim" aria-hidden="true"></div>
-<div id="stage"><canvas id="view" tabindex="0" role="img" aria-label="3D view: no model open"></canvas><canvas id="view2d" tabindex="0" role="img" aria-label="2D drawing" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Plus Minus F M P" hidden></canvas><svg id="measvg" aria-hidden="true"></svg><svg id="triad" viewBox="-36 -36 72 72" width="72" height="72" aria-hidden="true" hidden></svg><svg id="viewcube" viewBox="-48 -48 96 96" width="96" height="96" aria-hidden="true" hidden></svg><div id="measlabels" aria-hidden="true"></div><canvas id="measloupe" aria-hidden="true" hidden></canvas><div id="hover"></div><div id="loadwarn" hidden><p id="loadwarntext"></p><button type="button" id="loadwarndismiss">Dismiss</button></div><div id="pictoast" role="status" hidden><span>Picture ready</span><button id="picshare" hidden>Share</button><button id="picsave">Save</button></div>
+<div id="stage"><canvas id="view" tabindex="0" role="img" aria-label="3D view: no model open"></canvas><canvas id="view2d" tabindex="0" role="img" aria-label="2D drawing" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Plus Minus F M P" hidden></canvas><svg id="pmisvg" aria-hidden="true"></svg><svg id="measvg" aria-hidden="true"></svg><svg id="triad" viewBox="-36 -36 72 72" width="72" height="72" aria-hidden="true" hidden></svg><svg id="viewcube" viewBox="-48 -48 96 96" width="96" height="96" aria-hidden="true" hidden></svg><div id="measlabels" aria-hidden="true"></div><canvas id="measloupe" aria-hidden="true" hidden></canvas><div id="hover"></div><div id="loadwarn" hidden><p id="loadwarntext"></p><button type="button" id="loadwarndismiss">Dismiss</button></div><div id="pictoast" role="status" hidden><span>Picture ready</span><button id="picshare" hidden>Share</button><button id="picsave">Save</button></div>
   <!-- shown by main.js where the browser has a full-screen API (not iPhone) -->
   <!-- ?embed=1: the model alone in another site's page (main.js setupEmbed) -->
   <div id="embedbar" hidden><button id="embedfit" title="Fit the model in view">Fit</button><a id="embedopen" class="btn" target="_blank" rel="noopener" title="Open this model in the full viewer, at this view, in a new tab">Open in cad.place ↗</a></div>

@@ -3032,6 +3032,20 @@ function withAids() {
     queueFrame();
   }, (e) => console.error(e)).finally(() => { aidsLoading = false; });
 }
+// A STEP file's PMI (js/pmi-ui.js), read from the bytes kept at its load once model seq is shown
+let pmiM = null;
+function pmiFor(seq) {
+  app.pmi = null;
+  app.pmiSeq = seq;
+  const o = app.pmiOf;
+  app.pmiOf = null;
+  pmiM?.sync();
+  if (!o || o.seq !== seq) return;
+  import('./pmi-ui.js').then((m) => {
+    if (!pmiM) { m.init({ app, $, announce, tell, queueFrame, measureView }); pmiM = m; }
+    m.load(o.bytes, seq);
+  }, (e) => console.error(e));
+}
 const groundAll = () => { const s = groundShadow(), g = app.grid && aids?.grid(); return g ? (s ? [g, s] : g) : s; };
 
 // ---------- drawing ----------
@@ -3045,6 +3059,7 @@ function queueFrame() {
     app.renderer.render(frameState());
     app.frameCount++;
     if (app.measure) app.measure.draw(); // its layer follows the camera
+    pmiM?.draw();
     drawTriad();
   });
 }
@@ -4753,6 +4768,7 @@ async function loadBuffer(buf, name, seq, stepBuf = null, conversion = null, rea
   app.faceOverrides = new Map();
   if (app.paintFaces) setPaint(false);
   app.stepMeta = app.stepMetaOf && app.stepMetaOf.seq === seq ? app.stepMetaOf.map : null;
+  pmiFor(seq);
   app.modelKey = key;
   endTour(false); // a tour plays over the model it was started on
   app.header = mesh.header;
@@ -5646,6 +5662,8 @@ async function readAny(buf, name, seq, extras) {
     // the parts' ids and descriptions, from the STEP text itself (the
     // converter keeps only names; js/step-meta.js), for the info panel
     app.stepMetaOf = { seq, map: format === 'step' ? stepProducts(buf) : null };
+    // (and its bytes kept for its PMI, read once the model is shown: pmiFor)
+    app.pmiOf = format === 'step' && buf.byteLength < 64e6 ? { seq, bytes: new Uint8Array(buf.slice(0)) } : null;
     // A conversion of these exact bytes saved in this browser skips
     // OpenCascade (js/mesh-cache.js: everything stays on this device). The
     // key is hashed before the worker takes the buffer (posting detaches it).
