@@ -12,6 +12,7 @@ python3 -m venv ~/local/venvs/build123d && ~/local/venvs/build123d/bin/pip insta
 import argparse
 import math
 import re
+import sys
 from pathlib import Path
 
 from build123d import (Align, Axis, Box, Color, Compound, Cylinder, Pos, Rectangle, Rot, Text,
@@ -23,11 +24,12 @@ CEN_XY = (Align.CENTER, Align.CENTER, Align.MIN)
 # ---- the numbers (mm). The case's outside is 100 x 70; z is up from the case's floor ----
 CASE_L, CASE_W, BASE_H, LID_H, WALL, FLOOR, TOP = 100.0, 70.0, 16.0, 14.0, 2.0, 3.0, 2.0
 BOARD_X0, BOARD_Y0, BOARD_L, BOARD_W, BOARD_T = 5.0, 5.0, 90.0, 60.0, 1.6
-STANDOFF_H = 5.0
+STANDOFF_H = 6.0                                 # (two 4 mm screws meet in it with 0.6 mm between them)
 BOARD_Z = FLOOR + STANDOFF_H                     # the board's underside
 TOPSIDE = BOARD_Z + BOARD_T                      # its top, where the parts sit
 HOLES = [(4.0, 4.0), (86.0, 4.0), (4.0, 56.0), (86.0, 56.0)]   # mounting holes, board coordinates
-HOLE_D, SCREW_D, HEAD_D, HEAD_H, SCREW_L = 2.7, 2.5, 4.5, 2.0, 6.0
+HOLE_D, SCREW_D, HEAD_D, HEAD_H, SCREW_L = 2.7, 2.5, 4.5, 2.0, 4.0
+SCREW = 'Screw M2.5x4'
 
 
 def at(x, y):
@@ -51,14 +53,25 @@ STEEL, BRASS, RUBBER, GOLD, WHITE = (0.55, 0.57, 0.60), (0.80, 0.64, 0.28), (0.0
 BLUE, LED_GREEN, CLEAR, BRAND = (0.12, 0.33, 0.75), (0.20, 0.85, 0.35), (0.80, 0.90, 0.95), (0.898, 0.282, 0.302)
 
 # ---- the connectors: (label, board x0, y0, length x, width y, height, colour) ----
-# (they overhang the board's edge by 2 mm, into the case's cut-outs)
+# (they overhang the board's edge by 2 mm, into the case's cut-outs; the right-hand three keep
+# 1 mm or more from the M2.5 screw heads at the board's corners: y 6.25 to 53.75 is free; and
+# 2 mm or more from each other, so the case keeps a 1 mm rib between their cut-outs)
 CONNECTORS = [
-    ('USB-A 1', 75.0, 6.0, 17.0, 14.0, 7.0, STEEL),
-    ('USB-A 2', 75.0, 22.0, 17.0, 14.0, 7.0, STEEL),
-    ('Ethernet', 71.0, 39.0, 21.0, 16.0, 13.5, STEEL),
+    ('USB-A 1', 75.0, 6.5, 17.0, 13.0, 7.0, STEEL),
+    ('USB-A 2', 75.0, 21.5, 17.0, 13.0, 7.0, STEEL),
+    ('Ethernet', 71.0, 36.5, 21.0, 16.0, 13.5, STEEL),
     ('HDMI', 18.0, -2.0, 15.0, 11.0, 6.0, STEEL),
     ('USB-C', 42.0, -2.0, 9.0, 7.5, 3.2, STEEL),
 ]
+# each one's socket mouth in its outward face: (width across, height, depth, height of its floor
+# above the board, corner radius)
+MOUTHS = {
+    'USB-A 1': (12.0, 5.0, 9.0, 1.0, 0.0),
+    'USB-A 2': (12.0, 5.0, 9.0, 1.0, 0.0),
+    'Ethernet': (11.0, 8.5, 7.0, 2.0, 0.0),
+    'HDMI': (13.0, 4.0, 7.0, 1.0, 0.0),
+    'USB-C': (8.2, 2.4, 6.0, 0.4, 1.1),
+}
 CLEAR_GAP = 0.5        # each cut-out's margin round its connector
 
 
@@ -104,7 +117,7 @@ def make_case():
         base -= c
     base = named(base, 'Base', GRAPHITE)
 
-    lid = Pos(0, 0, BASE_H) * (case_box(LID_H) - inner_box(LID_H - TOP, -1))
+    lid = Pos(0, 0, BASE_H) * (case_box(LID_H) - inner_box(LID_H - TOP + 1, -1))   # (from 1 below its rim to its top's underside)
     for c in cutouts():
         lid -= c
     fx, fy = FAN_AT
@@ -139,14 +152,22 @@ def make_board():
     soc = named(Pos(sx, sy, TOPSIDE) * Box(14, 14, 1.2, align=CEN_XY), 'SoC', CHIP)
     rams = [named(Pos(*at(52, y), TOPSIDE) * Box(10, 12, 1.0, align=CEN_XY), f'RAM {i}', CHIP)
             for i, y in ((1, 22.0), (2, 38.0))]
-    conns = [named(Pos(*at(x0, y0), TOPSIDE) * Box(lx, wy, h, align=MIN), label, col)
-             for label, x0, y0, lx, wy, h, col in CONNECTORS]
-    # Ethernet's socket mouth, cut into its face so the port reads as one
-    eth = conns[2]
-    _, x0, y0, lx, wy, h, _c = CONNECTORS[2]
-    gx, gy = at(x0 + lx, y0)
-    conns[2] = named(eth - Pos(gx - 6, gy + 2.5, TOPSIDE + 2) * Box(7, wy - 5, h - 5, align=MIN), 'Ethernet', STEEL)
-    hdr_x, hdr_y = at(20.0, 51.0)
+    conns, tongues = [], []
+    tongue = Box(8.0, 11.0, 1.8, align=MIN)                  # a USB-A socket's blue tongue, one shape
+    for label, x0, y0, lx, wy, h, col in CONNECTORS:
+        body = Pos(*at(x0, y0), TOPSIDE) * Box(lx, wy, h, align=MIN)
+        mw, mh, md, mz, mr = MOUTHS[label]
+        gx, gy = at(x0, y0)
+        if x0 + lx > BOARD_L:          # faces +x: the mouth cut in from its right-hand end
+            m = Pos(gx + lx - md, gy + (wy - mw) / 2, TOPSIDE + mz) * Box(md + 1, mw, mh, align=MIN)
+        else:                           # faces -y
+            m = Pos(gx + (lx - mw) / 2, gy - 1, TOPSIDE + mz) * Box(mw, md + 1, mh, align=MIN)
+        if mr:
+            m = fillet(m.edges().filter_by(Axis.Y), mr)
+        conns.append(named(body - m, label, col))
+        if label.startswith('USB-A'):
+            tongues.append(named(Pos(gx + lx - md, gy + (wy - 11.0) / 2, TOPSIDE + mz + 2.6) * tongue, 'USB tongue', BLUE))
+    hdr_x, hdr_y = at(16.0, 51.0)
     header = named(Pos(hdr_x, hdr_y, TOPSIDE) * Box(51, 5, 2.5, align=MIN), 'Header', CHIP)
     # the 40 pins: one pin's shape placed 40 times (one shape in the file, read as 40 instances)
     pin = Box(0.64, 0.64, 9.0, align=CEN_XY)
@@ -158,8 +179,8 @@ def make_board():
     plate = Rectangle(21.0, 5.6, align=(Align.MIN, Align.MIN)) - Pos(1.3, 1.2) * Text(
         'cad.place', font_size=3.2, align=(Align.MIN, Align.MIN))
     face = max(plate.faces(), key=lambda f: f.area)
-    silk = named(Pos(*at(22.0, 6.0), TOPSIDE + 0.01) * face, 'Silkscreen', WHITE)
-    return group('Board', [pcb, soc, *rams, *conns, header, pins, led, silk])
+    silk = named(Pos(*at(4.5, 41.0), TOPSIDE + 0.01) * face, 'Silkscreen', WHITE)
+    return group('Board', [pcb, soc, *rams, *conns, *tongues, header, pins, led, silk])
 
 
 def make_cooling():
@@ -197,8 +218,8 @@ def make_hardware():
     parts = [named(Pos(*at(hx, hy), FLOOR) * hexa, 'Standoff', BRASS) for hx, hy in HOLES]
     for hx, hy in HOLES:
         x, y = at(hx, hy)
-        parts.append(named(Pos(x, y, HEAD_H) * sc, 'Screw M2.5x6', STEEL))                       # up through the floor
-        parts.append(named(Pos(x, y, TOPSIDE) * Rot(180, 0, 0) * sc, 'Screw M2.5x6', STEEL))    # down through the board
+        parts.append(named(Pos(x, y, HEAD_H) * sc, SCREW, STEEL))                       # up through the floor
+        parts.append(named(Pos(x, y, TOPSIDE) * Rot(180, 0, 0) * sc, SCREW, STEEL))    # down through the board
     return group('Hardware', parts)
 
 
@@ -241,13 +262,52 @@ def panel_dxf(path):
     doc.saveas(path)
 
 
+# parts that overlap by design: each pin passes through the header's body and into the board
+FITS = {('Header', 'Pin'), ('PCB', 'Pin')}
+
+
+def interference(model):
+    """every pair of solids that overlap by more than 0.001 mm^3, less FITS: [(a, b, mm^3)]"""
+    leaves = []
+
+    def walk(s):
+        if s.children:
+            for c in s.children:
+                walk(c)
+        elif s.solids():
+            leaves.append(s)
+    walk(model)
+    boxes = [s.bounding_box() for s in leaves]
+    out = []
+    for i, a in enumerate(leaves):
+        for j in range(i + 1, len(leaves)):
+            b, ba, bb = leaves[j], boxes[i], boxes[j]
+            if any(tuple(ba.min)[k] >= tuple(bb.max)[k] or tuple(bb.min)[k] >= tuple(ba.max)[k] for k in range(3)):
+                continue
+            if tuple(sorted((a.label, b.label))) in FITS:
+                continue
+            v = (a & b).volume
+            if v > 1e-3:
+                out.append((a.label, b.label, round(v, 3)))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', default=str(Path(__file__).resolve().parent))
+    ap.add_argument('--check', action='store_true', help='only report the parts that overlap (exit 1 if any)')
     a = ap.parse_args()
     out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
     model = group('Single-board computer in its case', [make_case(), make_board(), make_cooling(), make_hardware()])
+    # (a sample that shows CAD must not have parts in each other: checked on every build, about 3 s;
+    # it found the fan 1 mm into the lid and two screws meeting in each standoff)
+    bad = interference(model)
+    for x, y, v in bad:
+        print(f'OVERLAP {x} / {y}: {v} mm^3')
+    print(f'{len(bad)} overlapping pair(s)')
+    if bad or a.check:
+        return 1 if bad else 0
+    out.mkdir(parents=True, exist_ok=True)
     # (no 2-D copies of each edge on its faces: readers rebuild them, and they were a third of the file)
     export_step(model, str(out / 'sample-case.stp'), write_pcurves=False)
     # (the header's time fixed: a rebuild's diff is the model's own)
@@ -259,4 +319,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
