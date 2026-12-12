@@ -3061,6 +3061,8 @@ function undoVisibility() {
     const ov = ownOverrides(), fo = ownFaces();
     ov.clear(); for (const [k, c] of e.ov) ov.set(k, c);
     fo.clear(); for (const [k, c] of e.fo) fo.set(k, c);
+    // (a step that hid parts as it coloured them -- Compare's Show the changes -- takes both back)
+    if (e.hidden) { app.hidden = e.hidden; syncTreeChecks(); pushState(); showInfo(); }
     saveOverrides();
     if (app.tour) applyStepState(app.tour.tour.steps[app.tour.i]);
     updateButtons();
@@ -4737,6 +4739,7 @@ async function loadBuffer(buf, name, seq, stepBuf = null, conversion = null, rea
   app.holesFor = null;
   showBom(null); // nor its parts list
   showOvl(null); // nor its overlaps
+  showCmp(false); // nor its comparison
   if (app.measure) app.measure.reset(); // nor are its measurements and holes
   app.hidden.clear();
   app.visUndo = [];
@@ -4919,6 +4922,7 @@ async function showScene(models, { newTree = false, quiet = false } = {}) {
   // (a clearance read is of the scene before: cleared here, where every scene change passes --
   // Add model kept "1.65 mm" for a scene whose new case touched)
   forgetClearance();
+  showCmp(false); // (and a comparison, of the scene before)
   // "this file is in" re-reads the first model alone, which would drop the others: a scene has
   // none (a mesh opened alone gets it again)
   if (models.length > 1) app.meshSource = null;
@@ -7295,7 +7299,7 @@ function withAsm(then) {
   if (asm) { then(); return; }
   if (asmLoading) { asmLoading.then(() => asm && then()); return; }
   asmLoading = import('./assembly-ui.js').then((m) => {
-    m.init({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob });
+    m.init({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb });
     asm = m;
   }, (e) => {
     tell('the viewer\'s assembly checks could not be downloaded: check the connection, then try again', 5000);
@@ -7308,6 +7312,28 @@ function showBom(f) {
   app.bomFor = f;
   if (!f || !app.header) { $('bom').hidden = true; return; }
   withAsm(() => app.bomFor && asm.showBom(app.bomFor));
+}
+
+// Compare's "Show the changes" (js/assembly-ui.js): `hide` hidden and `colours` (body id -> rgb)
+// given, one step Undo takes back
+function showChanges(hide, colours) {
+  app.visUndo.push({ ov: new Map(ownOverrides()), fo: new Map(ownFaces()), hidden: new Set(app.hidden), what: 'Show the changes' });
+  if (app.visUndo.length > 100) app.visUndo.shift();
+  const ov = ownOverrides();
+  for (const [id, c] of colours) ov.set(id - 1, c);
+  for (const id of hide) app.hidden.add(id);
+  app.selected.clear();
+  saveOverrides();
+  syncTreeChecks();
+  pushState();
+  showInfo();
+  recolour();
+  viewChanged();
+}
+function compareScene() { withAsm(() => asm.compareScene()); }
+function showCmp(on) {
+  if (asm) { asm.showCmp(on); return; }
+  $('cmp').hidden = true;
 }
 
 // The overlap check of `ids` (two or more); showOvl(null) stops a run and closes its list
@@ -8142,6 +8168,8 @@ function wireInput() {
     addPicked(files);
   });
   $('clearbtn').onclick = () => runClearance();
+  $('cmpbtn').onclick = () => compareScene();
+  $('cmpclose').onclick = () => { showCmp(false); $('cmpbtn').focus(); };
   $('paintbtn').onclick = () => setPaint(!app.paintFaces);
   // (on, the Display menu closed over the view and the focus to Walk's own bar: R148-9)
   $('walk').onclick = () => { setWalk(!app.walk); if (app.walk) { closeMenus(); $('walkoff')?.focus(); } };

@@ -1,14 +1,113 @@
 // The assembly checks' panels (README "Assembly checks"): the parts list, the centre of mass and
-// moments of inertia, and the overlap list. Loaded by main.js when one is first used, so none of
-// it is in the first phase (tests/test-first-phase.mjs); main.js hands it its helpers once (init).
+// moments of inertia, the overlap list, and two versions compared. Loaded by main.js when one is
+// first used, so none of it is in the first phase (tests/test-first-phase.mjs); main.js hands it
+// its helpers once (init).
 
 import { partsList, partsRows } from './bom.js';
 import { bodyIntegrals, massProps } from './mass-props.js';
+import { compareModels } from './compare.js';
+import { modelRanges } from './scene.js';
 
 // main.js's helpers and state, by init
-let app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob;
+let app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb;
 export function init(c) {
-  ({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob } = c);
+  ({ app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb } = c);
+}
+
+// Two versions compared (js/compare.js): the scene's first model as rev A, its second as rev B,
+// each part that differs a row selecting it in both; "Show the changes" hides A's parts but the
+// removed and colours every part by its change
+const CHANGE = {
+  changed: { colour: '#e8a33d', word: 'changed' },
+  moved: { colour: '#4a90d9', word: 'moved' },
+  added: { colour: '#3fae5a', word: 'added' },
+  removed: { colour: '#d9534f', word: 'removed' },
+  same: { colour: '#9aa0a6', word: 'the same' },
+};
+export function showCmp(on) {
+  if (!on) { app.cmp = null; $('cmp').hidden = true; }
+}
+export function compareScene() {
+  const sc = app.scene;
+  if (!sc || sc.length < 2) return;
+  const [A, B] = sc, [ra, rb] = modelRanges(sc);
+  const r = compareModels(A.base.header.meshes, B.base.header.meshes);
+  const idA = (a) => (a < 0 ? null : ra.first + a), idB = (b) => (b < 0 ? null : rb.first + b);
+  app.cmp = { r, idA, idB };
+  const c = r.counts, u = lenUnit();
+  const diffs = r.rows.filter((x) => x.status !== 'same');
+  // (the names in the note: in the head row beside its buttons a file's name wrapped a few letters a line)
+  $('cmptitle').textContent = diffs.length ? `Compared: ${fmtInt(diffs.length)} ${diffs.length === 1 ? 'difference' : 'differences'}` : 'Compared: the same';
+  const matched = c.same + c.moved + c.changed, most = Math.max(A.base.header.meshes.length, B.base.header.meshes.length);
+  $('cmpnote').textContent = `${B.name} against ${A.name}${sc.length > 2 ? ` (the first two of ${fmtInt(sc.length)} models)` : ''}: `
+    + [['changed', c.changed], ['moved', c.moved], ['added', c.added], ['removed', c.removed], ['the same', c.same]]
+      .filter(([, n]) => n).map(([w, n]) => `${fmtInt(n)} ${w}`).join(' · ')
+    + '. Parts are matched by name and shape, each in its own file\'s place'
+    // (two exports with little in common: their "moved" pairs are chance, a numbered name and a
+    // shape alike -- said rather than left to read as a design's moves)
+    + (most && matched < 0.1 * most ? `. Only ${fmtInt(matched)} of ${fmtInt(most)} parts match: these may not be two versions of one design, or their files name parts differently` : '');
+  const num = (v) => lenNum(v, 'size');
+  const detail = (x) => {
+    if (x.status === 'moved') return `${num(x.moved)} ${u}`;
+    if (x.status !== 'changed') return '';
+    const s = (v) => (v ? v.map(num).join(' × ') : '–');
+    const sizes = s(x.sizeA) !== s(x.sizeB);
+    return sizes ? `${s(x.sizeA)} → ${s(x.sizeB)} ${u}` : `${fmtInt(x.trisA)} → ${fmtInt(x.trisB)} triangles`;
+  };
+  const tb = $('cmprows');
+  tb.replaceChildren();
+  diffs.forEach((x, n) => {
+    const tr = document.createElement('tr');
+    tr.tabIndex = n === 0 ? 0 : -1;
+    const ids = [idA(x.a), idB(x.b)].filter((v) => v !== null);
+    const name = meshLabel(ids[ids.length - 1]).split(' › ').pop();
+    const first = document.createElement('td'), second = document.createElement('td'), sw = document.createElement('i');
+    sw.style.background = CHANGE[x.status].colour;
+    first.append(sw, name);
+    second.textContent = CHANGE[x.status].word;
+    const d = detail(x);
+    if (d) { const sm = document.createElement('small'); sm.textContent = d; second.append(sm); }
+    tr.append(first, second);
+    tr.title = ids.map((id) => meshLabel(id)).join('\n');
+    const pick = () => {
+      for (const y of tb.children) { y.classList.toggle('pick', y === tr); y.tabIndex = y === tr ? 0 : -1; }
+      select(ids, false, name);
+      announce(`${name}: ${CHANGE[x.status].word}${d ? `, ${d}` : ''}`);
+    };
+    tr.onclick = pick;
+    tr.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); return; }
+      const rows = [...tb.children], i = rows.indexOf(tr);
+      const j = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: rows.length - 1 }[e.key];
+      if (j === undefined || !rows[j]) return;
+      e.preventDefault();
+      for (const y of rows) y.tabIndex = y === rows[j] ? 0 : -1;
+      rows[j].focus();
+    };
+    tb.append(tr);
+  });
+  $('cmpshow').disabled = false;
+  $('cmpshow').onclick = () => {
+    const hide = [], colours = new Map();
+    for (const x of r.rows) {
+      const a = idA(x.a), b = idB(x.b);
+      if (a !== null && x.status !== 'removed') hide.push(a);
+      const id = x.status === 'removed' ? a : b;
+      colours.set(id, hexToRgb(CHANGE[x.status].colour));
+    }
+    showChanges(hide, colours);
+    tell(`${B.name} coloured by change (orange changed, blue moved, green added, red removed, grey the same): Undo puts it back`, 6000);
+  };
+  $('cmpcsv').disabled = !r.rows.length;
+  $('cmpcsv').onclick = () => {
+    const lines = [[`${B.name} against ${A.name}`], ['part', 'change', 'detail', A.name, B.name],
+      ...r.rows.map((x) => [x.name, CHANGE[x.status].word, detail(x), x.a >= 0 ? meshLabel(idA(x.a)) : '', x.b >= 0 ? meshLabel(idB(x.b)) : ''])];
+    const tsv = lines.map((l) => l.join('\t')).join('\n');
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(tsv).then(() => tell('comparison copied', 3000), () => tell('copy refused: select the table and copy it', 4000));
+    else tell('copy refused: select the table and copy it', 4000);
+  };
+  $('cmp').hidden = false;
+  announce(`${$('cmptitle').textContent}: ${$('cmpnote').textContent}`);
 }
 
 // The parts list (js/bom.js) of the parts `f.ids` ({ ids, name, shown }): each kind of part once,

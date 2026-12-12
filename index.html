@@ -656,11 +656,13 @@
   .menu.folded #tools .lbl { display:inline; }
   .menu.folded #tools .ico { margin-right:4px; }
   /* (the parts list, #bom, is a table as the hole table is, in its styles) */
-  :is(#holes, #bom, #ovl) { margin-top:6px; }
-  :is(#holes, #bom, #ovl)[hidden] { display:none; }
-  :is(#holes, #bom, #ovl) .holeshead { display:flex; gap:4px; align-items:center; }
-  :is(#holes, #bom, #ovl) .holeshead b { flex:1; color:var(--fg); }
-  :is(#bomnote, #ovlnote) { margin:2px 0; color:var(--dim); }
+  :is(#holes, #bom, #ovl, #cmp) { margin-top:6px; }
+  :is(#holes, #bom, #ovl, #cmp)[hidden] { display:none; }
+  :is(#holes, #bom, #ovl, #cmp) .holeshead { display:flex; gap:4px; align-items:center; }
+  :is(#holes, #bom, #ovl, #cmp) .holeshead b { flex:1; color:var(--fg); }
+  :is(#bomnote, #ovlnote, #cmpnote) { margin:2px 0; color:var(--dim); }
+  #cmp td small { display:block; color:var(--dim); font-size:10px; }
+  #cmp td i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; vertical-align:0; }
   #ovl td:nth-child(n+2), #ovl th:nth-child(n+2) { white-space:nowrap; text-align:right; }
   /* (four columns in the 300 px panel: the part's size a second line under its name) */
   #bom td:nth-child(n+2) { white-space:nowrap; text-align:right; }
@@ -672,14 +674,14 @@
   #holessumbox.flat > summary { display:none; } /* (6 sizes or fewer: a plain list, no heading over it) */
   #holesnote { margin:2px 0; color:var(--dim); }
   #holesnote[hidden] { display:none; }
-  :is(#holes, #bom, #ovl) table { border-collapse:collapse; width:100%; font-size:11px; font-variant-numeric:tabular-nums; } /* (positions line up down the column: R30-2) */
+  :is(#holes, #bom, #ovl, #cmp) table { border-collapse:collapse; width:100%; font-size:11px; font-variant-numeric:tabular-nums; } /* (positions line up down the column: R30-2) */
   /* a board's 30-odd holes scroll in a box of their own, so the table never
      pushes the parts list out of the panel (UI organization review rank 1) */
-  :is(#holes, #bom, #ovl) .holesscroll { max-height:40vh; overflow:auto; scrollbar-width:thin; } /* (one scrollbar style in the panel: round 17 R17-4) */
-  :is(#holes, #bom, #ovl) thead th { position:sticky; top:0; background:var(--panel); }
-  :is(#holes, #bom, #ovl) td, :is(#holes, #bom, #ovl) th { padding:1px 4px; text-align:left; border-bottom:1px solid var(--line); }
-  :is(#holes, #bom, #ovl) tr.pick td { background:var(--line-strong); }
-  :is(#holes, #bom, #ovl) tbody tr { cursor:pointer; }
+  :is(#holes, #bom, #ovl, #cmp) .holesscroll { max-height:40vh; overflow:auto; scrollbar-width:thin; } /* (one scrollbar style in the panel: round 17 R17-4) */
+  :is(#holes, #bom, #ovl, #cmp) thead th { position:sticky; top:0; background:var(--panel); }
+  :is(#holes, #bom, #ovl, #cmp) td, :is(#holes, #bom, #ovl, #cmp) th { padding:1px 4px; text-align:left; border-bottom:1px solid var(--line); }
+  :is(#holes, #bom, #ovl, #cmp) tr.pick td { background:var(--line-strong); }
+  :is(#holes, #bom, #ovl, #cmp) tbody tr { cursor:pointer; }
   /* a small button beside a heading or a value: one style (the hole table's
      Copy and × were full size) */
   button.mini { padding:0 6px; font-size:11px; margin-left:4px; }
@@ -768,7 +770,7 @@
      box-shadow is painted under a canvas's own pixels, so neither view ever showed one: round 12
      R12-1); on paper the dark orange, 4.4:1 (the bright one was 2.1:1 there) */
   #view2d { outline:none; }
-  :is(#view, #view2d, #info, #holesrows tr, #bomrows tr, #ovlrows tr):focus-visible { outline:2px solid var(--ring); outline-offset:-2px; } /* (the held panel, a scroll box: the app's ring, R48-2; a hole row, R120-4) */
+  :is(#view, #view2d, #info, #holesrows tr, #bomrows tr, #ovlrows tr, #cmprows tr):focus-visible { outline:2px solid var(--ring); outline-offset:-2px; } /* (the held panel, a scroll box: the app's ring, R48-2; a hole row, R120-4) */
   :is(#stage[data-bg="paper"] #view, body.mode2d #view2d):focus-visible { outline-color:#b35a00; }
   /* Windows high contrast (forced colours): a toggle that is on, the selected part's row and the
      view's focus in the system's own pair, which the page's colours were forced out of -- a pressed
@@ -961,7 +963,7 @@
     .seg button { min-width:41px; } /* (joined, 39 px apart: their 40 px circles overlapped -- R178-10) */
     #colours input[type=color] { width:44px; height:40px; }
     #infomore summary, #holessumhead { line-height:40px; margin-bottom:0; }
-    :is(#holes, #bom, #ovl) tbody td { height:40px; } /* (18 px rows to tap: R24-6) */
+    :is(#holes, #bom, #ovl, #cmp) tbody td { height:40px; } /* (18 px rows to tap: R24-6) */
     #measlist li button { min-width:40px; min-height:40px; } /* (R24-12) */
     button.mini, #testeps li button:not(.tename), #picopts button, #teclose { min-width:40px; }
     button.mini { font-size:13px; } /* (11 px on a 40 px button) */
@@ -1197,9 +1199,16 @@
     <!-- more than one model in the view (File > Add model…): each added one
          moved by an offset, and the clearance between the models -->
     <div id="scene" hidden><div class="holeshead"><b>Models</b>
-      <button id="clearbtn" class="mini" title="The smallest gap between the selected parts (else the first model) and the other models' shown parts, drawn as a distance">Clearance</button></div>
+      <button id="clearbtn" class="mini" title="The smallest gap between the selected parts (else the first model) and the other models' shown parts, drawn as a distance">Clearance</button>
+      <button id="cmpbtn" class="mini" title="Compare the first two models as two versions of one design: the parts changed, moved, added and removed from the first to the second">Compare</button></div>
       <ul id="scenelist"></ul>
-      <div id="clearval"></div></div>
+      <div id="clearval"></div>
+      <!-- two versions compared (js/compare.js): each part that differs, a row selecting it in both -->
+      <div id="cmp" hidden><div class="holeshead"><b id="cmptitle">Compare</b>
+        <button id="cmpshow" class="mini" title="Hide the first model's parts but those removed, and colour every part by how it changed (Undo puts both back)">Show the changes</button>
+        <button id="cmpcsv" class="mini" title="Copy the table, to paste into a spreadsheet">Copy</button>
+        <button id="cmpclose" class="mini" aria-label="Close the comparison" title="Close the comparison">×</button></div>
+        <div class="holesscroll"><p id="cmpnote"></p><table><thead><tr><th>part</th><th>change</th></tr></thead><tbody id="cmprows"></tbody></table></div></div></div>
     <div id="infounits" hidden><b>units</b> <span id="unitsrc"></span>, shown in
       <select id="unitsel" autocomplete="off" aria-label="Display unit" title="The unit lengths are shown in. Auto: the display unit nearest the one the file was drawn in (in for feet), mm for a model in metres under a metre across, mm when it does not say (a choice other than Auto is remembered in this browser)">
         <option value="auto">Auto</option>
