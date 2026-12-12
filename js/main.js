@@ -235,6 +235,10 @@ function tellReady(words, ms = 6000, firm = false) {
 // tessellation is announced once, explicitly, where it starts).
 const PROGRESS_STATES = new Set(['loading', 'tessellating']);
 
+// A sentence built here to be told later (the ready line's): as it is -- the mark i18n-extract.py
+// reads, so its key is listed for js/lang.js
+const told = (s) => s;
+
 function setStatus(s, msg) {
   // The live region hears an EVENT: a change into ready / idle / error / recovering / init, or a
   // new error; #status (not drawn) is rewritten every tick; ready-line words go as notes (r44 Q1)
@@ -254,8 +258,9 @@ function setStatus(s, msg) {
   }
   app.status = s;
   app.statusMsg = msg || s; // (what the line says: sayNoFacts writes its word in place, showBase takes it back)
-  $('status').textContent = msg || s;
-  $('status').title = msg || s; // the whole message, where the line is cut short
+  // (shown in the page's language, js/lang.js; app.statusMsg stays the English the code compares)
+  $('status').textContent = t(msg || s);
+  $('status').title = t(msg || s); // the whole message, where the line is cut short
   $('status').dataset.state = s;
   if (!PROGRESS_STATES.has(s)) { $('progress').hidden = true; const pd = $('pdetail'); if (pd?.style) pd.style.minHeight = ''; }
   // (a long load heard every 30 s, where it has got to: a screen reader heard "loading", then two
@@ -4298,6 +4303,7 @@ function wireLang() {
       // (the words the code wrote in the language before: the facts, a note, the view cube)
       if (app.header) showInfo();
       if (!hoverIsName) $('hover').textContent = t(hoverWords);
+      if (app.statusMsg) $('status').textContent = $('status').title = t(app.statusMsg);
       drawTriad(); // (the view cube with it)
       if (got !== c) tellReady(t('this language could not be loaded: {code}', { code: c }));
     }, (e) => console.error(e));
@@ -5630,7 +5636,7 @@ function stopEdgeJobs(keep, why) {
 // (sayNoFacts): every writer of the ready line keeps them (r41 A4, Q2, r42 A6)
 function readyText() {
   const d = app.dxf;
-  return (d ? `ready · 2D drawing${d.drawing.units ? '' : ' (its unit is not stored)'}` : app.unmeshedFaces
+  return told(d ? `ready · 2D drawing${d.drawing.units ? '' : ' (its unit is not stored)'}` : app.unmeshedFaces
     ? `ready · ${fmtInt(app.unmeshedFaces)} face${app.unmeshedFaces > 1 ? 's' : ''} could not be meshed and ${app.unmeshedFaces > 1 ? 'are' : 'is'} missing`
     : 'ready') + (app.listNote ? ` · ${app.listNote}` : '')
     + (app.noFacts ? ` · ${app.noFacts}` : '');

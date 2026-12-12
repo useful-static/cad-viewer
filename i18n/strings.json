@@ -65,6 +65,24 @@
  "ABS (1.04)": [
   "index.html"
  ],
+ "AR could not start: {message}": [
+  "js/ar.js"
+ ],
+ "AR model ready: if Quick Look did not open, tap Open in AR": [
+  "js/ar.js"
+ ],
+ "AR needs the model's size: its file gives no unit it can be measured in": [
+  "js/ar.js"
+ ],
+ "AR stopped: {message}": [
+  "js/ar.js"
+ ],
+ "AR: {en} triangles, more than the {en2} a phone is given here (hide parts first)": [
+  "js/ar.js"
+ ],
+ "AR: {message}": [
+  "js/ar.js"
+ ],
  "Add a model": [
   "js/main.js"
  ],
@@ -241,6 +259,9 @@
  "Copy the picture to the clipboard instead of saving a file": [
   "index.html"
  ],
+ "Copy the selected code (Ctrl+C)": [
+  "js/main.js"
+ ],
  "Copy the table, to paste into a spreadsheet": [
   "index.html"
  ],
@@ -368,6 +389,9 @@
  "Edit this step": [
   "js/tour-recorder.js"
  ],
+ "Embed code copied: paste it into your page": [
+  "js/main.js"
+ ],
  "Embed in a page": [
   "index.html"
  ],
@@ -474,7 +498,11 @@
   "index.html"
  ],
  "Grid": [
-  "index.html"
+  "index.html",
+  "js/main.js"
+ ],
+ "Grid: squares of {cell} {lenUnit}, a heavier line every 10": [
+  "js/main.js"
  ],
  "Hidden grey: select a part to see its hidden edges": [
   "js/main.js"
@@ -611,8 +639,32 @@
  "Measure results": [
   "index.html"
  ],
+ "Measure: click points on the model (Esc to stop)": [
+  "js/measure-ui.js"
+ ],
+ "Measure: click points on the model (Esc to stop). This file has triangles only, no CAD faces: points snap to the surface, not to corners, edges or centres": [
+  "js/measure-ui.js"
+ ],
+ "Measure: click points on the model or a hole row (Esc to stop)": [
+  "js/measure-ui.js"
+ ],
+ "Measure: click points on the model or a hole row (Esc to stop). This file has triangles only, no CAD faces: points snap to the surface, not to corners, edges or centres": [
+  "js/measure-ui.js"
+ ],
  "Measure: click points; they snap to corners, edges and hole centres. Its Note pins a note to the model": [
   "index.html"
+ ],
+ "Measure: tap points on the model": [
+  "js/measure-ui.js"
+ ],
+ "Measure: tap points on the model or a hole row": [
+  "js/measure-ui.js"
+ ],
+ "Measure: tap points on the model or a hole row. This file has triangles only, no CAD faces: points snap to the surface, not to corners, edges or centres": [
+  "js/measure-ui.js"
+ ],
+ "Measure: tap points on the model. This file has triangles only, no CAD faces: points snap to the surface, not to corners, edges or centres": [
+  "js/measure-ui.js"
  ],
  "Models": [
   "index.html",
@@ -648,6 +700,9 @@
  "No file to hand?": [
   "index.html"
  ],
+ "No grid": [
+  "js/main.js"
+ ],
  "No model to show": [
   "js/main.js"
  ],
@@ -659,6 +714,9 @@
  ],
  "Note text, then Enter": [
   "index.html"
+ ],
+ "Nothing to open: drop {opensShort}": [
+  "js/main.js"
  ],
  "One finger": [
   "index.html"
@@ -747,6 +805,9 @@
  "PMI": [
   "index.html"
  ],
+ "PMI table copied": [
+  "js/pmi-ui.js"
+ ],
  "Paint": [
   "index.html"
  ],
@@ -754,6 +815,9 @@
   "index.html"
  ],
  "Paint is off while a tour plays: a tour step holds no face colours": [
+  "js/main.js"
+ ],
+ "Paint: {tapWord} a face to paint it in the swatch's colour": [
   "js/main.js"
  ],
  "Pan": [
@@ -1065,6 +1129,9 @@
  "The gap between two faces, the first one flat": [
   "index.html"
  ],
+ "The link's view is of {file}: open that file to see it": [
+  "js/main.js"
+ ],
  "The material the selected parts are made of: their mass is their volume times its density (remembered in this browser)": [
   "index.html"
  ],
@@ -1106,6 +1173,9 @@
  ],
  "This box": [
   "index.html"
+ ],
+ "This browser could not start its 3D graphics: turn on hardware acceleration, or try another browser": [
+  "js/main.js"
  ],
  "This file could not be loaded": [
   "js/main.js"
@@ -1277,6 +1347,9 @@
  "above / below it ({unit})": [
   "js/main.js"
  ],
+ "adding {x}": [
+  "js/main.js"
+ ],
  "all {n}": [
   "js/main.js"
  ],
@@ -1322,6 +1395,12 @@
  "change": [
   "index.html"
  ],
+ "checking for a saved conversion of {x}": [
+  "js/main.js"
+ ],
+ "clearance {text}": [
+  "js/main.js"
+ ],
  "comparison copied": [
   "js/assembly-ui.js"
  ],
@@ -1340,13 +1419,55 @@
  "copy refused: select the table and copy it": [
   "js/assembly-ui.js"
  ],
+ "could not clear the saved conversions: {err}": [
+  "js/main.js"
+ ],
+ "could not copy": [
+  "js/pmi-ui.js"
+ ],
+ "could not copy ({here}): {instead}": [
+  "js/measure-ui.js"
+ ],
+ "could not move {models}: {message}": [
+  "js/main.js"
+ ],
+ "could not recolour: {message}": [
+  "js/main.js"
+ ],
+ "could not save {x}: {message}": [
+  "js/main.js"
+ ],
  "dark background": [
   "js/main.js"
  ],
  "depth": [
   "index.html"
  ],
+ "drawing the {preset} view…": [
+  "js/main.js"
+ ],
  "everything shown": [
+  "js/main.js"
+ ],
+ "everything this browser kept for the viewer was removed": [
+  "js/main.js"
+ ],
+ "explode off": [
+  "js/main.js"
+ ],
+ "exploded {t} %": [
+  "js/main.js"
+ ],
+ "export failed: {message}": [
+  "js/main.js"
+ ],
+ "export refused: {notMm}": [
+  "js/main.js"
+ ],
+ "exporting {ids} bodies as {toUpperCase}…": [
+  "js/main.js"
+ ],
+ "exporting {ids} body as {toUpperCase}…": [
   "js/main.js"
  ],
  "face painted: it shows once deselected": [
@@ -1354,6 +1475,15 @@
  ],
  "faint (ghosts)": [
   "index.html"
+ ],
+ "fetching {soFar} {unit}": [
+  "js/main.js"
+ ],
+ "fetching {total}% of {all}": [
+  "js/main.js"
+ ],
+ "fetching {url}": [
+  "js/main.js"
  ],
  "file": [
   "js/main.js"
@@ -1394,11 +1524,38 @@
  "hidden parts shown as ghosts": [
   "js/main.js"
  ],
+ "hole table copied: paste it into a spreadsheet": [
+  "js/measure-ui.js"
+ ],
  "inertia": [
+  "js/main.js"
+ ],
+ "isolated: {selected} shown": [
+  "js/main.js"
+ ],
+ "isolated: {selected} shown · Fit (F) frames it": [
+  "js/main.js"
+ ],
+ "isolated: {selected} shown · Fit (F) frames them": [
+  "js/main.js"
+ ],
+ "isolated: {selected} shown · Fit frames it": [
+  "js/main.js"
+ ],
+ "isolated: {selected} shown · Fit frames them": [
   "js/main.js"
  ],
  "its corner": [
   "js/measure-ui.js"
+ ],
+ "layer {layer}": [
+  "js/main.js"
+ ],
+ "layer {layer} selected": [
+  "js/main.js"
+ ],
+ "layout {x}": [
+  "js/main.js"
  ],
  "level orbit: the model's up stays up": [
   "js/main.js"
@@ -1406,14 +1563,29 @@
  "light background": [
   "js/main.js"
  ],
+ "linked: {x}": [
+  "js/main.js"
+ ],
  "loading cancelled": [
   "js/main.js"
+ ],
+ "loading {file}": [
+  "js/main.js"
+ ],
+ "loading {url}": [
+  "js/main.js"
+ ],
+ "making the AR model…": [
+  "js/ar.js"
  ],
  "mass": [
   "index.html"
  ],
  "mass if": [
   "index.html"
+ ],
+ "measure off": [
+  "js/measure-ui.js"
  ],
  "measured from": [
   "index.html"
@@ -1429,6 +1601,9 @@
  ],
  "no body: none is closed": [
   "js/main.js"
+ ],
+ "no face here": [
+  "js/measure-ui.js"
  ],
  "no face there to paint": [
   "js/main.js"
@@ -1451,11 +1626,29 @@
  "not computed: {why}": [
   "js/main.js"
  ],
+ "not in this model: {tourMissing}": [
+  "js/main.js"
+ ],
+ "not loaded: {gaveUpWords}": [
+  "js/main.js"
+ ],
+ "not read in {u}: another model is opening": [
+  "js/main.js"
+ ],
+ "not read in {u}: models were added beside it": [
+  "js/main.js"
+ ],
  "not stored in the file": [
   "js/main.js"
  ],
+ "note: {text}": [
+  "js/measure-ui.js"
+ ],
  "nothing shown to draw": [
   "js/main.js"
+ ],
+ "nothing to show in AR: no part with a triangle is shown": [
+  "js/ar.js"
  ],
  "one finger turns · two pinch and pan · tap selects a part": [
   "js/main.js"
@@ -1466,6 +1659,9 @@
  "only the selection is shown already": [
   "js/main.js"
  ],
+ "opening {model} from {x} ({others} more in it not opened)": [
+  "js/main.js"
+ ],
  "other…": [
   "index.html"
  ],
@@ -1473,6 +1669,9 @@
   "js/assembly-ui.js"
  ],
  "page": [
+  "js/main.js"
+ ],
+ "paint colour set: {tapWord} a face to paint it": [
   "js/main.js"
  ],
  "paint off": [
@@ -1497,6 +1696,12 @@
  "picture not saved: Save picture again to make it": [
   "js/main.js"
  ],
+ "picture ready: save it": [
+  "js/main.js"
+ ],
+ "picture ready: share or save it": [
+  "js/main.js"
+ ],
  "point 1 of 2": [
   "js/measure-ui.js"
  ],
@@ -1504,7 +1709,8 @@
   "js/measure-ui.js"
  ],
  "point dropped": [
-  "js/main.js"
+  "js/main.js",
+  "js/measure-ui.js"
  ],
  "position": [
   "index.html"
@@ -1512,11 +1718,23 @@
  "position ({unit})": [
   "js/main.js"
  ],
+ "positions measured from the whole model": [
+  "js/main.js"
+ ],
+ "positions measured from {ref}": [
+  "js/main.js"
+ ],
+ "preparing snapping on this part…": [
+  "js/measure-ui.js"
+ ],
  "preparing the picture…": [
   "js/main.js"
  ],
  "preparing the print…": [
   "js/main.js"
+ ],
+ "print check failed: {message}": [
+  "js/assembly-ui.js"
  ],
  "print check: working…": [
   "js/main.js"
@@ -1527,8 +1745,74 @@
  "reading the list…": [
   "js/check-page.js"
  ],
+ "reading the model list…": [
+  "js/main.js"
+ ],
+ "reading {file}": [
+  "js/main.js"
+ ],
+ "reading {src} in {u}": [
+  "js/main.js"
+ ],
+ "reading {what}…": [
+  "js/main.js"
+ ],
+ "reading {x}": [
+  "js/main.js"
+ ],
+ "ready": [
+  "js/main.js"
+ ],
+ "ready · 2D drawing": [
+  "js/main.js"
+ ],
+ "ready · 2D drawing (its unit is not stored)": [
+  "js/main.js"
+ ],
+ "ready · {unmeshedFaces} face could not be meshed and are missing": [
+  "js/main.js"
+ ],
+ "ready · {unmeshedFaces} face could not be meshed and is missing": [
+  "js/main.js"
+ ],
+ "ready · {unmeshedFaces} faces could not be meshed and are missing": [
+  "js/main.js"
+ ],
+ "ready · {unmeshedFaces} faces could not be meshed and is missing": [
+  "js/main.js"
+ ],
+ "removed: {main}": [
+  "js/measure-ui.js"
+ ],
  "s": [
   "index.html"
+ ],
+ "saved conversions cleared": [
+  "js/main.js"
+ ],
+ "saved {file}, {bytes}": [
+  "js/main.js"
+ ],
+ "saved {x}": [
+  "js/main.js"
+ ],
+ "saved {x}, {width} × {height}": [
+  "js/main.js"
+ ],
+ "saved {x}, {width} × {height} (the largest a picture of this view can be at {scale}×)": [
+  "js/main.js"
+ ],
+ "saved {x}: {preset} view, {width} × {height} mm": [
+  "js/main.js"
+ ],
+ "saving {saveBase}.cadmesh…": [
+  "js/main.js"
+ ],
+ "section off": [
+  "js/main.js"
+ ],
+ "section on": [
+  "js/main.js"
  ],
  "see": [
   "js/main.js"
@@ -1548,16 +1832,52 @@
  "size ({unit})": [
   "js/main.js"
  ],
+ "snapping ready": [
+  "js/measure-ui.js"
+ ],
+ "starting GPU": [
+  "js/main.js"
+ ],
+ "starting GPU, then opening {f}": [
+  "js/main.js"
+ ],
  "steel (7.85)": [
   "index.html"
  ],
  "step by step": [
   "index.html"
  ],
+ "still {statusMsg}{leftOf}": [
+  "js/main.js"
+ ],
  "that face is that colour already": [
   "js/main.js"
  ],
+ "the drawing": [
+  "js/main.js"
+ ],
+ "the drawing now pans and zooms with the pointer; Esc gives the page its wheel back": [
+  "js/main.js"
+ ],
+ "the drawing now pans and zooms with your fingers": [
+  "js/main.js"
+ ],
+ "the file carries PMI: {pmi}": [
+  "js/pmi-ui.js"
+ ],
+ "the file draws no annotation for this one": [
+  "js/pmi-ui.js"
+ ],
+ "the first face is not flat: pick a flat face first": [
+  "js/measure-ui.js"
+ ],
  "the graphics restarted; your view is as it was": [
+  "js/main.js"
+ ],
+ "the model now turns and zooms with the pointer; Esc gives the page its wheel back": [
+  "js/main.js"
+ ],
+ "the model now turns and zooms with your fingers": [
   "js/main.js"
  ],
  "the multi-core converter is not available here: converting on one thread": [
@@ -1566,7 +1886,40 @@
  "the one body, closed": [
   "js/main.js"
  ],
+ "the page scrolls again": [
+  "js/main.js"
+ ],
+ "the picture could not be copied ({message}): use Save picture instead": [
+  "js/main.js"
+ ],
  "the picture could not be made: try again, or with a smaller window": [
+  "js/main.js"
+ ],
+ "the saved copy of {x} could not be read: converting it again": [
+  "js/main.js"
+ ],
+ "the scene changed{cleared}": [
+  "js/main.js"
+ ],
+ "the scene starts afresh: every part shown, Undo cleared{cleared}": [
+  "js/main.js"
+ ],
+ "the settings and colours were forgotten, but not the saved conversions: {err}": [
+  "js/main.js"
+ ],
+ "the tour has no step \"{only}\"": [
+  "js/main.js"
+ ],
+ "the tour is ready: open its 3D model": [
+  "js/main.js"
+ ],
+ "the tour is ready: open its 3D model ({x})": [
+  "js/main.js"
+ ],
+ "the tour names parts this model lacks: {missing}": [
+  "js/main.js"
+ ],
+ "the tour {error}": [
   "js/main.js"
  ],
  "the view in the link could not be read (cut short or changed): the model opens at its first view": [
@@ -1585,6 +1938,9 @@
   "js/main.js"
  ],
  "the {n} closed body": [
+  "js/main.js"
+ ],
+ "these {ids} have no surface: {then}": [
   "js/main.js"
  ],
  "this browser has no GPU the viewer can use, so it cannot open a model": [
@@ -1617,8 +1973,23 @@
  "type a density (g/cm³, water is 1)": [
   "js/main.js"
  ],
+ "type a position in {lenUnit}, e.g. 12.5": [
+  "js/main.js"
+ ],
+ "undone: {what}": [
+  "js/main.js"
+ ],
+ "undone: {what} (everything shown)": [
+  "js/main.js"
+ ],
+ "undone: {what} ({hidden} hidden)": [
+  "js/main.js"
+ ],
  "units": [
   "index.html"
+ ],
+ "unpacking {x}": [
+  "js/main.js"
  ],
  "value": [
   "index.html"
@@ -1653,6 +2024,54 @@
  ],
  "{d} below": [
   "js/main.js"
+ ],
+ "{from} link: opening the file it shares": [
+  "js/main.js"
+ ],
+ "{f} is a folder: drop the model file in it": [
+  "js/main.js"
+ ],
+ "{gaveUpWords} to see 3D models": [
+  "js/main.js"
+ ],
+ "{ids} bodies selected": [
+  "js/main.js"
+ ],
+ "{ids} body selected": [
+  "js/main.js"
+ ],
+ "{ids} flat sheets hidden": [
+  "js/main.js"
+ ],
+ "{ids} flat sheets shown": [
+  "js/main.js"
+ ],
+ "{ids} has no surface: {then}": [
+  "js/main.js"
+ ],
+ "{ids} hidden": [
+  "js/main.js"
+ ],
+ "{ids} shown": [
+  "js/main.js"
+ ],
+ "{id} added: {selected} selected": [
+  "js/main.js"
+ ],
+ "{id} already selected: {had} selected": [
+  "js/main.js"
+ ],
+ "{id} selected": [
+  "js/main.js"
+ ],
+ "{kinds} kinds of part, {ids} in all": [
+  "js/assembly-ui.js"
+ ],
+ "{list} holes": [
+  "js/measure-ui.js"
+ ],
+ "{list} holes; {unpaired}": [
+  "js/measure-ui.js"
  ],
  "{moments} about the centre of mass (principal, one material)": [
   "js/main.js"
@@ -1697,6 +2116,9 @@
  "{n} have no surface (empty)": [
   "js/main.js"
  ],
+ "{n} hidden": [
+  "js/main.js"
+ ],
  "{n} is a flat sheet (pads, labels)": [
   "js/main.js"
  ],
@@ -1706,11 +2128,125 @@
  "{n} open": [
   "js/main.js"
  ],
+ "{n} result cleared": [
+  "js/measure-ui.js"
+ ],
+ "{n} results cleared": [
+  "js/measure-ui.js"
+ ],
  "{n} sheet": [
   "js/main.js"
  ],
  "{n} sheets": [
   "js/main.js"
+ ],
+ "{said}: point {pending} of {need}": [
+  "js/measure-ui.js"
+ ],
+ "{src} read in {u}": [
+  "js/main.js"
+ ],
+ "{stage} · {clock} so far": [
+  "js/main.js"
+ ],
+ "{step} · almost done · {clock} so far": [
+  "js/main.js"
+ ],
+ "{step} · {clock} so far": [
+  "js/main.js"
+ ],
+ "{step} · {fraction}% · almost done · {clock} so far": [
+  "js/main.js"
+ ],
+ "{step} · {fraction}% · {clock} so far": [
+  "js/main.js"
+ ],
+ "{text}: {ids} parts selected": [
+  "js/assembly-ui.js"
+ ],
+ "{w} reset": [
+  "js/main.js"
+ ],
+ "{w}: it shows once deselected": [
+  "js/main.js"
+ ],
+ "{x} added over the model it joins: the X-ray style shows both, Colours › By assembly gives each its own colour": [
+  "js/main.js"
+ ],
+ "{x} added: {models} models in the view": [
+  "js/main.js"
+ ],
+ "{x} coloured by change (orange changed, blue moved, green added, red removed, grey the same): Undo puts it back": [
+  "js/assembly-ui.js"
+ ],
+ "{x} is inside or behind other parts: Isolate (I) shows it alone": [
+  "js/main.js"
+ ],
+ "{x} is inside or behind other parts: Isolate shows it alone": [
+  "js/main.js"
+ ],
+ "{x} is mostly hidden behind other parts: Isolate (I) shows it alone": [
+  "js/main.js"
+ ],
+ "{x} is mostly hidden behind other parts: Isolate shows it alone": [
+  "js/main.js"
+ ],
+ "{x} is {byteLength} MB: Convert anyway, or Cancel": [
+  "js/main.js"
+ ],
+ "{x} is {byteLength} MB: convert it?": [
+  "js/main.js"
+ ],
+ "{x} may be cut short (it has no end mark): only what was read is shown -- download it again": [
+  "js/main.js"
+ ],
+ "{x} notes is the most a view holds": [
+  "js/measure-ui.js"
+ ],
+ "{x} opened: {ln}": [
+  "js/main.js"
+ ],
+ "{x} opened: {meshes} bodies": [
+  "js/main.js"
+ ],
+ "{x} opened: {meshes} bodies, {ready}": [
+  "js/main.js"
+ ],
+ "{x} opened: {meshes} body": [
+  "js/main.js"
+ ],
+ "{x} opened: {meshes} body, {ready}": [
+  "js/main.js"
+ ],
+ "{x} removed": [
+  "js/main.js"
+ ],
+ "{x} removed; every part shown, Undo cleared": [
+  "js/main.js"
+ ],
+ "{x} removed; every part shown, Undo cleared; {x2} measurement cleared": [
+  "js/main.js"
+ ],
+ "{x} removed; every part shown, Undo cleared; {x2} measurements cleared": [
+  "js/main.js"
+ ],
+ "{x} removed; {x2} measurement cleared": [
+  "js/main.js"
+ ],
+ "{x} removed; {x2} measurements cleared": [
+  "js/main.js"
+ ],
+ "{x} result cleared": [
+  "js/measure-ui.js"
+ ],
+ "{x} results cleared": [
+  "js/measure-ui.js"
+ ],
+ "{x} was converted before: opening the copy saved in this browser": [
+  "js/main.js"
+ ],
+ "{x}: {count} selected": [
+  "js/assembly-ui.js"
  ],
  "°": [
   "index.html"

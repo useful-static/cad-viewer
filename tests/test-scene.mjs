@@ -29,6 +29,7 @@ import { test, done } from './harness.mjs';
 import { t as langT } from '../js/lang.js';
 // (main.js's own code, run below out of its module, finds main.js's `import { t }` here: the real one)
 globalThis.t = langT;
+globalThis.told = (s) => s; // (main.js's mark for a sentence told later: as it is)
 import { runStart } from './startup-harness.mjs';
 
 // a box body as encodeCadmesh takes it: 8 corners, 12 triangles, 6 faces

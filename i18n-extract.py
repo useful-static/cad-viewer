@@ -213,6 +213,169 @@ def top_level(arg):
     return ''.join(out)
 
 
+TOLD = re.compile(r"(?<![\w$])(?:[A-Za-z_]\w*\.)?(tell|tellReady|announce|setStatus|told)\(")
+NOT_A_NAME = {'fmtInt', 'lenNum', 'toFixed', 'toLocaleString', 'length', 'size', 'String', 'Math', 'round', 'join', 'map',
+              'filter', 'slice', 'replace', 'trim', 'app', 'e', 'x', 'k', 'i', 'c', 'm', 'r', 's', 'v', 'toPrecision', 'name'}
+MAX_VARIANTS = 8
+
+
+def skip_quoted(s, j):
+    """s[j] opens a string ('...', "...", or a template with ${...} inside, nested): the index after
+    it closes."""
+    q, j = s[j], j + 1
+    while j < len(s):
+        c = s[j]
+        if c == '\\':
+            j += 2
+            continue
+        if c == q:
+            return j + 1
+        if q == '`' and s.startswith('${', j):
+            j = skip_code(s, j + 2, '}') + 1
+            continue
+        j += 1
+    return j
+
+
+def skip_code(s, j, close):
+    """From s[j], code up to its unmatched `close` (or the end): that index. Strings skipped whole."""
+    depth = 0
+    while j < len(s):
+        c = s[j]
+        if c in '\'"`':
+            j = skip_quoted(s, j)
+            continue
+        if c in '([{':
+            depth += 1
+        elif c in ')]}':
+            if depth == 0:
+                if c == close:
+                    return j
+            else:
+                depth -= 1
+        j += 1
+    return j
+
+
+def top_split(expr, ch):
+    """expr split at each top-level ch (strings and brackets respected)."""
+    out, start, depth, j = [], 0, 0, 0
+    while j < len(expr):
+        c = expr[j]
+        if c in '\'"`':
+            j = skip_quoted(expr, j)
+            continue
+        if c in '([{':
+            depth += 1
+        elif c in ')]}':
+            depth -= 1
+        elif c == ch and depth == 0:
+            if ch == '?' and expr[j + 1:j + 2] in ('.', '?'):
+                j += 2  # (?. and ??: not a ternary's)
+                continue
+            out.append(expr[start:j])
+            start = j + 1
+        j += 1
+    out.append(expr[start:])
+    return out
+
+
+def args_of(src, i):
+    """The call's arguments (source text, split at top-level commas), its '(' at src[i-1]."""
+    return top_split(src[i:skip_code(src, i, ')')], ',')
+
+
+def split_template(body):
+    """A template literal's body -> [text, expr, text, expr, ..., text]."""
+    out, cur, j = [], [], 0
+    while j < len(body):
+        if body[j] == '\\':
+            cur.append(body[j + 1:j + 2])
+            j += 2
+            continue
+        if body.startswith('${', j):
+            end = skip_code(body, j + 2, '}')
+            out += [''.join(cur), body[j + 2:end]]
+            cur, j = [], end + 1
+            continue
+        cur.append(body[j])
+        j += 1
+    out.append(''.join(cur))
+    return out
+
+
+def value_variants(expr, used=None):
+    """The texts an expression can be, as far as the source says: a quoted literal, a template, a
+    ternary's branches (each in turn); None where it is a value the program computes. used: the
+    blank names the sentence has already (one sentence, each blank its own name)."""
+    used = set() if used is None else used
+    e = expr.strip()
+    # (one pair of brackets around the whole)
+    while e.startswith('(') and skip_code(e, 1, ')') == len(e) - 1:
+        e = e[1:-1].strip()
+    if e[:1] in '\'"`' and skip_quoted(e, 0) == len(e):
+        if e[0] == '`':
+            return template_variants(e[1:-1], used)
+        return [re.sub(r'\\(.)', r'\1', e[1:-1])]
+    q = top_split(e, '?')
+    if len(q) >= 2:
+        # (the first top-level ?: its condition; the rest "a : b", b itself perhaps a ternary)
+        rest = '?'.join(q[1:])
+        branches = top_split(rest, ':')
+        if len(branches) >= 2:
+            # (each branch its own names from here: one branch or the other is in the sentence)
+            ua, ub = set(used), set(used)
+            va, vb = value_variants(branches[0], ua), value_variants(':'.join(branches[1:]), ub)
+            used |= ua | ub
+            if va is not None and vb is not None:
+                return va + vb
+    return None
+
+
+def blank_name(expr, used):
+    ids = [w for w in re.findall(r'[A-Za-z_]\w*', expr) if w not in NOT_A_NAME and not w[0].isupper()]
+    base = (ids[-1] if ids else 'x')[:20]
+    name, n = base, 2
+    while name in used:
+        name, n = f'{base}{n}', n + 1
+    used.add(name)
+    return name
+
+
+def template_variants(body, used=None):
+    parts = split_template(body)
+    keys, used = [''], set() if used is None else used
+    for i, p in enumerate(parts):
+        if i % 2 == 0:
+            keys = [k + p for k in keys]
+            continue
+        vs = value_variants(p, used)
+        if vs is not None and len(keys) * len(vs) <= MAX_VARIANTS:
+            keys = [k + v for k in keys for v in vs]
+        else:
+            name = '{' + blank_name(p, used) + '}'
+            keys = [k + name for k in keys]
+    return keys
+
+
+def told_units(src):
+    """The sentences the code tells, shows on the status line or announces, built in a template:
+    each as a key with blanks (js/lang.js matches the built sentence against it), one key per
+    branch of a ternary of texts inside it."""
+    src = '\n'.join(re.sub(r'\s//\s.*$', '', ln) for ln in src.splitlines() if not ln.lstrip().startswith('//'))
+    out = []
+    for m in TOLD.finditer(src):
+        args = args_of(src, m.end())
+        # (setStatus(state, message): the message, or the state's word shown alone)
+        arg = args[1] if m.group(1) == 'setStatus' and len(args) > 1 else args[0]
+        for v in value_variants(arg) or []:
+            v = norm(v)
+            lit = re.sub(r'\{\w+\}', '', v)
+            if re.search(r'[A-Za-z]{2,}', lit) and len(lit.strip()) >= 3:
+                out.append(v)
+    return out
+
+
 def call_units(src):
     """The keys js/lang.js t() looks up: each literal in a t('...') / tr('...') first argument (a
     ternary's every branch; not a value it is compared with), in a module that imports t; and the
@@ -268,7 +431,7 @@ def harvest(read=None, js=None, public=True):
         if rel == 'js/i18n.js':
             continue
         text = read(rel)
-        for k in code_units(text) + call_units(text):
+        for k in code_units(text) + call_units(text) + told_units(text):
             keys.setdefault(k, set()).add(rel)
     return {k: sorted(v) for k, v in sorted(keys.items()) if k}
 
@@ -318,7 +481,15 @@ def self_test():
     got = call_units(calls)
     assert got == ['{n} body', '{n} bodies', 'none above', 'none below', 'the view is fitted', '{name}: done', 'triangles'], got
     assert call_units("x = t('no import here');") == []
-    print('self-test: 4 arms passed')
+    told = '''tell(`${fmtInt(n)} ${n === 1 ? 'part' : 'parts'} selected`, 4000);
+  setStatus('ready', `ready · ${app.header?.faces ?? 0} faces${hint ? ` · ${hint}` : ''}`);
+  ctx.tell('measure is off', 1500); deps.announce(`${name}: ${t('x')}`);
+  setStatus('error'); tell(msg); tell(`${a}`);
+  tell(`${f(1)} removed${n ? `; ${f(2)} cleared` : ''}`);'''
+    got = told_units(told)
+    assert got == ['{n} part selected', '{n} parts selected', 'ready · {faces} faces · {hint}', 'ready · {faces} faces',
+                   'measure is off', 'error', '{f} removed; {f2} cleared', '{f} removed'], got
+    print('self-test: 5 arms passed')
 
 
 def main():

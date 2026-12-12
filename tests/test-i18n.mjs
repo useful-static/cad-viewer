@@ -64,6 +64,23 @@ await test('t() fills its blanks in English and in a catalogue, where the transl
     assert.equal(t('{n} bodies', { n: '$&' }), '$& 個のボディ'); // (a value is text, never a pattern)
   } finally { setCatalogue(null); }
 });
+await test('t() of a sentence the code built: matched to its key with blanks, its values carried over; else by " · " pieces', async () => {
+  const { t, setCatalogue } = await import('../js/lang.js');
+  try {
+    setCatalogue({ '{n} parts selected': '{n} Teile ausgewählt', '{n} part selected': '{n} Teil ausgewählt', 'ready': 'bereit',
+      'loading {file}': 'lade {file}', '{a} removed; {b} cleared': '{b} geleert; {a} entfernt', '{x}': 'never', 'at {x}': 'bei {x}' });
+    assert.equal(t('3 parts selected'), '3 Teile ausgewählt');
+    assert.equal(t('1 part selected'), '1 Teil ausgewählt');
+    assert.equal(t('bolt removed; Measure cleared'), 'Measure geleert; bolt entfernt'); // (moved where the translation puts it)
+    assert.equal(t('ready · loading plate.stp'), 'bereit · lade plate.stp'); // (piece by piece)
+    assert.equal(t('ready · something new'), 'bereit · something new'); // (a piece with no key: English)
+    assert.equal(t('nothing like it'), 'nothing like it');
+    assert.equal(t('a'), 'a'); // (a key all blank matches nothing: too little fixed text)
+    assert.equal(t('loading a $1 b.stp'), 'lade a $1 b.stp'); // (a value is text, never a pattern)
+    setCatalogue(null);
+    assert.equal(t('3 parts selected'), '3 parts selected');
+  } finally { setCatalogue(null); }
+});
 test('every key the code looks up has its blanks in every catalogue', () => {
   const keys = Object.keys(JSON.parse(readFileSync(join(ROOT, 'i18n', 'strings.json'), 'utf8')));
   const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort().join(' ');

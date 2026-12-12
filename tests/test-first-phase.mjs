@@ -95,7 +95,9 @@ test('the first phase: none of the format readers or the 2D view is in main.js\'
   // AR is given -- AR itself (js/ar.js, js/usdz.js) loaded only where the browser has it
   // 1055.0 KB after Languages, code: main.js's choice of language -- the translating (js/i18n.js)
   // and the catalogues loaded only for a language other than English
-  assert.ok(bytes < 1058e3, `first phase ${bytes} bytes in ${first.size} modules`);
+  // 1059.9 KB after the code's words translated, code: js/lang.js t() (its matching of a built
+  // sentence to a key with blanks) and main.js's lookups -- the catalogues still loaded only when asked
+  assert.ok(bytes < 1062e3, `first phase ${bytes} bytes in ${first.size} modules`);
 });
 
 test('each one held back is loaded by main.js when a file needs it', () => {

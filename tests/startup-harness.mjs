@@ -56,6 +56,7 @@ import { MM_PER, unitSaid } from '../js/units.js';
 import { t as langT } from '../js/lang.js';
 // (main.js's own code, run here out of its module, finds main.js's `import { t }` here: the real one)
 globalThis.t = langT;
+globalThis.told = (s) => s; // (main.js's mark for a sentence told later: as it is)
 
 export const SITE = 'https://site.example/v/';
 
