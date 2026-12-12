@@ -805,6 +805,16 @@
   #stage .card p { margin:6px 0; }
   #stage .card .note { color:var(--dim); font-size:12px; }
   #stage .card .err { color:#ff7b7b; overflow-wrap:anywhere; }
+  /* a file another site would not let this page read: the warning, above the drop hint */
+  #empty .err:not([hidden]) { display:block; text-align:left; border:1px solid currentColor; border-radius:6px;
+    padding:8px 10px; margin:0 0 12px; background:color-mix(in srgb, currentColor 14%, transparent); }
+  #loadwarn { position:absolute; z-index:8; left:12px; right:12px; top:12px; max-width:640px; margin:0 auto;
+    text-align:left; color:#ff7b7b; background:var(--panel); border:1px solid currentColor; border-radius:8px;
+    padding:10px 12px; box-shadow:0 8px 24px rgba(0,0,0,.35); overflow-wrap:anywhere; }
+  #loadwarn[hidden] { display:none; }
+  #loadwarn p { margin:0; }
+  #loadwarn button { margin-top:8px; }
+  [data-theme-resolved="light"] #loadwarn { color:#c62828; }
   .cube { width:44px; height:44px; fill:none; stroke:var(--acc); stroke-width:1.5; stroke-linejoin:round; margin-bottom:6px; }
   /* (an a.primary too: the no-script card's Reload is a link) */
   :is(button, a).primary { background:var(--acc); border:1px solid var(--acc); border-radius:4px; color:#1d2127; font-weight:600; padding:6px 16px; }
@@ -1190,7 +1200,7 @@
   <div id="cachebar" hidden title="Converted STEP / IGES / BREP files are kept in this browser, on this device only, so opening the same file again is instant"><span id="cacheinfo"></span><button id="cacheclear" title="Delete the conversions saved in this browser">Clear</button></div>
 </aside>
 <div id="scrim" aria-hidden="true"></div>
-<div id="stage"><canvas id="view" tabindex="0" role="img" aria-label="3D view: no model open"></canvas><canvas id="view2d" tabindex="0" role="img" aria-label="2D drawing" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Plus Minus F M P" hidden></canvas><svg id="measvg" aria-hidden="true"></svg><svg id="triad" viewBox="-36 -36 72 72" width="72" height="72" aria-hidden="true" hidden></svg><div id="measlabels" aria-hidden="true"></div><canvas id="measloupe" aria-hidden="true" hidden></canvas><div id="hover"></div><div id="pictoast" role="status" hidden><span>Picture ready</span><button id="picshare" hidden>Share</button><button id="picsave">Save</button></div>
+<div id="stage"><canvas id="view" tabindex="0" role="img" aria-label="3D view: no model open"></canvas><canvas id="view2d" tabindex="0" role="img" aria-label="2D drawing" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Plus Minus F M P" hidden></canvas><svg id="measvg" aria-hidden="true"></svg><svg id="triad" viewBox="-36 -36 72 72" width="72" height="72" aria-hidden="true" hidden></svg><div id="measlabels" aria-hidden="true"></div><canvas id="measloupe" aria-hidden="true" hidden></canvas><div id="hover"></div><div id="loadwarn" hidden><p id="loadwarntext"></p><button type="button" id="loadwarndismiss">Dismiss</button></div><div id="pictoast" role="status" hidden><span>Picture ready</span><button id="picshare" hidden>Share</button><button id="picsave">Save</button></div>
   <!-- shown by main.js where the browser has a full-screen API (not iPhone) -->
   <!-- ?embed=1: the model alone in another site's page (main.js setupEmbed) -->
   <div id="embedbar" hidden><button id="embedfit" title="Fit the model in view">Fit</button><a id="embedopen" class="btn" target="_blank" rel="noopener" title="Open this model in the full viewer, at this view, in a new tab">Open in cad.place ↗</a></div>
@@ -1355,6 +1365,7 @@
   <div id="empty" class="card" hidden>
     <svg class="cube" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.5 4.75v9.5L12 21.5l-8.5-4.75v-9.5z"/><path d="M3.5 7.25L12 12l8.5-4.75M12 12v9.5"/></svg>
     <h2>Open a CAD file</h2>
+    <p id="emptyerr" class="err" hidden></p>
     <p id="emptyview" hidden></p><!-- (a view link of a file from its sender's device: R161-2) -->
     <p class="drop-hint">Drop <span id="dropwhat">a model file</span> here,&nbsp;or</p><!-- ("or" never alone on a line: R122-3) -->
     <p class="drop-now">Drop to open</p>
@@ -1362,7 +1373,6 @@
     <!-- no file to hand: our own sample, a model with its tour, and a drawing (README "Sample") -->
     <p id="samples">No file to hand? <a class="btn" id="samplemodel" href="?sample=1" title="Open a sample model, a small computer in its case, with a tour of what the viewer does">Sample model</a> <a class="btn" id="sampledrawing" href="?sample=drawing" title="Open a sample 2D drawing: the case's connector side, dimensioned">Sample drawing</a></p>
     <p class="note">Your file is opened on this device and never uploaded.<br><a class="helplink" href="/help/" target="_blank" rel="noopener">How-to guides ↗</a></p><!-- (its own line, whole: R152-6) -->
-    <p id="emptyerr" class="err" hidden></p>
   </div>
   <!-- File > Embed in a page…: the code to put this model, at this view, into another page (R161-1) -->
   <div id="embedcard" class="card" hidden role="dialog" aria-labelledby="embedtitle">

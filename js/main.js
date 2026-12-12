@@ -220,6 +220,14 @@ function setStatus(s, msg) {
   // when nothing does, and the line is not drawn -- a load's failure over a model was read out
   // and drawn nowhere: r47 Q1)
   if (s === 'error' && somethingShown()) tell(text, 6000, null, true);
+  // A cross-origin read the browser blocked stays on screen. The hover line
+  // goes away, and #status is not drawn. Nothing shown uses the empty card.
+  const corsBlocked = s === 'error' && typeof text === 'string' && text.includes('no CORS');
+  if (corsBlocked && somethingShown()) pinCorsWarn(text);
+  else if (!corsBlocked) {
+    const el = globalThis.document?.getElementById?.('loadwarn');
+    if (el) el.hidden = true;
+  }
   app.status = s;
   app.statusMsg = msg || s; // (what the line says: sayNoFacts writes its word in place, showBase takes it back)
   $('status').textContent = msg || s;
@@ -265,6 +273,8 @@ function somethingShown() { return !!(app.mesh || app.dxf); }
 function failApart(msg, own = false) {
   if (somethingShown() || posterUp() || !(app.status === 'idle' || app.status === 'init') || (!own && (app.readingList || app.starting))) {
     tellReady(msg, 6000, true);
+    // tellReady rewrites a ready line and that hides the banner; put it back
+    if (typeof msg === 'string' && msg.includes('no CORS') && somethingShown()) pinCorsWarn(msg);
     // (behind a poster too: a tour alone takes it down with nothing behind it)
     if (app.starting && !own) app.heldFailure = msg;
   } else { setStatus('error', msg); announce(msg); }
@@ -327,6 +337,16 @@ function showEmpty() {
   $('empty').hidden = somethingShown() || busy || posterUp();
   $('emptyerr').hidden = app.status !== 'error';
   $('emptyerr').textContent = app.status === 'error' ? $('status').textContent : '';
+  // A blocked cross-origin read is the card's headline. Other errors keep the
+  // headline a caller already set (the graphics give-up).
+  if (!app.embed) {
+    const h2 = globalThis.document?.querySelector?.('#empty h2');
+    if (h2) {
+      const blocked = app.status === 'error' && ($('emptyerr').textContent || '').includes('no CORS');
+      if (blocked) h2.textContent = 'This file could not be loaded';
+      else if (h2.textContent === 'This file could not be loaded') h2.textContent = 'Open a CAD file';
+    }
+  }
   // (a view link of a file from its sender's device names the file, and its view lands once it is
   // opened: the plain card said nothing of either -- R161-2)
   const pv = !app.embed && app.pendingView && !app.pendingView.search.get('src') && !modelNameIn(app.pendingView.search) ? app.pendingView.search.get('file') || 'its model' : null;
@@ -6385,7 +6405,23 @@ const converterBuild = () => converterBuildP || (converterBuildP = fetch(new URL
 // The file name a URL names: js/formats.js fileNameOfUrl (check.html reads the same)
 const fileName = fileNameOfUrl;
 
-// A fetch that threw: a no-cors HEAD tells no CORS / no file from down or unreachable; lead starts it
+// The visitor dismissed this exact warning. A different blocked read shows again.
+let loadWarnDismissed = '';
+// A cross-origin read the browser blocked, kept over the model until dismissed
+// or the next status that is not that warning. The empty card covers the case
+// where nothing is shown.
+function pinCorsWarn(text) {
+  const el = globalThis.document?.getElementById?.('loadwarn');
+  if (!el || text === loadWarnDismissed) return;
+  el.hidden = false;
+  const p = globalThis.document.getElementById('loadwarntext');
+  if (p) p.textContent = text;
+}
+
+// A fetch that threw. A no-cors HEAD tells a host that answered from one that
+// did not, except on a cross-origin isolated page (cad.place is one): there a
+// no-cors answer with no Cross-Origin-Resource-Policy is refused, so the
+// warning names all three causes. lead starts the sentence.
 async function fetchFailedText(url, name, e, lead = `could not download ${name}`.trim()) {
   let host = null;
   try {
@@ -6395,12 +6431,10 @@ async function fetchFailedText(url, name, e, lead = `could not download ${name}`
   // (offline, said so: it read "the server did not answer (Failed to fetch)" -- R167-7)
   if (navigator.onLine === false) return `${lead}: this device is offline -- open a file from this device, or try again when online`;
   if (!host) return `${lead}: this site did not answer -- check the connection, then try again`;
-  // (a cross-origin isolated page -- cad.place is -- refuses a no-cors answer
-  // that carries no Cross-Origin-Resource-Policy, so there the probe cannot
-  // tell an answer from silence: the message names all three)
+  const drop = 'Download the file and drop it here.';
   if (self.crossOriginIsolated) {
-    return `${lead} from ${host}: the file is not there, the site does not let other web pages load its files `
-      + '(no CORS), or it did not answer -- the browser does not say which. Check the address, or download the file and open it here.';
+    return `${lead} from ${host}: Warning: this page could not read the file. The file is not there, the site does not let other web pages load its files `
+      + `(no CORS: ${host} must send Access-Control-Allow-Origin), or it did not answer -- the browser does not say which. ${drop}`;
   }
   let answered = false;
   try {
@@ -6409,8 +6443,8 @@ async function fetchFailedText(url, name, e, lead = `could not download ${name}`
     answered = true;
   } catch { /* no answer at all */ }
   return answered
-    ? `${lead} from ${host}: the site answered but would not let this page read it -- the file is not there, `
-      + 'or the site does not let other web pages load its files (no CORS). Check the address, or download the file and open it here.'
+    ? `${lead} from ${host}: Warning: ${host} answered but would not let this page read the file `
+      + `(no CORS: it must send Access-Control-Allow-Origin). The file may also not be there. ${drop}`
     : `${lead}: ${host} did not answer (it may be down, or the address is wrong).`;
 }
 
@@ -8014,6 +8048,10 @@ function wireInput() {
   // only leaving the view itself ends the drag highlight
   stage.addEventListener('dragleave', (e) => { if (!stage.contains(e.relatedTarget)) stage.classList.remove('drop'); });
   $('emptyopen').onclick = () => $('open').click();
+  if ($('loadwarndismiss')) $('loadwarndismiss').onclick = () => {
+    loadWarnDismissed = $('loadwarntext')?.textContent || '';
+    $('loadwarn').hidden = true;
+  };
   // File > Add model…: the picked file joins the scene
   $('addmodelbtn').onclick = () => {
     closeMenus();
