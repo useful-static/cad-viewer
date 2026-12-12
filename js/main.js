@@ -30,6 +30,7 @@ import { clearance } from './clearance.js';
 import { CUT_FILL, EMBED_DARK_BG, PAPER, STYLES, VIEW_BG, edgePasses, rgb, styleById, styleFor, toggleEdges } from './styles.js';
 import { lookAt, multiply, perspective, ortho } from './mat4.js';
 import { forgetPrefs, getPref, getPrefJSON, setPref, setPrefJSON } from './prefs.js';
+import { t } from './lang.js';
 import { MAX_TOUR_BYTES, namesFor, parseTour, partIndex, readingScale, resolveParts, tourAt, tourNames, tourSlug } from './tour.js';
 import { EASE, poseAt } from './tour-path.js';
 import { clearestDirection, meshFaceBoxes, obstaclesFor } from './tour-sight.js';
@@ -196,6 +197,7 @@ function printView(base) {
 // was said; one task's words together, in order (r45 Q2, r46 Q2); a "still …" beat gives way (R177-6)
 let saySeq = 0, sayParts = null, sayBeat = null;
 function announce(text, beat = false) {
+  text = t(text); // (a fixed sentence in the page's language; one with blanks came through t() already)
   if (beat) sayBeat = text;
   if (sayParts) { if (!sayParts.includes(text)) sayParts.push(text); return; }
   sayParts = [text];
@@ -1276,7 +1278,7 @@ function viewKey(digit) {
   let name;
   if (what === 'ortho') {
     $('proj').click();
-    name = app.cam.ortho ? 'Orthographic' : 'Perspective';
+    name = app.cam.ortho ? 'Orthographic' : 'Perspective'; // (i18n)
   } else {
     const v = what === 'opposite' ? OPPOSITE[nearestPreset(app.cam)] : what;
     setView(v);
@@ -1284,37 +1286,46 @@ function viewKey(digit) {
   }
   // name the result where the hovered part's name goes, so 9's is never a
   // guess; the next hover replaces it
-  tell(name, 1500, `${name} view`);
+  tell(name, 1500, t('{name} view', { name: t(name) }));
 }
 
 // A short note where the hovered part's name goes, for ms (1.5 s); one of 4 s or more holds the line
 // for its time, and its end puts back the last label a view gave (r46 Q5, r47 A3, Q5)
 let noteHeldUntil = 0, lastLabel = '', noteFirm = false;
+// The hover line's words as the code wrote them, in English: what the code compares (the line shows
+// a note in the page's language, js/lang.js t(); a part's name as it is)
+let hoverWords = '', hoverIsName = false;
+const hoverEn = () => hoverWords;
+function setHover(text, name = false) {
+  hoverWords = text;
+  hoverIsName = name;
+  $('hover').textContent = name ? text : t(text);
+}
 // firm: a failure's words, which a tap's part name does not replace while held (R167-1)
 function flashHover(text, ms = 1500, firm = false) {
-  const hov = $('hover');
-  hov.textContent = text;
+  setHover(text);
   noteHeldUntil = ms >= 4000 ? performance.now() + ms : 0;
   noteFirm = firm && !!noteHeldUntil;
   clearTimeout(viewNameTimer);
-  viewNameTimer = setTimeout(() => { noteHeldUntil = 0; if (hov.textContent === text) hov.textContent = lastLabel; }, ms);
+  viewNameTimer = setTimeout(() => { noteHeldUntil = 0; if (hoverWords === text) setHover(lastLabel, true); }, ms);
 }
 // the hover line's label unless a note holds it (kept for the note's end); `asked`: a tap asking for
 // the name, shown through a hold (r47 Q5, r48 A8, Q9)
 function hoverLabel(text, asked = false) {
   lastLabel = text;
-  if (asked && text && $('hover').textContent === TOUCH_HINT) setPref('cadv.touchHint', '1');
+  if (asked && text && hoverWords === TOUCH_HINT) setPref('cadv.touchHint', '1');
   if ((!(asked && text) || noteFirm) && performance.now() < noteHeldUntil) return;
   noteHeldUntil = 0;
-  $('hover').textContent = String(text ?? '').replace(/ #(\d)/g, ' #$1'); // (" #3" kept with its name: R39-7)
+  hoverIsName = true;
+  hoverWords = $('hover').textContent = String(text ?? '').replace(/ #(\d)/g, ' #$1'); // (" #3" kept with its name: R39-7)
 }
 // the hover line emptied, a note's hold and the last label with it (a model or drawing left)
 let carriedNote = ''; // (a note about the load itself, kept through its clear: R143-1)
 function clearHover() {
   lastLabel = '';
-  if (typeof carriedNote === 'string' && carriedNote && $('hover').textContent === carriedNote && performance.now() < noteHeldUntil) return;
+  if (typeof carriedNote === 'string' && carriedNote && hoverWords === carriedNote && performance.now() < noteHeldUntil) return;
   noteHeldUntil = 0;
-  $('hover').textContent = '';
+  setHover('');
 }
 
 // The first model this browser shows on a touch-only screen: the gestures, once per browser, unless
@@ -1322,15 +1333,17 @@ function clearHover() {
 let TOUCH_HINT = 'one finger turns · two pinch and pan · tap selects a part · ☰ for parts'; // (as the ? box: R151-14)
 function touchHintOnce() {
   // (after the load's own note, not instead of it: R144-3)
-  if (carriedNote && $('hover').textContent === carriedNote && performance.now() < noteHeldUntil) { setTimeout(touchHintOnce, noteHeldUntil - performance.now() + 50); return; }
-  if (app.embed || !coarseOnly() || $('hover').textContent || !$('touredit').hidden) return; // (embedded: its own hint; not over the maker, R163-4)
+  if (carriedNote && hoverEn() === carriedNote && performance.now() < noteHeldUntil) { setTimeout(touchHintOnce, noteHeldUntil - performance.now() + 50); return; }
+  if (app.embed || !coarseOnly() || hoverEn() || !$('touredit').hidden) return; // (embedded: its own hint; not over the maker, R163-4)
   // (storage off: shown every time, which is harmless)
   if (getPref('cadv.touchHint')) return;
-  TOUCH_HINT = `one finger turns · two pinch and pan · tap selects a part${$('panelbtn').getClientRects().length ? ' · ☰ for parts' : ''}`;
+  // (two whole sentences: each one key for js/lang.js)
+  TOUCH_HINT = $('panelbtn').getClientRects().length ? 'one finger turns · two pinch and pan · tap selects a part · ☰ for parts' // (i18n)
+    : 'one finger turns · two pinch and pan · tap selects a part'; // (i18n)
   tell(TOUCH_HINT, 6000);
   // (counted as seen only if it held its time: a 6 s note right after the load replaced it, and it
   // was recorded as shown and never came back -- r47 Q7)
-  setTimeout(() => { if ($('hover').textContent === TOUCH_HINT) setPref('cadv.touchHint', '1'); }, 5000);
+  setTimeout(() => { if (hoverEn() === TOUCH_HINT) setPref('cadv.touchHint', '1'); }, 5000);
 }
 
 // ---------- view links (js/view-link.js) ----------
@@ -1527,7 +1540,7 @@ async function savePicture(print = false) {
   const out = pic.canvas;
   const png = await new Promise((ok) => out.toBlob(ok, 'image/png'));
   if (print) return printPng(png);
-  if ($('hover').textContent === 'preparing the picture…') tell('preparing the picture…', 1, ''); // (its note ended)
+  if (hoverEn() === 'preparing the picture…') tell('preparing the picture…', 1, ''); // (its note ended)
   const name = pictureName(app.sourceName);
   offerPicture(png, name, () => {
     const url = downloadBlob(png, name);
@@ -2266,7 +2279,7 @@ function showTourStep(i) {
   t.i = Math.max(0, Math.min(n - 1, i));
   const s = t.tour.steps[t.i];
   // (a step's "not in this model" ends with it: it stayed over the next -- R130-7)
-  const was = $('hover').textContent;
+  const was = hoverEn();
   if (was.startsWith('not in this model')) tell(was, 1, '');
   $('tourtitle').textContent = stepTitle(t.tour, t.i);
   $('tourtitle').hidden = !$('tourtitle').textContent;
@@ -2402,7 +2415,7 @@ function endTour(restore = true) {
   app.tour = null;
   app.tourGhost = false;
   // (a step's "not in this model" ends with the tour too: it stayed after "tour closed" -- R146-6)
-  if ($('hover').textContent.startsWith('not in this model')) tell($('hover').textContent, 1, '');
+  if (hoverEn().startsWith('not in this model')) tell(hoverEn(), 1, '');
   $('tourcard').hidden = true;
   $('stage').classList.remove('touring');
   if (restore && saved && app.header) {
@@ -4088,7 +4101,7 @@ function wireHistory() {
     // tour, ?add=s and view --, by loading it: this page's start and first model are not its)
     if (otherPages(history.state)) { location.reload(); return; }
     // (the last step's "not kept" note ends with it: it stayed through two more Back presses -- R172-7)
-    if (carriedNote.endsWith('is not kept: open it again with Open…') || carriedNote.startsWith('the tour in this address waits')) { if ($('hover').textContent === carriedNote) tell(carriedNote, 1, ''); carriedNote = ''; }
+    if (carriedNote.endsWith('is not kept: open it again with Open…') || carriedNote.startsWith('the tour in this address waits')) { if (hoverEn() === carriedNote) tell(carriedNote, 1, ''); carriedNote = ''; }
     // (an entry a #view= edit just made is not yet marked: it is the step it was edited on)
     const wasFile = app.entryFile || null, file = ownEntry(history.state) ? history.state.cadvFile || null : wasFile;
     app.entryFile = file;
@@ -4280,7 +4293,14 @@ function wireLang() {
   let mod = null;
   const show = (c) => (mod ? Promise.resolve(mod) : import('./i18n.js').then((m) => (mod = m)))
     .then((m) => m.use(c))
-    .then((got) => { sel.value = got; if (got !== c) tellReady(`this language could not be loaded: ${c}`); }, (e) => console.error(e));
+    .then((got) => {
+      sel.value = got;
+      // (the words the code wrote in the language before: the facts, a note, the view cube)
+      if (app.header) showInfo();
+      if (!hoverIsName) $('hover').textContent = t(hoverWords);
+      drawTriad(); // (the view cube with it)
+      if (got !== c) tellReady(t('this language could not be loaded: {code}', { code: c }));
+    }, (e) => console.error(e));
   if (code !== 'en') show(code);
   sel.onchange = () => { setPref('cadv.lang', sel.value); if (sel.value !== 'en' || mod) show(sel.value); };
 }
@@ -4417,7 +4437,7 @@ function secEdit() {
     over = true;
     app.secEditing = false;
     // (its note gone with it: R124-5)
-    if ($('hover').textContent.startsWith('type a position')) tell($('hover').textContent, 1, '');
+    if (hoverEn().startsWith('type a position')) tell(hoverEn(), 1, '');
     // (Enter on the readout as it was filled in keeps the cut: the rounded readout put it up to its
     // rounding away -- r126 L3)
     if (apply && inp.value.trim() && inp.value !== inp.defaultValue) setSectionAt(lenBack(v) + secOrigin());
@@ -5223,8 +5243,8 @@ function showBase(next, keep, why) {
 // the info panel's volume with no facts: a failed or stopped build said, its advice only where a try
 // can work (r40 A4, Q5)
 const pendingVolume = (info, inScene) => (info?.error
-  ? `not computed: ${info.error}${!info.failed && !info.stopped ? (inScene ? ' (move a model to try again)' : ' (open the file again to try again)') : ''}`
-  : 'computing…');
+  ? `${t('not computed: {why}', { why: info.error })}${!info.failed && !info.stopped ? ` ${t(inScene ? '(move a model to try again)' : '(open the file again to try again)')}` : ''}`
+  : t('computing…'));
 
 // the device's silhouette cap: a coarse-pointer device's smaller one, else edges.js's
 const silhouetteCapHere = () => (coarseOnly() ? COARSE_SILHOUETTE_CAP : SILHOUETTE_CAP);
@@ -7247,7 +7267,7 @@ function select(ids, additive, name = null) {
   const before = app.selected.size;
   // (a recolour's "it shows once deselected" gone with the selection it spoke of: R149-9)
   // (and a part's "inside or behind" note with the choice it spoke of: R160-1)
-  if (globalThis.document && /shows once deselected$| behind other parts: Isolate/.test($('hover').textContent)) tell($('hover').textContent, 1, '');
+  if (globalThis.document && /shows once deselected$| behind other parts: Isolate/.test(hoverEn())) tell(hoverEn(), 1, '');
   if (!additive) app.selected.clear();
   for (const id of ids) app.selected.add(id);
   // an additive pick that added nothing leaves the selection, and its name, as they were
@@ -7543,7 +7563,7 @@ function fillInfo(el) {
   const line = (k, v) => {
     const d = document.createElement('div');
     const a = document.createElement('b');
-    a.textContent = k;
+    a.textContent = t(k); // (a row's name in the page's language: js/lang.js)
     d.append(a, ' ', ...v);
     return d;
   };
@@ -7553,7 +7573,7 @@ function fillInfo(el) {
   more.open = !!app.infoMoreOpen;
   more.ontoggle = () => { app.infoMoreOpen = more.open; };
   const sum = document.createElement('summary');
-  sum.textContent = 'Details';
+  sum.textContent = t('Details');
   more.append(sum);
   const addMore = (k, ...v) => more.append(line(k, v));
   // the file, in full: the narrow footer truncates it, and its title tooltip
@@ -7563,7 +7583,8 @@ function fillInfo(el) {
     let host = '';
     try { host = app.sourceUrl ? new URL(app.sourceUrl, location.href).host : ''; } catch { /* no URL */ }
     if (host === location.host) host = '';
-    addMore('file', `${app.sourceName} · ${fmtInt(app.header.meshes.length)} ${app.header.meshes.length === 1 ? 'body' : 'bodies'}${host ? ` · from ${host}` : ''}`);
+    const nb = app.header.meshes.length;
+    addMore('file', `${app.sourceName} · ${t(nb === 1 ? '{n} body' : '{n} bodies', { n: fmtInt(nb) })}${host ? ` · ${t('from {host}', { host })}` : ''}`);
     // what the model list says of it: its page, who made it, on what terms
     // (in the lead: whose model it is, and the way back to its page)
     const e = listEntry(app.sourceUrl);
@@ -7589,24 +7610,25 @@ function fillInfo(el) {
       }
       add('see', ...items);
     }
-    if (e && (e.author || e.license)) add('model', [e.author && `by ${e.author}`, e.license].filter(Boolean).join(' · '));
+    if (e && (e.author || e.license)) add('model', [e.author && t('by {author}', { author: e.author }), e.license].filter(Boolean).join(' · '));
   }
   // (the graphics line is the ? box's: showInfo)
   if (!app.header) return;
   const ids = [...app.selected];
   const b = ids.length ? bboxOf(ids) : app.header.bbox;
   const dims = b ? [0, 1, 2].map((k) => lenNum(b.max[k] - b.min[k], 'size')).join(' × ') : '-';
-  let title = app.scene?.length > 1 ? 'whole scene' : 'whole model'; // (as the parts list names it: R137-11)
+  let title = t(app.scene?.length > 1 ? 'whole scene' : 'whole model'); // (as the parts list names it: R137-11)
   // a tree row chosen on its own: its full name (the row truncates it)
   // (a part's copies called so, as "all N" calls them: R141-11)
   const copies = ids.length > 1 && sameParts(ids[0]).length === ids.length && sameParts(ids[0]).every((id) => ids.includes(id));
   // (counts as the panel writes them, and every body by the panel's name for that set: "Scene · 1790
   // bodies" beside "whole scene" and "1,790" -- R149-2)
   const everything = ids.length > 1 && ids.length === app.header.meshes.length;
-  if (everything) title = `${title} · ${fmtInt(ids.length)} bodies`;
-  else if (ids.length && app.selName) title = ids.length > 1 ? `${app.selName} · ${fmtInt(ids.length)} ${copies ? 'copies' : 'bodies'}` : app.selName;
+  const nIds = { n: fmtInt(ids.length) };
+  if (everything) title = `${title} · ${t('{n} bodies', nIds)}`;
+  else if (ids.length && app.selName) title = ids.length > 1 ? `${app.selName} · ${t(copies ? '{n} copies' : '{n} bodies', nIds)}` : app.selName;
   else if (ids.length === 1) title = meshLabel(ids[0]);
-  else if (ids.length > 1) title = `${fmtInt(ids.length)} bodies`;
+  else if (ids.length > 1) title = t('{n} bodies', nIds);
   const tris = (ids.length ? ids.map((id) => app.header.meshes[id - 1].idxCount) : [app.header.indexCount]).reduce((a, x) => a + x, 0) / 3;
   // instance count (feature review item 24): one part selected, how many
   // copies of it the model holds (the same name, triangle count and size), on
@@ -7615,15 +7637,16 @@ function fillInfo(el) {
   if (n > 1) {
     const sel = document.createElement('button');
     sel.className = 'mini';
-    sel.textContent = `all ${fmtInt(n)}`; // ("bolt #2 [1 of 6]": two numbers for one part -- R37-3)
-    sel.title = `${fmtInt(n)} copies of this part in the model: select them all`;
-    sel.setAttribute('aria-label', `select all ${fmtInt(n)} copies`); // (R38-6, R150-3)
+    const nn = { n: fmtInt(n) };
+    sel.textContent = t('all {n}', nn); // ("bolt #2 [1 of 6]": two numbers for one part -- R37-3)
+    sel.title = t('{n} copies of this part in the model: select them all', nn);
+    sel.setAttribute('aria-label', t('select all {n} copies', nn)); // (R38-6, R150-3)
     // (from a key, the focus to Measure from selection: R42-1)
     // (the copies named, and only a key press moves the focus on: R139-8; said: R150-8)
     sel.onclick = (e) => {
       const kb = e.detail === 0, name = meshLabel(ids[0]).replace(/ #\d+$/, '');
       select(sameParts(ids[0]), false, name);
-      announce(`${name}: ${fmtInt(n)} copies selected`);
+      announce(t('{name}: {n} copies selected', { name, n: fmtInt(n) }));
       if (kb) ($('refset').disabled ? $('refclear') : $('refset')).focus();
     }; // (off: the ×, R115-4)
     add('selection', ...nameWithButton(title, sel));
@@ -7635,38 +7658,43 @@ function fillInfo(el) {
   if (meta) add('part', [meta.id, meta.description].filter(Boolean).join(' · '));
   // "size (mm)" rather than "extent X × Y × Z (mm)": the longer label wrapped
   // the third value onto a line of its own in the 300 px panel
-  add(`size (${lenUnit()})`, dims);
+  add(t('size ({unit})', { unit: lenUnit() }), dims);
   // where it is: from the reference's corner (js/datum.js), and how far it
   // stands above and below a reference part (a board)
   const ref = app.ref ? bboxOf(app.ref.ids) : app.header.bbox;
   // (the whole model's too: a row that came with the first selection moved the parts list under the
   // pointer, so a second click or a double-click landed on the row above -- UI design round 14 R14-1)
   if (b && ref) {
-    add(`position (${lenUnit()})`, rangesFrom(b, ref)
+    add(t('position ({unit})', { unit: lenUnit() }), rangesFrom(b, ref)
       // (no-break spaces inside an axis's range: the only break is between axes, at " · " -- it broke
       // "· Z" from "0.0 to 84.0": round 15 R15-4)
-      .map(([lo, hi], k) => `${'XYZ'[k]} ${lenNum(lo, 'size')} to ${lenNum(hi, 'size')}`).join(' · '));
+      .map(([lo, hi], k) => t('{axis} {lo} to {hi}', { axis: 'XYZ'[k], lo: lenNum(lo, 'size'), hi: lenNum(hi, 'size') }).replace(/ /g, ' ')).join(' · '));
   }
   // the selection's centre of mass, its closed bodies taken as one material (js/mass-props.js), from
   // the same corner as its position; with a selection only, as its mass
   const mp = ids.length && ref && geomMm() ? massOf(ids) : null;
   if (mp) {
-    add(`centre of mass (${lenUnit()})`, mp.centre.map((v, k) => `${'XYZ'[k]} ${lenNum(v - ref.min[k], 'size')}`).join(' · ')
-      + (mp.closed < ids.length ? ` (the ${fmtInt(mp.closed)} closed)` : ''));
+    add(t('centre of mass ({unit})', { unit: lenUnit() }), mp.centre.map((v, k) => `${'XYZ'[k]} ${lenNum(v - ref.min[k], 'size')}`).join(' · ')
+      + (mp.closed < ids.length ? ` ${t('(the {n} closed)', { n: fmtInt(mp.closed) })}` : ''));
   }
   if (app.ref && b && ref) {
     // (how far it stands out past the reference's top and its bottom; a part
     // that does not reach past one says so, rather than a negative number
     // nobody can read -- UI review: "6.2 / -0.7")
     const ab = aboveBelow(b, ref, orientUp(app.cam.orient));
-    const past = (v, side) => pastWords(v, side, (x) => lenNum(x, 'size')); // (r88 A4)
-    add(`above / below it (${lenUnit()})`, `${past(ab.above, 'above')} · ${past(ab.below, 'below')}`);
+    const past = (v, side) => { // (r88 A4)
+      const w = pastWords(v, side, (x) => lenNum(x, 'size'));
+      if (w.startsWith('none ')) return t(side === 'above' ? 'none above' : 'none below');
+      return t(side === 'above' ? '{d} above' : '{d} below', { d: w.slice(0, -side.length - 1) });
+    };
+    add(t('above / below it ({unit})', { unit: lenUnit() }), `${past(ab.above, 'above')} · ${past(ab.below, 'below')}`);
   }
   addMore('triangles', fmtInt(tris));
   // the principal moments of inertia about the centre of mass, in the material "mass if" names
   if (mp) {
     const d = density();
-    addMore('inertia', d === null ? 'pick a material under "mass if"' : `${inertiaWords(mp.principal, d)} about the centre of mass (principal, one material)`);
+    addMore('inertia', d === null ? t('pick a material under "mass if"')
+      : t('{moments} about the centre of mass (principal, one material)', { moments: inertiaWords(mp.principal, d) }));
   }
   // volume and area (js/edges.js facts: from the file, or the worker's once it
   // answers): the volume of the closed bodies only, an open sheet having none;
@@ -7689,20 +7717,23 @@ function fillInfo(el) {
       } else if (kind === 'sheet') sheets++; else open++;
     }
     const u = lenUnit();
-    const counts = [`${fmtInt(closed)} closed${capped ? ` (${fmtInt(capped)} capped)` : ''}`, sheets && `${fmtInt(sheets)} ${sheets === 1 ? 'sheet' : 'sheets'}`,
-      open && `${fmtInt(open)} open`, empty && `${fmtInt(empty)} empty`].filter(Boolean).map((c) => c.replace(/ /g,' ')).join(' / '); // (each one piece, a break after " / ": R34-3, R35-5)
+    // (each one piece, a break after " / ": R34-3, R35-5)
+    const piece = (c) => c.replace(/ /g, ' ');
+    const closedWords = piece(`${t('{n} closed', { n: fmtInt(closed) })}${capped ? ` ${t('({n} capped)', { n: fmtInt(capped) })}` : ''}`);
+    const others = [sheets && t(sheets === 1 ? '{n} sheet' : '{n} sheets', { n: fmtInt(sheets) }),
+      open && t('{n} open', { n: fmtInt(open) }), empty && t('{n} empty', { n: fmtInt(empty) })].filter(Boolean).map(piece).join(' / ');
+    const counts = others ? `${closedWords} / ${others}` : closedWords;
     // (a volume that may not be the material's said by its flags, edges.js flagsSaid; in the header's
     // unit when not converted -- r86 A4, r89 Q1)
     const hu = geomMm() ? u : headerUnitWord(app.header.units);
     const volWords = geomMm() ? fmtVolume(vol, u) : fmtUnconverted(vol, hu, 3), areaWords = geomMm() ? fmtArea(area, u) : fmtUnconverted(area, hu, 2);
     // (none closed: no number, as mass -- R31-1)
-    const others = counts.replace(/^0 closed( \/ )?/, '');
-    add('volume', `${closed ? `≈ ${volWords} · ${counts}` : `none closed${others ? ` · ${others}` : ''}`}${flagsSaid(facts, which.map((id) => id - 1), ' · ').replace(/(\d) /g, '$1 ')}`);
-    add('area', area > 0 ? `≈ ${areaWords}` : 'none'); // (R33-3)
+    add('volume', `${closed ? `≈ ${volWords} · ${counts}` : `${t('none closed')}${others ? ` · ${others}` : ''}`}${flagsSaid(facts, which.map((id) => id - 1), ' · ').replace(/(\d) /g, '$1 ')}`);
+    add('area', area > 0 ? `≈ ${areaWords}` : t('none')); // (R33-3)
     addMore('volume counts', volumeCounts(which.length, closed, capped, sheets, open, empty));
     app.factsNow = { vol, closed, of: which.length }; // (R34-4)
   }
-  if (app.unmeshedFaces) add('missing faces', `${fmtInt(app.unmeshedFaces)} (the converter could not mesh them)`);
+  if (app.unmeshedFaces) add('missing faces', t('{n} (the converter could not mesh them)', { n: fmtInt(app.unmeshedFaces) }));
   // converted in this tab just now: on how many threads (js/converter-choice.js)
   if (app.stats?.converter) addMore('converted on', app.stats.converter);
   el.append(more);
@@ -7756,14 +7787,15 @@ function fitParts(ids) {
 }
 
 function volumeCounts(n, closed, capped, sheets, open, empty = 0) {
-  const bodies = (k) => `${fmtInt(k)} ${k === 1 ? 'body' : 'bodies'}`;
-  let s = closed === n ? (n === 1 ? 'the one body, closed' : `all ${bodies(n)}, every one closed`)
-    : closed ? `the ${fmtInt(closed)} closed ${closed === 1 ? 'body' : 'bodies'}` : 'no body: none is closed';
-  if (capped) s += ` (${fmtInt(capped)} of them closed by the converter's caps)`;
-  const rest = [sheets && `${fmtInt(sheets)} ${sheets === 1 ? 'is a flat sheet' : 'are flat sheets'} (pads, labels)`,
-    open && `${fmtInt(open)} ${open === 1 ? 'is an open surface model' : 'are open surface models'}`,
-    empty && `${fmtInt(empty)} ${empty === 1 ? 'has' : 'have'} no surface (empty)`].filter(Boolean);
-  return rest.length ? `${s}; ${rest.join(' and ')}` : s;
+  // (each sentence one key, its count a blank: a translation can put the number where its grammar wants)
+  const k = (x) => ({ n: fmtInt(x) });
+  let s = closed === n ? (n === 1 ? t('the one body, closed') : t('all {n} bodies, every one closed', k(n)))
+    : closed ? t(closed === 1 ? 'the {n} closed body' : 'the {n} closed bodies', k(closed)) : t('no body: none is closed');
+  if (capped) s += ` ${t("({n} of them closed by the converter's caps)", k(capped))}`;
+  const rest = [sheets && t(sheets === 1 ? '{n} is a flat sheet (pads, labels)' : '{n} are flat sheets (pads, labels)', k(sheets)),
+    open && t(open === 1 ? '{n} is an open surface model' : '{n} are open surface models', k(open)),
+    empty && t(empty === 1 ? '{n} has no surface (empty)' : '{n} have no surface (empty)', k(empty))].filter(Boolean);
+  return rest.length ? `${s}; ${rest.join(` ${t('and')} `)}` : s;
 }
 
 // ---------- input ----------
@@ -8485,7 +8517,7 @@ function wireInput() {
     tell('preparing the print…', 30000);
     notePainted()
       .then(() => savePicture(true))
-      .finally(() => { printing = false; if ($('hover').textContent === 'preparing the print…') tell('preparing the print…', 1, ''); });
+      .finally(() => { printing = false; if (hoverEn() === 'preparing the print…') tell('preparing the print…', 1, ''); });
   };
   $('printbtn').onclick = startPrint;
   addEventListener('keydown', (e) => {
@@ -8732,7 +8764,7 @@ function wireInput() {
     }, gone);
     // (a search stopped takes its words with it: "finding holes… 9%" stood 1.1 s into the next
     // load, R178-9)
-    if (gone() || !ready) { if (told && app.loadSeq !== seq && $('hover').textContent === told) tell(told, 1, ''); return; }
+    if (gone() || !ready) { if (told && app.loadSeq !== seq && hoverEn() === told) tell(told, 1, ''); return; }
     if (told) tell(told, 1, '');
     showHoles({ ids, name, shown: !app.selected.size });
     // (its head in view; from a key, the focus to its Copy: R44-2)

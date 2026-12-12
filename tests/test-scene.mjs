@@ -26,6 +26,9 @@ import { formatOfName, isCompanion, takesCompanions, zipModel, zipCompanions as 
 import { readCompanions } from '../js/companions.js';
 
 import { test, done } from './harness.mjs';
+import { t as langT } from '../js/lang.js';
+// (main.js's own code, run below out of its module, finds main.js's `import { t }` here: the real one)
+globalThis.t = langT;
 import { runStart } from './startup-harness.mjs';
 
 // a box body as encodeCadmesh takes it: 8 corners, 12 triangles, 6 faces
@@ -1013,7 +1016,7 @@ await test('a scene\'s edges: only its stale models built, each kept, then the s
   const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
   const cut = (head) => { const at = src.indexOf(head); return src.slice(at, src.indexOf('\n}\n', at) + 2); };
   const line = (head) => { const at = src.indexOf(head); return src.slice(at, src.indexOf('\n', at) + 1); };
-  const pv = src.indexOf('const pendingVolume = '), pvEnd = src.indexOf("'computing…');", pv) + "'computing…');".length;
+  const pv = src.indexOf('const pendingVolume = '), pvEnd = src.indexOf("t('computing…'));", pv) + "t('computing…'));".length;
   const body = cut('async function sceneEdges(merged, models) {') + src.slice(pv, pvEnd) + '\n' + cut('function fileEdgesValue(base, cap) {')
     + cut('function sayNoFacts(text) {') + cut('function rewriteReady(change) {') + cut('function sceneFailed(merged, failed, cap) {') + cut('function readyText() {');
   const GONE = Symbol('gone');
@@ -1181,7 +1184,7 @@ test('the ready line: the missing faces, the list\'s note, a 2D drawing\'s word,
   // (the view link "copied" only when the clipboard took it -- r47 A5: shareView's own run, below, r51)
   assert.doesNotMatch(src, /View link in the box to copy/);
   // (the touch hint counted as seen only if it held its time -- r47 Q7)
-  assert.match(src, /setTimeout\(\(\) => \{ if \(\$\('hover'\)\.textContent === TOUCH_HINT\) setPref\('cadv\.touchHint', '1'\); \}, 5000\);/);
+  assert.match(src, /setTimeout\(\(\) => \{ if \(hoverEn\(\) === TOUCH_HINT\) setPref\('cadv\.touchHint', '1'\); \}, 5000\);/);
   // (round 50's start-up wiring -- Add model…'s size refusal, the early picker, the list read's card
   // and line, the poster's tour, the tour-ready note, the list's missing-model note -- is the start-up
   // table's below, run on main.js's own code: r51. A step's missing parts told after they are found,
@@ -1380,7 +1383,8 @@ test('the hover line: a note of 4 s or more holds it against labels, its end put
   const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
   const cut = (head) => { const at = src.indexOf(head); return src.slice(at, src.indexOf('\n}\n', at) + 2); };
   const line = (head) => { const at = src.indexOf(head); return src.slice(at, src.indexOf('\n', at) + 1); };
-  const body = line('let viewNameTimer = ') + line('let noteHeldUntil = 0') + cut('function flashHover(text, ms = 1500, firm = false) {') + cut('function hoverLabel(text, asked = false) {') + cut('function clearHover() {');
+  const body = line('let viewNameTimer = ') + line('let noteHeldUntil = 0') + line('let hoverWords = ') + line('const hoverEn = ') + cut('function setHover(text, name = false) {')
+    + cut('function flashHover(text, ms = 1500, firm = false) {') + cut('function hoverLabel(text, asked = false) {') + line('let carriedNote = ') + cut('function clearHover() {');
   let now = 0;
   const timers = [];
   const hov = { textContent: '' };

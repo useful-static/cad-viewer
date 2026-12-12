@@ -53,6 +53,9 @@ import { orientOrNull } from '../js/orient.js';
 import { isCompanion, zipModel } from '../js/formats.js';
 import * as CADMESH from '../js/cadmesh.js'; // (OVERSIZE_WORDS, main.js's import since r72 A8; none in an older tree)
 import { MM_PER, unitSaid } from '../js/units.js';
+import { t as langT } from '../js/lang.js';
+// (main.js's own code, run here out of its module, finds main.js's `import { t }` here: the real one)
+globalThis.t = langT;
 
 export const SITE = 'https://site.example/v/';
 

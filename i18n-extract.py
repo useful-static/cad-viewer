@@ -139,7 +139,7 @@ def code_units(src):
     for line in src.splitlines():
         if line.lstrip().startswith('//') or not SETTER.search(line):
             continue
-        line = line.split('// (i18n)')[0]
+        line = re.sub(r'\s//\s.*$', '', line)  # (a trailing comment: its apostrophes are not quotes)
         if not line.strip():
             continue
         for m in LITERAL.finditer(line):
@@ -152,6 +152,87 @@ def code_units(src):
             # (a label, not an id or a key: a word with a capital, or more than one word)
             if ' ' in s.strip() or re.match(r'^[A-Z]', s) or s.endswith('…'):
                 out.append(norm(s))
+    return out
+
+
+CALL = re.compile(r"(?<![\w.$])(t|tr|add|addMore|tell|tellReady|announce)\(")
+LOOKED_UP = ('t', 'tr', 'add', 'addMore')  # (add / addMore: main.js fillInfo's rows, each name through t())
+KEY_LITERAL = re.compile(r"(===|!==|==|!=)?\s*'((?:[^'\\\n]|\\.)*)'")
+
+
+def first_arg(src, i):
+    """The source text of the first argument of the call whose '(' is at src[i-1]."""
+    depth, j, q = 0, i, None
+    while j < len(src):
+        c = src[j]
+        if q:
+            if c == '\\':
+                j += 1
+            elif c == q:
+                q = None
+        elif c in '\'"`':
+            q = c
+        elif c in '([{':
+            depth += 1
+        elif c in ')]}':
+            if depth == 0:
+                break
+            depth -= 1
+        elif c == ',' and depth == 0:
+            break
+        j += 1
+    return src[i:j]
+
+
+def top_level(arg):
+    """arg with every bracketed part blanked (quotes respected): a call nested in it has its own
+    keys, found at its own '('."""
+    out, depth, q, j = [], 0, None, 0
+    while j < len(arg):
+        c = arg[j]
+        keep = depth == 0
+        if q:
+            if c == '\\':
+                if keep:
+                    out.append(arg[j:j + 2])
+                j += 2
+                continue
+            if c == q:
+                q = None
+        elif c in '\'"`':
+            q = c
+        elif c in '([{':
+            depth += 1
+            keep = False
+        elif c in ')]}':
+            depth -= 1
+            keep = False
+        if keep:
+            out.append(c)
+        j += 1
+    return ''.join(out)
+
+
+def call_units(src):
+    """The keys js/lang.js t() looks up: each literal in a t('...') / tr('...') first argument (a
+    ternary's every branch; not a value it is compared with), in a module that imports t; and the
+    fixed sentences told (tell / tellReady / announce: main.js looks them up as it says them)."""
+    # (comments out: a whole-line one, and a trailing one -- " // (...)", whose apostrophes would
+    # pair with code's quotes; a URL's "://" has no space before it)
+    src = '\n'.join(re.sub(r'\s//\s.*$', '', ln) for ln in src.splitlines() if not ln.lstrip().startswith('//'))
+    has_t = "from './lang.js'" in src
+    out = []
+    for m in CALL.finditer(src):
+        if m.group(1) in LOOKED_UP and not has_t:
+            continue
+        arg = top_level(first_arg(src, m.end()))
+        if m.group(1) not in LOOKED_UP and ('`' in arg or '+' in arg):
+            continue  # (a sentence with a value in it is t()'s, with blanks)
+        for k in KEY_LITERAL.finditer(arg):
+            s = k.group(2).replace("\\'", "'")
+            if k.group(1) or '\\' in s or not re.search(r'[A-Za-z]', s):
+                continue
+            out.append(norm(s))
     return out
 
 
@@ -186,7 +267,8 @@ def harvest(read=None, js=None, public=True):
     for rel in js:
         if rel == 'js/i18n.js':
             continue
-        for k in code_units(read(rel)):
+        text = read(rel)
+        for k in code_units(text) + call_units(text):
             keys.setdefault(k, set()).add(rel)
     return {k: sorted(v) for k, v in sorted(keys.items()) if k}
 
@@ -222,7 +304,21 @@ def self_test():
   const id = on ? 'Not words' : 'Nor these';'''
     got = code_units(code)
     assert got == ['Exit full screen', 'Full screen', 'Grid: on', 'Close', 'Light', 'Leave it', 'Enter it'], got
-    print('self-test: 3 arms passed')
+    calls = '''import { t } from './lang.js';
+  a.title = t(n === 1 ? '{n} body' : '{n} bodies', { n: fmt(n) });
+  b = t(side === 'above' ? 'none above' : 'none below');
+  // t('commented out')
+  tell('the view is fitted', 1500, 'fitted, said');
+  tell(`${x} is gone`);
+  announce(t('{name}: done', { name, why: f('inner') }));
+  c = split('not a key');
+  d = t(k); // (a row's name in the page's language)
+  announce('theme: ' + mode);
+  addMore('triangles', fmtInt(n)); s.add('not a row');'''
+    got = call_units(calls)
+    assert got == ['{n} body', '{n} bodies', 'none above', 'none below', 'the view is fitted', '{name}: done', 'triangles'], got
+    assert call_units("x = t('no import here');") == []
+    print('self-test: 4 arms passed')
 
 
 def main():

@@ -2,6 +2,18 @@
  "#": [
   "index.html"
  ],
+ "(move a model to try again)": [
+  "js/main.js"
+ ],
+ "(open the file again to try again)": [
+  "js/main.js"
+ ],
+ "(the {n} closed)": [
+  "js/main.js"
+ ],
+ "({n} capped)": [
+  "js/main.js"
+ ],
  ", shown in": [
   "index.html"
  ],
@@ -90,8 +102,14 @@
  "Auto": [
   "index.html"
  ],
+ "Back": [
+  "js/view-aids.js"
+ ],
  "Background": [
   "index.html"
+ ],
+ "Bottom": [
+  "js/view-aids.js"
  ],
  "Browse models…": [
   "index.html"
@@ -331,6 +349,9 @@
  "Drop to open": [
   "index.html"
  ],
+ "E switches edges in the Shaded styles": [
+  "js/main.js"
+ ],
  "Each part straight out from the middle: this file has no subassemblies": [
   "js/main.js"
  ],
@@ -433,6 +454,9 @@
  "Forget all": [
   "index.html"
  ],
+ "Front": [
+  "js/view-aids.js"
+ ],
  "Full screen": [
   "index.html",
   "js/main.js"
@@ -451,6 +475,9 @@
  ],
  "Grid": [
   "index.html"
+ ],
+ "Hidden grey: select a part to see its hidden edges": [
+  "js/main.js"
  ],
  "Hide": [
   "index.html"
@@ -482,6 +509,9 @@
  "Include selection": [
   "index.html"
  ],
+ "Iso": [
+  "js/orient.js"
+ ],
  "Isolate": [
   "index.html"
  ],
@@ -508,6 +538,9 @@
  ],
  "Leave the tour (Esc)": [
   "index.html"
+ ],
+ "Left": [
+  "js/view-aids.js"
  ],
  "Level": [
   "index.html"
@@ -565,6 +598,9 @@
  ],
  "Measure from the whole model again": [
   "index.html"
+ ],
+ "Measure is off while exploded: it measures the parts where they are, not where Explode draws them": [
+  "js/main.js"
  ],
  "Measure is off; its results stay until cleared": [
   "js/measure-ui.js"
@@ -695,6 +731,9 @@
  "Ortho<kbd>5</kbd>": [
   "index.html"
  ],
+ "Orthographic": [
+  "js/main.js"
+ ],
  "Overlaps": [
   "index.html",
   "js/assembly-ui.js"
@@ -714,6 +753,9 @@
  "Paint faces: while on, a click paints the face under it in the swatch's colour (Reset all, with nothing selected, clears them)": [
   "index.html"
  ],
+ "Paint is off while a tour plays: a tour step holds no face colours": [
+  "js/main.js"
+ ],
  "Pan": [
   "index.html"
  ],
@@ -731,6 +773,9 @@
   "js/main.js"
  ],
  "Pause the tour": [
+  "js/main.js"
+ ],
+ "Perspective": [
   "js/main.js"
  ],
  "Picture options": [
@@ -826,6 +871,9 @@
  ],
  "Reset all": [
   "js/main.js"
+ ],
+ "Right": [
+  "js/view-aids.js"
  ],
  "Right-drag, middle-drag, Shift+drag": [
   "index.html"
@@ -1083,6 +1131,9 @@
  "Tools": [
   "index.html"
  ],
+ "Top": [
+  "js/view-aids.js"
+ ],
  "Touch": [
   "index.html"
  ],
@@ -1223,8 +1274,23 @@
  "a model file": [
   "index.html"
  ],
+ "above / below it ({unit})": [
+  "js/main.js"
+ ],
+ "all {n}": [
+  "js/main.js"
+ ],
+ "all {n} bodies, every one closed": [
+  "js/main.js"
+ ],
  "aluminium (2.70)": [
   "index.html"
+ ],
+ "and": [
+  "js/main.js"
+ ],
+ "area": [
+  "js/main.js"
  ],
  "as they are": [
   "index.html"
@@ -1238,6 +1304,9 @@
  "by itself": [
   "index.html"
  ],
+ "by {author}": [
+  "js/main.js"
+ ],
  "cad.place has not started": [
   "index.html"
  ],
@@ -1247,14 +1316,47 @@
  "cad.place: view STEP, IGES and BREP files in your browser": [
   "index.html"
  ],
+ "centre of mass ({unit})": [
+  "js/main.js"
+ ],
  "change": [
   "index.html"
+ ],
+ "comparison copied": [
+  "js/assembly-ui.js"
+ ],
+ "computing…": [
+  "js/main.js"
+ ],
+ "converted on": [
+  "js/main.js"
+ ],
+ "converting": [
+  "js/main.js"
+ ],
+ "converting again on one thread, which needs less memory": [
+  "js/main.js"
+ ],
+ "copy refused: select the table and copy it": [
+  "js/assembly-ui.js"
+ ],
+ "dark background": [
+  "js/main.js"
  ],
  "depth": [
   "index.html"
  ],
+ "everything shown": [
+  "js/main.js"
+ ],
+ "face painted: it shows once deselected": [
+  "js/main.js"
+ ],
  "faint (ghosts)": [
   "index.html"
+ ],
+ "file": [
+  "js/main.js"
  ],
  "first, last)": [
   "index.html"
@@ -1264,6 +1366,12 @@
  ],
  "frame the selection, from this side": [
   "index.html"
+ ],
+ "free orbit": [
+  "js/main.js"
+ ],
+ "from {host}": [
+  "js/main.js"
  ],
  "g/cm³": [
   "index.html"
@@ -1280,11 +1388,26 @@
  "hidden": [
   "index.html"
  ],
- "is not kept: open it again with Open…": [
+ "hidden parts not drawn": [
+  "js/main.js"
+ ],
+ "hidden parts shown as ghosts": [
+  "js/main.js"
+ ],
+ "inertia": [
   "js/main.js"
  ],
  "its corner": [
   "js/measure-ui.js"
+ ],
+ "level orbit: the model's up stays up": [
+  "js/main.js"
+ ],
+ "light background": [
+  "js/main.js"
+ ],
+ "loading cancelled": [
+  "js/main.js"
  ],
  "mass": [
   "index.html"
@@ -1295,20 +1418,69 @@
  "measured from": [
   "index.html"
  ],
+ "missing faces": [
+  "js/main.js"
+ ],
+ "model": [
+  "js/main.js"
+ ],
  "no 3D": [
+  "js/main.js"
+ ],
+ "no body: none is closed": [
+  "js/main.js"
+ ],
+ "no face there to paint": [
+  "js/main.js"
+ ],
+ "none": [
+  "js/main.js"
+ ],
+ "none above": [
+  "js/main.js"
+ ],
+ "none below": [
+  "js/main.js"
+ ],
+ "none closed": [
   "js/main.js"
  ],
  "none closed: no volume": [
   "js/main.js"
  ],
+ "not computed: {why}": [
+  "js/main.js"
+ ],
  "not stored in the file": [
+  "js/main.js"
+ ],
+ "nothing shown to draw": [
+  "js/main.js"
+ ],
+ "one finger turns · two pinch and pan · tap selects a part": [
+  "js/main.js"
+ ],
+ "one finger turns · two pinch and pan · tap selects a part · ☰ for parts": [
+  "js/main.js"
+ ],
+ "only the selection is shown already": [
   "js/main.js"
  ],
  "other…": [
   "index.html"
  ],
+ "overlap list copied": [
+  "js/assembly-ui.js"
+ ],
+ "page": [
+  "js/main.js"
+ ],
+ "paint off": [
+  "js/main.js"
+ ],
  "part": [
-  "index.html"
+  "index.html",
+  "js/main.js"
  ],
  "part, size": [
   "index.html"
@@ -1316,19 +1488,37 @@
  "parts": [
   "index.html"
  ],
+ "pick a material under \"mass if\"": [
+  "js/main.js"
+ ],
+ "picture copied": [
+  "js/main.js"
+ ],
+ "picture not saved: Save picture again to make it": [
+  "js/main.js"
+ ],
  "point 1 of 2": [
   "js/measure-ui.js"
  ],
  "point 2 of 2": [
   "js/measure-ui.js"
  ],
+ "point dropped": [
+  "js/main.js"
+ ],
  "position": [
   "index.html"
+ ],
+ "position ({unit})": [
+  "js/main.js"
  ],
  "preparing the picture…": [
   "js/main.js"
  ],
  "preparing the print…": [
+  "js/main.js"
+ ],
+ "print check: working…": [
   "js/main.js"
  ],
  "qty": [
@@ -1340,8 +1530,23 @@
  "s": [
   "index.html"
  ],
+ "see": [
+  "js/main.js"
+ ],
+ "select all {n} copies": [
+  "js/main.js"
+ ],
+ "selection": [
+  "js/main.js"
+ ],
+ "selection cleared": [
+  "js/main.js"
+ ],
  "size": [
   "index.html"
+ ],
+ "size ({unit})": [
+  "js/main.js"
  ],
  "steel (7.85)": [
   "index.html"
@@ -1349,14 +1554,65 @@
  "step by step": [
   "index.html"
  ],
- "the tour in this address waits": [
+ "that face is that colour already": [
+  "js/main.js"
+ ],
+ "the graphics restarted; your view is as it was": [
+  "js/main.js"
+ ],
+ "the multi-core converter is not available here: converting on one thread": [
+  "js/main.js"
+ ],
+ "the one body, closed": [
+  "js/main.js"
+ ],
+ "the picture could not be made: try again, or with a smaller window": [
+  "js/main.js"
+ ],
+ "the view in the link could not be read (cut short or changed): the model opens at its first view": [
+  "js/main.js"
+ ],
+ "the viewer was updated: reload the page to use the new version": [
+  "js/main.js"
+ ],
+ "the viewer's assembly checks could not be downloaded: check the connection, then try again": [
   "js/main.js"
  ],
  "the whole model": [
   "js/measure-ui.js"
  ],
+ "the {n} closed bodies": [
+  "js/main.js"
+ ],
+ "the {n} closed body": [
+  "js/main.js"
+ ],
+ "this browser has no GPU the viewer can use, so it cannot open a model": [
+  "js/main.js"
+ ],
  "this exact view": [
   "index.html"
+ ],
+ "this language could not be loaded: {code}": [
+  "js/main.js"
+ ],
+ "this model has no b-rep faces to paint": [
+  "js/main.js"
+ ],
+ "this model is one part: nothing to explode": [
+  "js/main.js"
+ ],
+ "tour closed": [
+  "js/main.js"
+ ],
+ "triangles": [
+  "js/main.js"
+ ],
+ "turntable off": [
+  "js/main.js"
+ ],
+ "turntable on": [
+  "js/main.js"
  ],
  "type a density (g/cm³, water is 1)": [
   "js/main.js"
@@ -1368,10 +1624,93 @@
   "index.html"
  ],
  "volume": [
-  "index.html"
+  "index.html",
+  "js/main.js"
+ ],
+ "volume counts": [
+  "js/main.js"
+ ],
+ "wait for the model that is loading, then Add model…": [
+  "js/main.js"
+ ],
+ "walk on": [
+  "js/main.js"
  ],
  "what": [
   "index.html"
+ ],
+ "whole model": [
+  "js/main.js"
+ ],
+ "whole scene": [
+  "js/main.js"
+ ],
+ "{axis} {lo} to {hi}": [
+  "js/main.js"
+ ],
+ "{d} above": [
+  "js/main.js"
+ ],
+ "{d} below": [
+  "js/main.js"
+ ],
+ "{moments} about the centre of mass (principal, one material)": [
+  "js/main.js"
+ ],
+ "{name} view": [
+  "js/main.js",
+  "js/view-aids.js"
+ ],
+ "{name}: {n} copies selected": [
+  "js/main.js"
+ ],
+ "{n} (the converter could not mesh them)": [
+  "js/main.js"
+ ],
+ "{n} are flat sheets (pads, labels)": [
+  "js/main.js"
+ ],
+ "{n} are open surface models": [
+  "js/main.js"
+ ],
+ "{n} bodies": [
+  "js/main.js"
+ ],
+ "{n} body": [
+  "js/main.js"
+ ],
+ "{n} closed": [
+  "js/main.js"
+ ],
+ "{n} copies": [
+  "js/main.js"
+ ],
+ "{n} copies of this part in the model: select them all": [
+  "js/main.js"
+ ],
+ "{n} empty": [
+  "js/main.js"
+ ],
+ "{n} has no surface (empty)": [
+  "js/main.js"
+ ],
+ "{n} have no surface (empty)": [
+  "js/main.js"
+ ],
+ "{n} is a flat sheet (pads, labels)": [
+  "js/main.js"
+ ],
+ "{n} is an open surface model": [
+  "js/main.js"
+ ],
+ "{n} open": [
+  "js/main.js"
+ ],
+ "{n} sheet": [
+  "js/main.js"
+ ],
+ "{n} sheets": [
+  "js/main.js"
  ],
  "°": [
   "index.html"

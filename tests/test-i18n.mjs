@@ -50,5 +50,27 @@ test('the Language menu offers the translated languages, each with its catalogue
     assert.deepEqual(offered.slice(1).sort(), written.sort());
   }
 });
+await test('t() fills its blanks in English and in a catalogue, where the translation puts them', async () => {
+  const { t, setCatalogue } = await import('../js/lang.js');
+  try {
+    setCatalogue(null);
+    assert.equal(t('{n} bodies', { n: '1,790' }), '1,790 bodies');
+    assert.equal(t('Open…'), 'Open…');
+    assert.equal(t('{n} of {m}', { n: 2 }), '2 of {m}'); // (a blank with no value stays, to be seen)
+    setCatalogue({ '{n} bodies': '{n} 個のボディ', 'size ({unit})': '({unit}) Größe' });
+    assert.equal(t('{n} bodies', { n: 3 }), '3 個のボディ');
+    assert.equal(t('size ({unit})', { unit: 'mm' }), '(mm) Größe');
+    assert.equal(t('not in it'), 'not in it');
+    assert.equal(t('{n} bodies', { n: '$&' }), '$& 個のボディ'); // (a value is text, never a pattern)
+  } finally { setCatalogue(null); }
+});
+test('every key the code looks up has its blanks in every catalogue', () => {
+  const keys = Object.keys(JSON.parse(readFileSync(join(ROOT, 'i18n', 'strings.json'), 'utf8')));
+  const blanks = (s) => (s.match(/\{\w+\}/g) || []).sort().join(' ');
+  for (const f of ['de', 'ja', 'zh-Hans']) {
+    const cat = JSON.parse(readFileSync(join(ROOT, 'i18n', `${f}.json`), 'utf8'));
+    for (const k of keys) if (cat[k] !== undefined) assert.equal(blanks(cat[k]), blanks(k), `${f}: ${k}`);
+  }
+});
 
 done();

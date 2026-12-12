@@ -12,8 +12,10 @@
 //   - else every text node by itself.
 // Text the code writes later is translated as it is written, when it is a catalogue key (a
 // MutationObserver). Left English: <kbd> and <code> (key names, file names), anything marked
-// translate="no", and the live readouts the code reads back (LIVE) -- the note line under the view
-// and the status, whose messages are the code's own to translate.
+// translate="no", and the live readouts the code writes itself (LIVE) -- the note line under the
+// view, the status, the facts -- whose words the code translates where it writes them (js/lang.js t()).
+
+import { setCatalogue } from './lang.js';
 
 export const INLINE = new Set(['a', 'abbr', 'b', 'br', 'code', 'em', 'i', 'kbd', 'small', 'span', 'strong', 'sub', 'sup']);
 const SKIP = new Set(['script', 'style', 'svg', 'kbd', 'code', 'textarea', 'noscript', 'template', 'canvas', 'meta', 'link']);
@@ -69,7 +71,6 @@ const english = new WeakMap();  // node -> its English (a text node's data; a bl
 const englishAttr = new WeakMap(); // el -> { name: English }
 let observer = null;
 
-export const t = (s) => (cat && cat[s]) || s;
 export const current = () => lang;
 
 // (the translated block: its tags mapped in order, per tag name, to the original inline elements)
@@ -190,6 +191,7 @@ export async function use(code) {
   if (cat) restore(document.documentElement);
   observer?.takeRecords();
   cat = next;
+  setCatalogue(cat); // (the code's own words, js/lang.js t(): main.js redraws them after this)
   lang = next ? code : 'en';
   document.documentElement.lang = lang;
   if (cat) {

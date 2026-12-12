@@ -7,16 +7,18 @@
 import { camDir, camUp } from './camera.js';
 import { lookAt } from './mat4.js';
 import { orientBasis, orientUp } from './orient.js';
+import { t as tr } from './lang.js';
 
 // The cube's six faces in the viewer's frame (right +x, up +y, toward the
-// viewer +z: js/orient.js VIEWS), each the named view that looks at it
+// viewer +z: js/orient.js VIEWS), each the named view that looks at it (its name the English key the
+// cube shows translated: js/lang.js)
 export const FACES = [
-  { id: 'front', name: 'Front', k: 2, s: 1 },
-  { id: 'back', name: 'Back', k: 2, s: -1 },
-  { id: 'right', name: 'Right', k: 0, s: 1 },
-  { id: 'left', name: 'Left', k: 0, s: -1 },
-  { id: 'top', name: 'Top', k: 1, s: 1 },
-  { id: 'bottom', name: 'Bottom', k: 1, s: -1 },
+  { id: 'front', name: 'Front', k: 2, s: 1 }, // (i18n)
+  { id: 'back', name: 'Back', k: 2, s: -1 }, // (i18n)
+  { id: 'right', name: 'Right', k: 0, s: 1 }, // (i18n)
+  { id: 'left', name: 'Left', k: 0, s: -1 }, // (i18n)
+  { id: 'top', name: 'Top', k: 1, s: 1 }, // (i18n)
+  { id: 'bottom', name: 'Bottom', k: 1, s: -1 }, // (i18n)
 ];
 
 // The [yaw, pitch] that looks at the cube's corner s (each of right, up,
@@ -146,14 +148,14 @@ export function drawCube() {
     const poly = document.createElementNS(NS, 'polygon');
     poly.setAttribute('points', f.pts.map(px).join(' '));
     const title = document.createElementNS(NS, 'title');
-    title.textContent = `${f.name} view`;
+    title.textContent = tr('{name} view', { name: tr(f.name) });
     g.append(title, poly);
     if (f.facing > 0.4) {
       const t = document.createElementNS(NS, 'text');
       t.setAttribute('x', (f.centre[0] * CUBE_R).toFixed(1));
       t.setAttribute('y', (f.centre[1] * CUBE_R).toFixed(1));
       t.setAttribute('opacity', Math.min(1, (f.facing - 0.4) * 3).toFixed(2));
-      t.textContent = f.name;
+      t.textContent = tr(f.name);
       g.append(t);
     }
     svg.append(g);
@@ -165,7 +167,7 @@ export function drawCube() {
     dotEl.setAttribute('cy', (k.at[1] * CUBE_R).toFixed(1));
     dotEl.setAttribute('r', '4.5');
     const title = document.createElementNS(NS, 'title');
-    title.textContent = 'View from this corner';
+    title.textContent = tr('View from this corner');
     dotEl.append(title);
     svg.append(dotEl);
   }

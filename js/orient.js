@@ -92,7 +92,7 @@ export const ISO = [0.7, 0.45];
 // numpad layout) and the view opposite it (the 9 key). main.js builds the View presets and the
 // keys from this table; a new view is a row here.
 export const VIEWS = [
-  { id: 'iso', name: 'Iso', yp: ISO, key: '0' },
+  { id: 'iso', name: 'Iso', yp: ISO, key: '0' }, // (i18n)
   { id: 'front', name: 'Front', yp: [0, 0], key: '1', opposite: 'back' },
   { id: 'back', name: 'Back', yp: [Math.PI, 0], opposite: 'front' },
   { id: 'left', name: 'Left', yp: [-Math.PI / 2, 0], opposite: 'right' },
