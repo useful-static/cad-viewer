@@ -15,7 +15,7 @@ const APP_JS = ['assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.js', 'cad
   'import-progress.js', 'list-check.js', 'main.js', 'mass-props.js', 'mat4.js', 'measure-geom.js', 'measure-ui.js', 'mesh-cache.js', 'mesh-formats.js',
   'model-list.js', 'open-url.js', 'orient.js', 'overlaps-worker.js', 'overlaps.js', 'palettes.js', 'prefs.js', 'print-check.js','raycast.js', 'read-file.js', 'read-worker.js', 'renderer-webgl.js',
   'renderer-webgpu.js', 'same-place.js', 'scene.js', 'snap-worker.js', 'solid.js', 'source-units.js', 'srgb.js', 'step-features.js', 'step-meta.js', 'step-text.js', 'step-worker.js',
-  'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour.js', 'tri-distance.js', 'units.js', 'vec3.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
+  'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour.js', 'tri-distance.js', 'units.js', 'vec3.js', 'view-aids.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
 const SHELL = ['./', 'index.html', 'check.html', 'favicon.svg', 'manifest.webmanifest', ...APP_JS.map((f) => `js/${f}`)];
 // the cache's name follows the list (a client keeps an old cache until the name changes: written by
 // hand, a new list under the old name left the new files out)
@@ -62,4 +62,4 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
-// build fd7200ea98cd: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
+// build 00226135e0e0: the app's files, hashed by export-public.py (a deploy that changes them changes this file)

@@ -1036,7 +1036,7 @@ function frameState(pic = null) {
     // the hidden parts drawn faintly (a style with faces only)
     // (or a tour step that dims the rest as ghosts)
     ghost: (app.ghostHidden || app.tourGhost) && app.hidden.size && currentStyle().faces !== 'none' ? GHOST_ALPHA : 0,
-    ground: groundShadow(),
+    ground: groundAll(),
     // a picture's own background (white; black then white for transparent)
     ...(pic && pic.bg ? { background: pic.bg } : {}),
   };
@@ -1049,6 +1049,7 @@ function drawTriad() {
   // (an <svg> has no hidden property, only the attribute)
   const off = !app.header || app.embed;
   svg.toggleAttribute('hidden', off);
+  if (aids) aids.drawCube(); else if (!off) withAids();
   if (off) return;
   const c = app.cam;
   const view = lookAt([0, 0, 0], camDir(c).map((v) => -v), camUp(c));
@@ -2789,6 +2790,7 @@ function readLooks() {
   if (theme === 'light' || theme === 'dark') app.lightBg = theme === 'light';
   app.ghostHidden = getPref('cadv.ghost') === '1';
   app.levelOrbit = getPref('cadv.level') === '1';
+  app.grid = getPref('cadv.grid') === '1';
   app.turntable = params.get('turntable') === '1' && !reducedMotion();
   app.lastInput = performance.now();
 }
@@ -2801,8 +2803,17 @@ function wireLooks() {
     $('ghost').setAttribute('aria-pressed', String(!!app.ghostHidden));
     $('turntable').setAttribute('aria-pressed', String(!!app.turntable));
     $('level').setAttribute('aria-pressed', String(!!app.levelOrbit));
+    $('grid').setAttribute('aria-pressed', String(!!app.grid));
   };
   press();
+  $('grid').onclick = () => {
+    app.grid = !app.grid;
+    setPref('cadv.grid', app.grid ? '1' : '0');
+    press();
+    queueFrame();
+    const g = app.grid && aids?.grid();
+    tell(app.grid ? `Grid${g ? `: squares of ${lenNum(g.cell)} ${lenUnit()}, a heavier line every 10` : ''}` : 'No grid', 3000);
+  };
   $('level').onclick = () => {
     app.levelOrbit = !app.levelOrbit;
     setPref('cadv.level', app.levelOrbit ? '1' : '0');
@@ -3004,11 +3015,24 @@ app.cam.q = camQ(app.cam);
 const stageAspectNow = () => { const s = $('stage'); return s.clientWidth / Math.max(1, s.clientHeight); };
 const presetView = (v) => (v === 'iso' && app.header ? isoView(app.cam.orient, app.header.bbox, stageAspectNow()) : VIEWS[v]);
 
-function setView(v) {
-  [app.cam.yaw, app.cam.pitch] = presetView(v);
+function setView(v) { goYP(presetView(v)); }
+function goYP(yp) {
+  [app.cam.yaw, app.cam.pitch] = yp;
   app.cam.q = presetQuat(app.cam.yaw, app.cam.pitch, app.cam.orient);
   fitTo(drawnBox(null));
 }
+// The view cube and the ground grid (js/view-aids.js), loaded with the first model
+let aids = null, aidsLoading = false;
+function withAids() {
+  if (aids || aidsLoading) return;
+  aidsLoading = true;
+  import('./view-aids.js').then((m) => {
+    m.init({ app, $, drawnBox, goView: (v) => { setView(v); tell(VIEW_NAMES[v], 1500, `${VIEW_NAMES[v]} view`); }, goYP: (yp, n) => { goYP(yp); tell(n, 1500, `${n} view`); } });
+    aids = m;
+    queueFrame();
+  }, (e) => console.error(e)).finally(() => { aidsLoading = false; });
+}
+const groundAll = () => { const s = groundShadow(), g = app.grid && aids?.grid(); return g ? (s ? [g, s] : g) : s; };
 
 // ---------- drawing ----------
 

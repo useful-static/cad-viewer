@@ -590,6 +590,16 @@
   /* the model's axes, turning with the view (main.js drawTriad) */
   #triad { position:absolute; right:6px; bottom:calc(6px + var(--optbar-h, 0px)); pointer-events:none; overflow:visible; }
   #triad[hidden], #stage.touring.tourtriad #triad { display:none; } /* (not half under a tour's card: R76-2) */
+  /* the view cube above it (js/view-aids.js): a face or a corner turns the view there */
+  #viewcube { position:absolute; right:0; bottom:calc(76px + var(--optbar-h, 0px)); overflow:visible; touch-action:none; }
+  #viewcube[hidden], #stage.touring #viewcube { display:none; }
+  #viewcube polygon { fill:rgba(150,160,175,.22); stroke:rgba(210,215,225,.75); stroke-width:1; stroke-linejoin:round; cursor:pointer; }
+  #viewcube g:hover polygon, #viewcube circle:hover { fill:rgba(95,157,255,.55); }
+  #viewcube text { font:600 10px system-ui, sans-serif; fill:#e8eaee; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+  #viewcube circle { fill:rgba(210,215,225,.5); cursor:pointer; }
+  #stage[data-bg="paper"] #viewcube polygon { fill:rgba(60,70,85,.08); stroke:rgba(60,70,85,.55); }
+  #stage[data-bg="paper"] #viewcube text { fill:#222; }
+  #stage[data-bg="paper"] #viewcube circle { fill:rgba(60,70,85,.35); }
   #triad line { stroke-width:2.5; stroke-linecap:round; }
   #triad text { font:bold 11px system-ui, sans-serif; text-anchor:middle; dominant-baseline:central; paint-order:stroke; stroke:#000; stroke-width:2.5px; }
   #stage[data-bg="paper"] #triad text { stroke:#fff; }
@@ -1143,9 +1153,9 @@
            row); in a folded View its items are View's panel's, as the
            presets are (UI organization review rank 4: they stood in the
            parts panel, five meanings in one row) -->
-      <div class="menu" id="displaymenu"><button class="menu-btn" aria-expanded="false" aria-controls="displaypanel" title="Light background, ghosted hidden parts, turntable, walk, level orbit">Display</button>
+      <div class="menu" id="displaymenu"><button class="menu-btn" aria-expanded="false" aria-controls="displaypanel" title="Light background, ground grid, ghosted hidden parts, turntable, walk, level orbit">Display</button>
         <div class="menu-panel" id="displaypanel" aria-label="Display">
-          <button id="lightbg" aria-pressed="false" title="Draw Shaded, Shaded + edges and X-ray on a light background, with a soft shadow under the model (remembered in this browser)">Light</button><button id="ghost" aria-pressed="false" title="Draw the hidden parts faintly, as ghosts, instead of not at all (remembered in this browser)">Ghosts</button><button id="turntable" aria-pressed="false" title="Turn the model slowly while the view is left alone (not offered where the system asks for reduced motion)">Turntable</button><button id="walk" aria-pressed="false" title="Walk through the model: W A S D move, Q E down and up, a drag looks around (Shift: faster)">Walk</button><button id="level" aria-pressed="false" title="Keep the model's up axis upright while dragging (off: the view turns freely, upside down too; remembered in this browser)">Level</button>
+          <button id="lightbg" aria-pressed="false" title="Draw Shaded, Shaded + edges and X-ray on a light background, with a soft shadow under the model (remembered in this browser)">Light</button><button id="grid" aria-pressed="false" title="Draw a grid of round-sized squares on the ground under the model, a heavier line every tenth (remembered in this browser)">Grid</button><button id="ghost" aria-pressed="false" title="Draw the hidden parts faintly, as ghosts, instead of not at all (remembered in this browser)">Ghosts</button><button id="turntable" aria-pressed="false" title="Turn the model slowly while the view is left alone (not offered where the system asks for reduced motion)">Turntable</button><button id="walk" aria-pressed="false" title="Walk through the model: W A S D move, Q E down and up, a drag looks around (Shift: faster)">Walk</button><button id="level" aria-pressed="false" title="Keep the model's up axis upright while dragging (off: the view turns freely, upside down too; remembered in this browser)">Level</button>
         </div></div>
     </div></div>
   <span class="sep"></span>
@@ -1230,7 +1240,7 @@
   <div id="cachebar" hidden title="Converted STEP / IGES / BREP files are kept in this browser, on this device only, so opening the same file again is instant"><span id="cacheinfo"></span><button id="cacheclear" title="Delete the conversions saved in this browser">Clear</button></div>
 </aside>
 <div id="scrim" aria-hidden="true"></div>
-<div id="stage"><canvas id="view" tabindex="0" role="img" aria-label="3D view: no model open"></canvas><canvas id="view2d" tabindex="0" role="img" aria-label="2D drawing" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Plus Minus F M P" hidden></canvas><svg id="measvg" aria-hidden="true"></svg><svg id="triad" viewBox="-36 -36 72 72" width="72" height="72" aria-hidden="true" hidden></svg><div id="measlabels" aria-hidden="true"></div><canvas id="measloupe" aria-hidden="true" hidden></canvas><div id="hover"></div><div id="loadwarn" hidden><p id="loadwarntext"></p><button type="button" id="loadwarndismiss">Dismiss</button></div><div id="pictoast" role="status" hidden><span>Picture ready</span><button id="picshare" hidden>Share</button><button id="picsave">Save</button></div>
+<div id="stage"><canvas id="view" tabindex="0" role="img" aria-label="3D view: no model open"></canvas><canvas id="view2d" tabindex="0" role="img" aria-label="2D drawing" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Plus Minus F M P" hidden></canvas><svg id="measvg" aria-hidden="true"></svg><svg id="triad" viewBox="-36 -36 72 72" width="72" height="72" aria-hidden="true" hidden></svg><svg id="viewcube" viewBox="-48 -48 96 96" width="96" height="96" aria-hidden="true" hidden></svg><div id="measlabels" aria-hidden="true"></div><canvas id="measloupe" aria-hidden="true" hidden></canvas><div id="hover"></div><div id="loadwarn" hidden><p id="loadwarntext"></p><button type="button" id="loadwarndismiss">Dismiss</button></div><div id="pictoast" role="status" hidden><span>Picture ready</span><button id="picshare" hidden>Share</button><button id="picsave">Save</button></div>
   <!-- shown by main.js where the browser has a full-screen API (not iPhone) -->
   <!-- ?embed=1: the model alone in another site's page (main.js setupEmbed) -->
   <div id="embedbar" hidden><button id="embedfit" title="Fit the model in view">Fit</button><a id="embedopen" class="btn" target="_blank" rel="noopener" title="Open this model in the full viewer, at this view, in a new tab">Open in cad.place ↗</a></div>

@@ -532,14 +532,26 @@ await test('WebGPU ground: its uniforms the view, centre, axes and (0, 0, 0, alp
   const { g, r } = await gpuScene({});
   r.render(frame());
   const c = g.since();
-  const gw = on(c, 'queue', 'writeBuffer').filter((x) => x.a[0] === r.groundUbo).map((x) => f32(x.a[2]));
+  const gw = on(c, 'queue', 'writeBuffer').filter((x) => x.a[0] === r.groundUbos[0]).map((x) => f32(x.a[2]));
   assert.equal(gw.length, 1);
-  assert.equal(gw[0].length, 32);
-  assert.deepEqual(gw[0].slice(16), [0, 0, -1, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0.3]);
+  assert.equal(gw[0].length, 36);
+  assert.deepEqual(gw[0].slice(16), [0, 0, -1, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0.3, 0, 0, 0, 0]);
   const pass = c.filter((x) => x.on === 'pass');
   assert.deepEqual(pass.slice(0, 3).map((x) => x.k), ['setPipeline', 'setBindGroup', 'draw']);
   assert.equal(pass[0].a[0], r.groundPipe);
   assert.deepEqual(pass[2].a, [4]);
+});
+
+await test('WebGPU ground grid: a list of two (the grid, then the shadow), each its own uniforms and bind group, the grid\'s squares, line width and colour', async () => {
+  const { g, r } = await gpuScene({});
+  const grid = { c: [0, 0, -2], ax: [5, 0, 0], ay: [0, 5, 0], alpha: 0, grid: { n: 10, hw: 0.25, rgb: [0.5, 0.5, 0.5], a: 0.5 } };
+  r.render(frame({ ground: [grid, { c: [0, 0, -1], ax: [2, 0, 0], ay: [0, 2, 0], alpha: 0.3 }] }));
+  const c = g.since();
+  const w = (n) => on(c, 'queue', 'writeBuffer').filter((x) => x.a[0] === r.groundUbos[n]).map((x) => f32(x.a[2]));
+  assert.deepEqual(w(0)[0].slice(28), [10, 0.25, 0, 0, 0.5, 0.5, 0.5, 0.5]);
+  assert.deepEqual(w(1)[0].slice(28, 32), [0, 0, 0, 0.3]);
+  const binds = c.filter((x) => x.on === 'pass' && x.k === 'setBindGroup').slice(0, 2).map((x) => x.a[1]);
+  assert.deepEqual(binds, r.groundBinds);
 });
 
 // the pass's calls as "setPipeline(<which>)", "drawIndexed(a,b,c)", "draw(a,b)"

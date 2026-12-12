@@ -7,9 +7,11 @@ import { EDGE_STRIDE, SIL_STRIDE } from './edges.js';
 
 // The ground shadow, as renderer-webgl.js's VS_GROUND / FS_GROUND: a quad
 // centre + x * ax + y * ay over x, y in [-1, 1], dark at the middle and
-// fading to nothing at the rim; g.a = its strongest alpha
+// fading to nothing at the rim; g.a = its strongest alpha. A grid: g.x its
+// squares to each side, g.y a line's half width in squares, k its colour
+// and alpha (premultiplied out, as the pipeline blends)
 const GROUND_WGSL = /* wgsl */`
-struct G { viewProj : mat4x4f, c : vec4f, ax : vec4f, ay : vec4f, g : vec4f };
+struct G { viewProj : mat4x4f, c : vec4f, ax : vec4f, ay : vec4f, g : vec4f, k : vec4f };
 @group(0) @binding(0) var<uniform> g : G;
 struct GOut { @builtin(position) p : vec4f, @location(0) xy : vec2f };
 @vertex fn vsGround(@builtin(vertex_index) i : u32) -> GOut {
@@ -21,6 +23,15 @@ struct GOut { @builtin(position) p : vec4f, @location(0) xy : vec2f };
 }
 @fragment fn fsGround(i : GOut) -> @location(0) vec4f {
   let r = length(i.xy);
+  if (g.g.x > 0.0) {
+    let p = i.xy * g.g.x;
+    let d = abs(fract(p + 0.5) - 0.5);
+    let D = abs(fract(p / 10.0 + 0.5) - 0.5) * 10.0;
+    let minor = 1.0 - smoothstep(g.g.y, g.g.y * 2.0, min(d.x, d.y));
+    let major = 1.0 - smoothstep(g.g.y * 1.5, g.g.y * 3.0, min(D.x, D.y));
+    let ga = g.k.a * max(0.45 * minor, major) * (1.0 - smoothstep(0.55, 1.0, r));
+    return vec4f(g.k.rgb * ga, ga);
+  }
   let a = g.g.a * (1.0 - smoothstep(0.15, 1.0, r));
   return vec4f(0.0, 0.0, 0.0, a);
 }`;
@@ -498,7 +509,8 @@ export class WebGPURenderer {
     // under the model, drawn before the faces with no depth, so the model
     // always covers it. Its own module, uniforms and pipeline.
     const gmod = device.createShaderModule({ code: GROUND_WGSL });
-    this.groundUbo = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    // (two: the grid's and the shadow's, both in one pass, so each its own buffer)
+    this.groundUbos = [0, 1].map(() => device.createBuffer({ size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.groundPipe = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: gmod, entryPoint: 'vsGround' },
@@ -507,7 +519,7 @@ export class WebGPURenderer {
       depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
       multisample: { count: MSAA },
     });
-    this.groundBind = device.createBindGroup({ layout: this.groundPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.groundUbo } }] });
+    this.groundBinds = this.groundUbos.map((buffer) => device.createBindGroup({ layout: this.groundPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer } }] }));
   }
 
   // Uploads and picks share ONE queue and run one at a time in call order: two
@@ -727,16 +739,18 @@ export class WebGPURenderer {
       depthStencilAttachment: { view: this.depthMs.createView(), depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' },
     });
     if (this.vbs && this.drawCount && frame.drawModel !== false) {
-      if (frame.ground) {
-        const gr = frame.ground;
-        const gf = new Float32Array(32);
+      // (frame.ground: one quad, or a list of them: the grid, then the shadow)
+      [].concat(frame.ground || []).slice(0, 2).forEach((gr, n) => {
+        const gf = new Float32Array(36);
         gf.set(frame.viewProj, 0);
-        gf.set([...gr.c, 0], 16); gf.set([...gr.ax, 0], 20); gf.set([...gr.ay, 0], 24); gf.set([0, 0, 0, gr.alpha], 28);
-        this.device.queue.writeBuffer(this.groundUbo, 0, gf);
+        gf.set([...gr.c, 0], 16); gf.set([...gr.ax, 0], 20); gf.set([...gr.ay, 0], 24);
+        gf.set([gr.grid ? gr.grid.n : 0, gr.grid ? gr.grid.hw : 0, 0, gr.alpha], 28);
+        if (gr.grid) gf.set([...gr.grid.rgb, gr.grid.a], 32);
+        this.device.queue.writeBuffer(this.groundUbos[n], 0, gf);
         pass.setPipeline(this.groundPipe);
-        pass.setBindGroup(0, this.groundBind);
+        pass.setBindGroup(0, this.groundBinds[n]);
         pass.draw(4);
-      }
+      });
       const edges = frame.edges && (this.edgeCount || this.silCount) && this.edgesFor === this.drawn;
       // faces: shaded, depth only (the hidden-line styles), none (Wire), or
       // blended at a quarter without depth (X-ray)

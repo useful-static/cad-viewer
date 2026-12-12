@@ -360,7 +360,7 @@ function compile(gl, type, src) {
 }
 
 const UNIFORMS = ['uViewProj', 'uState', 'uParams', 'uCutV', 'uClipV', 'uEyeV', 'uLight', 'uUp', 'uHi', 'uCapN', 'uPx', 'uHoverId', 'uNear',
-  'uBodies', 'uBodyTex', 'uCull', 'uSil', 'uEdgeMode', 'uPaperPlain', 'uPaperSel', 'uPaperFaded', 'uFill', 'uXp', 'uGhost', 'uGc', 'uGx', 'uGy', 'uGa'];
+  'uBodies', 'uBodyTex', 'uCull', 'uSil', 'uEdgeMode', 'uPaperPlain', 'uPaperSel', 'uPaperFaded', 'uFill', 'uXp', 'uGhost', 'uGc', 'uGx', 'uGy', 'uGa', 'uGk'];
 
 // The ground shadow (frame.ground): a quad centre + x * ax + y * ay over x, y
 // in [-1, 1] on the ground under the model, dark at the middle and fading to
@@ -377,12 +377,30 @@ void main() {
   vXY = aXY;
   gl_Position = uViewProj * vec4(uGc.xyz + aXY.x * uGx.xyz + aXY.y * uGy.xyz, 1.0);
 }`;
+// A grid (uGa.y squares from the centre to each side, uGa.z a line's half
+// width in squares, uGk its colour and alpha): a line every square, stronger
+// every tenth, faded toward the rim
 const FS_GROUND = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform vec4 uGa;
+uniform vec4 uGk;
 varying vec2 vXY;
 void main() {
-  float a = uGa.x * (1.0 - smoothstep(0.15, 1.0, length(vXY)));
+  float r = length(vXY);
+  if (uGa.y > 0.0) {
+    vec2 p = vXY * uGa.y;
+    vec2 d = abs(fract(p + 0.5) - 0.5);
+    vec2 D = abs(fract(p / 10.0 + 0.5) - 0.5) * 10.0;
+    float minor = 1.0 - smoothstep(uGa.z, uGa.z * 2.0, min(d.x, d.y));
+    float major = 1.0 - smoothstep(uGa.z * 1.5, uGa.z * 3.0, min(D.x, D.y));
+    gl_FragColor = vec4(uGk.rgb, uGk.a * max(0.45 * minor, major) * (1.0 - smoothstep(0.55, 1.0, r)));
+    return;
+  }
+  float a = uGa.x * (1.0 - smoothstep(0.15, 1.0, r));
   gl_FragColor = vec4(0.0, 0.0, 0.0, a);
 }`;
 const BODY_TEX_W = 1024;
@@ -946,14 +964,16 @@ export class WebGLRenderer {
   }
 
   // the ground shadow, before the faces (see VS_GROUND)
-  _drawGround(frame) {
-    const gl = this.gl, g = frame.ground, p = this.groundProg;
+  // (frame.ground: one quad, or a list of them: the grid, then the shadow)
+  _drawGround(frame, g) {
+    const gl = this.gl, p = this.groundProg;
     gl.useProgram(p.p);
     gl.uniformMatrix4fv(p.u.uViewProj, false, frame.viewProj);
     gl.uniform4f(p.u.uGc, g.c[0], g.c[1], g.c[2], 0);
     gl.uniform4f(p.u.uGx, g.ax[0], g.ax[1], g.ax[2], 0);
     gl.uniform4f(p.u.uGy, g.ay[0], g.ay[1], g.ay[2], 0);
-    gl.uniform4f(p.u.uGa, g.alpha, 0, 0, 0);
+    gl.uniform4f(p.u.uGa, g.alpha, g.grid ? g.grid.n : 0, g.grid ? g.grid.hw : 0, 0);
+    if (g.grid) gl.uniform4f(p.u.uGk, g.grid.rgb[0], g.grid.rgb[1], g.grid.rgb[2], g.grid.a);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.groundBuf);
     // (attribute 0 only: the others a face draw left on are turned off here,
     // and the face draw's _bind turns them on again)
@@ -1004,7 +1024,7 @@ export class WebGLRenderer {
     if (!this.vb || frame.drawModel === false) return;
     const edges = frame.edges && (this.edgeCount || this.silCount) && this.edgesFor === this.drawn;
     const faces = (frame.style && frame.style.faces) || 'shade';
-    if (frame.ground) this._drawGround(frame);
+    for (const g of [].concat(frame.ground || [])) this._drawGround(frame, g);
     // The faces are always pushed back a little, so their own boundary edges
     // win the depth test along them; always, and in the pick pass too, so a
     // frame with and without edges, and a pick, see the same face depths.
