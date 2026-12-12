@@ -5,6 +5,7 @@ node_modules
 wrangler.jsonc
 package.json
 fetch-deps.sh
+build-site.sh
 stp2mesh.mjs
 tests
 models

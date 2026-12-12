@@ -1,7 +1,7 @@
 {
   "cadtour": 1,
   "title": "A single-board computer in its case",
-  "model": "sample-case.stp",
+  "model": "sample-case.cadmesh",
   "orient": "up:+z,front:-y",
   "mode": "animated",
   "defaults": {
@@ -11,7 +11,7 @@
   "steps": [
     {
       "title": "Opened in your browser",
-      "text": "A STEP file, read here on your device: nothing was uploaded. Drag to turn it, scroll or pinch to zoom.",
+      "text": "A file you open here is read on your device and never uploaded. Drag to turn it, scroll or pinch to zoom.",
       "view": "iso",
       "show": "all",
       "orbit": 30

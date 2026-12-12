@@ -46,6 +46,10 @@ Example: `https://cad.place/?src=https://example.com/parts/bracket.step&backend=
 
 Example: `https://cad.place/?tour=https://example.com/models/bracket.cadtour.json&step=2`
 
+## Try it with no file: `?sample=`
+
+`https://cad.place/?sample=1` opens the site's own sample model (a small computer in its case) with a tour of what the viewer does; `https://cad.place/?sample=drawing` opens its sample 2D drawing (DXF).
+
 ## A picture until the model is asked for: `?poster=`
 
 `?poster=<url of an image>` shows that picture until the visitor asks for the model. Use it with `?embed=1`.
