@@ -23,12 +23,27 @@ die() { log "ERROR: $*"; exit 1; }
 
 usage() {
 	cat <<USAGE
-usage: $(basename "$0") [--help]
+usage: $(basename "$0") [--serve] [--help]
 
   ./fetch-deps.sh, then samples/sample-case.stp -> samples/sample-case.cadmesh
   (converted again only when the STEP file is newer than the mesh)
+
+  --serve  also strip the comments from js/*.js (strip-comments.mjs): the deploy's
+           build, in its clean export only -- refused in a git checkout, whose
+           sources would lose their comments
 USAGE
 	exit 2
+}
+
+# --- Served copy -----------------------------------------------------------
+# A first visit downloads every first-phase module before the page starts; their comments are
+# 43% of them compressed (376 KB -> 214 KB without). The repo keeps them: only the export the
+# deploy builds is stripped, and strip-comments.mjs checks each file's tokens are unchanged.
+serve::strip() {
+	if [ -e "${HERE}/.git" ] || [ -e "${HERE}/export-public.py" ]; then
+		die "--serve strips js/ in place: run it in a deploy's clean export, not in a checkout (${HERE})"
+	fi
+	node "${HERE}/strip-comments.mjs" "${HERE}"/js/*.js
 }
 
 # --- Sample ----------------------------------------------------------------
@@ -43,12 +58,19 @@ sample::convert() {
 }
 
 main() {
+	local serve=0
 	case "${1:-}" in
 		'') ;;
+		--serve) serve=1 ;;
 		*) usage ;;
 	esac
+	# (refused before any download: a checkout is never half-built)
+	if [ "${serve}" = 1 ] && { [ -e "${HERE}/.git" ] || [ -e "${HERE}/export-public.py" ]; }; then
+		serve::strip
+	fi
 	"${HERE}/fetch-deps.sh"
 	sample::convert
+	if [ "${serve}" = 1 ]; then serve::strip; fi
 }
 
 main "$@"

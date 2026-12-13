@@ -6,6 +6,7 @@ wrangler.jsonc
 package.json
 fetch-deps.sh
 build-site.sh
+strip-comments.mjs
 stp2mesh.mjs
 tests
 models
