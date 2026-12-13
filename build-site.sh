@@ -30,7 +30,8 @@ usage: $(basename "$0") [--serve] [--help]
 
   --serve  also strip the comments from js/*.js (strip-comments.mjs): the deploy's
            build, in its clean export only -- refused in a git checkout, whose
-           sources would lose their comments
+           sources would lose their comments -- and stamp sw.js with a hash of
+           the served files (its BUILD: cache first for that build)
 USAGE
 	exit 2
 }
@@ -44,6 +45,19 @@ serve::strip() {
 		die "--serve strips js/ in place: run it in a deploy's clean export, not in a checkout (${HERE})"
 	fi
 	node "${HERE}/strip-comments.mjs" "${HERE}"/js/*.js
+}
+
+# The build's name in sw.js: a hash of every file the site serves but sw.js itself (after the
+# strip, so it is the served bytes'). sw.js's BUILD 'dev' is network first; a build's is cache
+# first, and a new hash is a new sw.js, which the browser installs whole on its next visit.
+serve::stamp() {
+	local sw="${HERE}/sw.js" hash
+	grep -qx "const BUILD = 'dev';" "${sw}" || die "sw.js has no \"const BUILD = 'dev';\" line to stamp"
+	hash="$(cd "${HERE}" && find . -type f ! -path './sw.js' ! -path './.git/*' ! -path './node_modules/*' -print0 \
+		| LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)"
+	sed -i "s/^const BUILD = 'dev';\$/const BUILD = '${hash}';/" "${sw}"
+	grep -qx "const BUILD = '${hash}';" "${sw}" || die "sw.js was not stamped"
+	log "sw.js: build ${hash}"
 }
 
 # --- Sample ----------------------------------------------------------------
@@ -70,7 +84,7 @@ main() {
 	fi
 	"${HERE}/fetch-deps.sh"
 	sample::convert
-	if [ "${serve}" = 1 ]; then serve::strip; fi
+	if [ "${serve}" = 1 ]; then serve::strip; serve::stamp; fi
 }
 
 main "$@"

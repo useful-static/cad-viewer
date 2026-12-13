@@ -1,10 +1,17 @@
-// Offline install (feature review item 24): the viewer's own files -- the
-// page, its scripts, the converter -- kept so it opens with no network, and
-// installs as an app (manifest.webmanifest). NETWORK FIRST: online, every
-// file comes fresh from the server (a cached copy never stands in for a
-// newer one); the cache answers only when the network does not. Models and
-// model lists are never cached here (a visitor's files are theirs, and a
-// site's lists change): only the app.
+// Offline install (feature review item 24) and second visits: the viewer's own files -- the page,
+// its scripts, the converter -- kept so it opens with no network, and installs as an app
+// (manifest.webmanifest). Models and model lists are never cached here (a visitor's files are
+// theirs, and a site's lists change): only the app.
+//
+// A deployed build is CACHE FIRST: the deploy's build-site.sh --serve
+// writes a hash of every file it serves into BUILD, so a new deploy is a new sw.js, which the
+// browser finds on its next visit and installs whole beside the old one. The app's files then come
+// from that build's cache with no request: a second visit made one revalidation per file, 52 of
+// them. A page keeps the build it opened with to its end (pinned below) -- never one module of each
+// -- and is told when a newer one is in ("updated: reload", main.js); the visit after a deploy is
+// the old build's, its next one the new. The converter (vendor/) is network first in a cache of its
+// own that a new build keeps. A checkout's copy (BUILD 'dev', the mesh's and the tests') stays
+// NETWORK FIRST: every file fresh from the server, the cache only when the network does not answer.
 
 // The page and every module it can load, kept at install: with the shell alone, a visitor offline
 // after one visit got the page and not js/main.js -- a dead page. (The converter, vendor/, is kept
@@ -20,17 +27,54 @@ const APP_JS = ['ar.js', 'assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.
 // without theme.js kept, the page offline stopped at main.js's first use of Theme, a dead page)
 const SHELL = ['./', 'index.html', 'check.html', 'favicon.svg', 'manifest.webmanifest', 'theme.js', 'theme.css', 'switcher.js', 'switcher.css',
   ...APP_JS.map((f) => `js/${f}`)];
-// the cache's name follows the list (a client keeps an old cache until the name changes: written by
-// hand, a new list under the old name left the new files out)
-const CACHE = `cadv-app-${[...SHELL.join('\n')].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+// The deployed build, written by build-site.sh --serve; 'dev' in a checkout (network first)
+const BUILD = 'dev';
+const CACHE_FIRST = BUILD !== 'dev';
+// the cache's name follows the build and the list (a client keeps an old cache until the name
+// changes: written by hand, a new list under the old name left the new files out)
+const CACHE = `cadv-app-${BUILD}-${[...SHELL.join('\n')].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+// the converter's, kept across builds (12 MB, fetched once: a new build of the page did not change it)
+const VENDOR = 'cadv-vendor';
+// which build each open page began with: client id -> its cache's name, kept in a cache of its own
+// (a worker is stopped and started at will, and an in-memory map went with it)
+const PINS = 'cadv-pins';
+const pinKey = (id) => new URL(`__pin/${encodeURIComponent(id)}`, self.location.href).href;
+const pinned = new Map(); // (the same, held while this worker runs: one lookup per page, not per file)
+async function pinOf(id) {
+  if (!id) return null;
+  if (!pinned.has(id)) {
+    const r = await (await caches.open(PINS)).match(pinKey(id));
+    pinned.set(id, r ? await r.text() : null);
+  }
+  return pinned.get(id);
+}
+async function pin(id, cache) {
+  if (!id) return;
+  pinned.set(id, cache);
+  await (await caches.open(PINS)).put(pinKey(id), new Response(cache));
+}
+// every build cache no open page began with, but this one, deleted; the pins of closed pages too
+async function prune() {
+  const live = new Set((await self.clients.matchAll({ includeUncontrolled: true, type: 'all' })).map((c) => c.id));
+  const pins = await caches.open(PINS);
+  const keep = new Set([CACHE, VENDOR, PINS]);
+  for (const req of await pins.keys()) {
+    const id = decodeURIComponent(new URL(req.url).pathname.split('/__pin/')[1] || '');
+    if (live.has(id)) keep.add(await (await pins.match(req)).text());
+    else { await pins.delete(req); pinned.delete(id); }
+  }
+  await Promise.all((await caches.keys()).filter((k) => k.startsWith('cadv-') && !keep.has(k)).map((k) => caches.delete(k)));
+}
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // (fetched past the browser's own cache, so the build kept is the one the server has now)
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  // (an open page that began on the build before keeps it: prune leaves its cache)
+  e.waitUntil(prune().then(() => self.clients.claim()));
 });
 
 // the app's own files, by path under this directory
@@ -52,17 +96,35 @@ self.addEventListener('fetch', (e) => {
     // check.html?list= missed its kept copy; the scope's own path is index.html)
     const p = url.pathname.slice(scope.length);
     const key = p === '' ? new Request(new URL('index.html', self.location.href)) : p.endsWith('.html') ? new Request(new URL(p, self.location.href)) : req;
-    try {
-      const res = await fetch(req);
-      // (the copy kept before the worker may stop: put, unawaited, could be lost -- the 12 MB
-      // converter then not there offline after one conversion online)
-      if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))); }
-      return res;
-    } catch (err) {
-      const hit = await caches.match(key);
-      if (hit) return hit;
-      throw err;
+    const vendor = p.startsWith('vendor/');
+    // network first: a checkout's every file, and a build's converter
+    if (!CACHE_FIRST || vendor) {
+      const into = vendor ? VENDOR : CACHE;
+      try {
+        const res = await fetch(req);
+        // (the copy kept before the worker may stop: put, unawaited, could be lost -- the 12 MB
+        // converter then not there offline after one conversion online)
+        if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(into).then((c) => c.put(key, copy))); }
+        return res;
+      } catch (err) {
+        const hit = await caches.match(key);
+        if (hit) return hit;
+        throw err;
+      }
     }
+    // cache first: a page from this build, pinned to it; a page's files from the build it began on,
+    // and a worker it starts pinned to that build too (its own files then the page's build's)
+    const nav = req.mode === 'navigate';
+    const mine = (!nav && (await pinOf(e.clientId))) || CACHE;
+    if (nav) e.waitUntil(pin(e.resultingClientId, CACHE).then(prune));
+    else if (e.resultingClientId) e.waitUntil(pin(e.resultingClientId, mine));
+    const hit = await (await caches.open(mine)).match(key);
+    if (hit) return hit;
+    // (not kept -- a language's strings, or a cache the browser cleared): fetched, and kept only in
+    // this build's own cache, never put into an older build's under its name
+    const res = await fetch(req);
+    if (res.ok && mine === CACHE) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))); }
+    return res;
   })());
 });
-// build aaeedffecdf1: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
+// build 7dd361f0d7db: the app's files, hashed by export-public.py (a deploy that changes them changes this file)

@@ -8170,6 +8170,9 @@ function wireInput() {
       navigator.serviceWorker.register('sw.js').then((reg) => {
         if (reg.installing && mine()) own = true;
         reg.addEventListener?.('updatefound', () => { if (mine()) own = true; });
+        // (a page left open asks for a newer build each hour, as a visit does: a deployed build's
+        // files come from its cache, and this page keeps its own build until it is reloaded -- sw.js)
+        setInterval(() => reg.update?.().catch(() => {}), 3600e3);
       }).catch(() => { /* the viewer works without it */ });
     } catch { /* nor this */ }
     // (each change of worker judged once: this page's own update consumed, and a page that began with

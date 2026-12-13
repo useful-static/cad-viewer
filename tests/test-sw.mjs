@@ -65,8 +65,10 @@ else test('export-public.py FILES holds every file in js/ (the public copy is bu
   assert.deepEqual(missing, []);
 });
 
-test('the cache name is made from the list (a client keeps an old cache until the name changes)', () => {
-  assert.match(sw, /const CACHE = `cadv-app-\$\{\[\.\.\.SHELL\.join/);
+test('the cache name is made from the build and the list (a client keeps an old cache until the name changes)', () => {
+  assert.match(sw, /const CACHE = `cadv-app-\$\{BUILD\}-\$\{\[\.\.\.SHELL\.join/);
+  // (the one line build-site.sh --serve stamps: test-sw-cache.mjs runs the worker either way)
+  assert.match(sw, /^const BUILD = 'dev';$/m);
 });
 
 done();
