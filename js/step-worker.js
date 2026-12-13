@@ -11,6 +11,13 @@
 // single-threaded one
 const vendorDir = (threads) => new URL(`../vendor/occt-import-js/${threads ? 'mt/' : ''}`, self.location.href).href;
 
+// Every module the conversion imports below, with all they import, asked for at once as the worker
+// starts: found by each one's imports, the five levels came one after another, about 0.2 s of a
+// first conversion's start (a worker has no modulepreload). tests/test-first-phase.mjs holds the
+// list equal to the import graph of the three it uses.
+const MODULES = ['step-features.js', 'cadmesh.js', 'source-units.js', 'step-text.js', 'edges.js', 'units.js',
+  'solid.js', 'box-tree.js', 'tri-distance.js', 'vec3.js'];
+
 onmessage = async (ev) => {
   const { buffer, format, params, threads } = ev.data;
   const VENDOR = vendorDir(threads);
@@ -18,6 +25,10 @@ onmessage = async (ev) => {
   // the selftest's converter load in parts (main.js tessellate)
   const at = {}, mark = (k) => { at[k] = performance.timeOrigin + performance.now(); };
   mark('message');
+  // (asked for before the converter's script, whose importScripts holds this thread while it comes;
+  // a failure is the import's own below, to say)
+  const mods = MODULES.map((m) => import(`./${m}`));
+  mods.forEach((p) => p.catch(() => {}));
   try {
     const post = (stage, converting = false) => postMessage({ type: 'progress', stage, converting });
     post('loading the converter');
@@ -93,11 +104,11 @@ onmessage = async (ev) => {
     }).catch((e) => { throw /fetch|network|load|404/i.test(String(e && e.message ? e.message : e)) ? unavailable() : e; });
     starting.catch(() => {}); // (its failure is said below, where it is waited for)
     // what the file holds, for the page's time forecast (js/import-progress.js)
-    const { stepFeatures } = await import('./step-features.js');
+    const { stepFeatures } = await mods[0];
     postMessage({ type: 'features', features: stepFeatures(buffer) });
-    const fmt = await import('./cadmesh.js');
+    const fmt = await mods[1];
     // the unit the file declares, read before the converter sees the bytes
-    const { sourceUnits } = await import('./source-units.js');
+    const { sourceUnits } = await mods[2];
     const declared = sourceUnits(buffer, format);
     mark('features');
     const occt = await starting;

@@ -36,6 +36,17 @@ test('the reader of static edges sees every form, and not an import() or a comme
   assert.deepEqual(edgesIn(text), ['a.js', 'b.js', 'c.js', 'd.js', 'e.js', 'f.js']);
   assert.ok(staticImports('palettes.js').includes('styles.js'), 'palettes.js re-exports from styles.js');
 });
+test('the step worker asks at once for every module its conversion imports: its MODULES list is the import graph of the three it uses, in order (lever 20)', () => {
+  const text = src('step-worker.js');
+  const list = JSON.parse(text.match(/const MODULES = (\[[^\]]*\])/)[1].replace(/'/g, '"').replace(/\s+/g, ''));
+  const used = list.slice(0, 3);
+  assert.deepEqual(used, ['step-features.js', 'cadmesh.js', 'source-units.js'], 'the three, first, as mods[0..2] reads them');
+  const graph = new Set(used.flatMap((f) => [...closure(f)]));
+  assert.deepEqual([...list].sort(), [...graph].sort());
+  // and the worker imports nothing else of ours by name
+  const named = [...text.matchAll(/import\(\s*['"]\.\/([\w.-]+\.js)['"]\s*\)/g)].map((m) => m[1]);
+  assert.deepEqual(named, [], 'every import goes through MODULES');
+});
 const LATER = ['dwg.js', 'dxf.js', 'dxf-view.js', 'mesh-formats.js', 'read-file.js', 'codepages.js'];
 
 test('the first phase: none of the format readers or the 2D view is in main.js\'s static graph', () => {
