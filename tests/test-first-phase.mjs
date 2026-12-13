@@ -113,13 +113,8 @@ test('each one held back is loaded by main.js when a file needs it', () => {
 
 test('index.html asks for every first-phase module at once: its modulepreload list is the import graph of early.js and main.js, early.js\'s first', () => {
   const html = readFileSync(join(js, '..', 'index.html'), 'utf8');
-  const tags = [...html.matchAll(/<link rel="modulepreload" href="js\/([\w.-]+\.js)"( fetchpriority="high")?>/g)];
-  const pre = tags.map((m) => m[1]);
+  const pre = [...html.matchAll(/<link rel="modulepreload" href="js\/([\w.-]+\.js)">/g)].map((m) => m[1]);
   const early = closure('early.js'), all = new Set([...early, ...closure('main.js')]);
-  // (early.js's graph asked for ahead of main.js's, not beside it: on a 4G link its tour.js came at
-  // 691 ms among main.js's 40 modules, and the sample's tour was asked for at 799 ms -- live profile
-  // 2026-12-13; the rest at the browser's own priority)
-  assert.deepEqual(tags.filter((m) => m[2]).map((m) => m[1]).sort(), [...early].sort(), 'early.js\'s graph alone at high priority');
   assert.deepEqual([...pre].sort(), [...all].sort(), 'the list and the graph');
   assert.equal(new Set(pre).size, pre.length, 'each once');
   // (the early graph before anything else: the address's downloads wait on it alone)

@@ -164,6 +164,9 @@ function saveOverrides() {
   coloursSeen.set(app.modelKey, now);
 }
 window.__cadv = app;
+// (the start from the address over -- its model shown, failed, or nothing to open: main() resolves
+// it; the offline install waits for it)
+app.started = new Promise((ok) => { app.startOver = ok; });
 app.redraw = () => viewChanged(); // for tests that change a display flag
 app.refreshState = () => pushState(); // for tests that change a body's facts
 
@@ -8386,13 +8389,20 @@ function wireInput() {
     // load found, which this page already is: R172-4)
     let had = !!navigator.serviceWorker.controller;
     let own = false;
-    const t0 = performance.now(), mine = () => performance.now() - t0 < 5000; // (from the registration, not the page's start: a slow load)
-    try {
-      navigator.serviceWorker.register('sw.js').then((reg) => {
-        if (reg.installing && mine()) own = true;
-        reg.addEventListener?.('updatefound', () => { if (mine()) own = true; });
-      }).catch(() => { /* the viewer works without it */ });
-    } catch { /* nor this */ }
+    let t0 = Infinity;
+    const mine = () => performance.now() - t0 < 5000; // (from the registration, not the page's start: a slow load)
+    // (registered once the start from the address is over -- its model shown, or the page idle: its
+    // install fetches every app module, 440 KB on a first visit, which shared the link with the
+    // page's own and the model's downloads -- live profile 2026-12-13)
+    app.started.then(() => {
+      t0 = performance.now();
+      try {
+        navigator.serviceWorker.register('sw.js').then((reg) => {
+          if (reg.installing && mine()) own = true;
+          reg.addEventListener?.('updatefound', () => { if (mine()) own = true; });
+        }).catch(() => { /* the viewer works without it */ });
+      } catch { /* nor this */ }
+    });
     // (each change of worker judged once: this page's own update consumed, and a page that began with
     // none, or with its own, told of the next deploy -- R173-2)
     navigator.serviceWorker.addEventListener?.('controllerchange', () => {
@@ -9124,7 +9134,7 @@ async function main() {
   keepFocus();
   queueFrame();
   refreshCacheBar();
-  await startFromUrl(early);
+  try { await startFromUrl(early); } finally { app.startOver(); }
 }
 
 // The start-up's own loads, none over a file the visitor opened since (untouched(): r51 A4, Q1)
@@ -9592,7 +9602,7 @@ async function selftest() {
 }
 
 // (main() failing before it wired the toolbar still shows it: never hidden for good)
-guard(main()).finally(() => document.documentElement.classList.add('booted')).then(() => { if (params.get('selftest')) return selftest(); });
+guard(main()).finally(() => { document.documentElement.classList.add('booted'); app.startOver(); }).then(() => { if (params.get('selftest')) return selftest(); });
 // (the module's last statement: every one above it ran -- js/boot-check.js's sign the page started;
 // window.__cadv, set early, missed a throw in any later top-level statement: r74 Q7)
 window.__cadvStarted = true;

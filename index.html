@@ -48,21 +48,20 @@
 <!-- Every module js/early.js and js/main.js import, asked for at once: the browser found each level
      of imports only when the level above had arrived (main.js's three levels on a 3G link, 7.4 to
      15.4 s). early.js's own first, so the address's downloads start soonest. The list is the import
-     graph's (tests/test-first-phase.mjs holds the two equal). early.js's graph is asked for at high
-     priority: beside main.js's, on a 4G link, it arrived only as main.js did. -->
-<link rel="modulepreload" href="js/early.js" fetchpriority="high">
-<link rel="modulepreload" href="js/model-list.js" fetchpriority="high">
-<link rel="modulepreload" href="js/orient.js" fetchpriority="high">
-<link rel="modulepreload" href="js/camera.js" fetchpriority="high">
-<link rel="modulepreload" href="js/mat4.js" fetchpriority="high">
-<link rel="modulepreload" href="js/vec3.js" fetchpriority="high">
-<link rel="modulepreload" href="js/same-place.js" fetchpriority="high">
-<link rel="modulepreload" href="js/styles.js" fetchpriority="high">
-<link rel="modulepreload" href="js/tour.js" fetchpriority="high">
-<link rel="modulepreload" href="js/units.js" fetchpriority="high">
-<link rel="modulepreload" href="js/view-link.js" fetchpriority="high">
-<link rel="modulepreload" href="js/open-url.js" fetchpriority="high">
-<link rel="modulepreload" href="js/early-fetch.js" fetchpriority="high">
+     graph's (tests/test-first-phase.mjs holds the two equal). -->
+<link rel="modulepreload" href="js/early.js">
+<link rel="modulepreload" href="js/model-list.js">
+<link rel="modulepreload" href="js/orient.js">
+<link rel="modulepreload" href="js/camera.js">
+<link rel="modulepreload" href="js/mat4.js">
+<link rel="modulepreload" href="js/vec3.js">
+<link rel="modulepreload" href="js/same-place.js">
+<link rel="modulepreload" href="js/styles.js">
+<link rel="modulepreload" href="js/tour.js">
+<link rel="modulepreload" href="js/units.js">
+<link rel="modulepreload" href="js/view-link.js">
+<link rel="modulepreload" href="js/open-url.js">
+<link rel="modulepreload" href="js/early-fetch.js">
 <link rel="modulepreload" href="js/main.js">
 <link rel="modulepreload" href="js/cadmesh.js">
 <link rel="modulepreload" href="js/edges.js">

@@ -55,6 +55,19 @@ test('every file of this site a page loads -- a script, a stylesheet, its icon, 
   }
 });
 
+test('the service worker is registered once the start is over, never beside the first visit\'s downloads (live profile 2026-12-13)', () => {
+  const main = readFileSync(join(root, 'js', 'main.js'), 'utf8');
+  const reg = main.indexOf("navigator.serviceWorker.register('sw.js')");
+  assert.ok(reg > 0, 'registered in main.js');
+  assert.equal(main.split("navigator.serviceWorker.register(").length, 2, 'in one place');
+  const wait = main.lastIndexOf('app.started.then(() => {', reg);
+  assert.ok(wait > 0 && reg - wait < 200, 'inside app.started.then');
+  // (resolved after startFromUrl, also when it throws, and when main() stops before it)
+  assert.match(main, /try \{ await startFromUrl\(early\); \} finally \{ app\.startOver\(\); \}/);
+  assert.match(main, /guard\(main\(\)\)\.finally\(\(\) => \{[^}]*app\.startOver\(\); \}\)/);
+  assert.match(main, /app\.started = new Promise\(\(ok\) => \{ app\.startOver = ok; \}\);/);
+});
+
 // (the public copy itself carries no export-public.py: skipped there, said)
 if (!existsSync(join(root, 'export-public.py'))) skip('export-public.py FILES holds every file in js/', 'no export-public.py here (the public copy)');
 else test('export-public.py FILES holds every file in js/ (the public copy is built from it: a module missing there is a dead public page, r32 A7)', () => {
