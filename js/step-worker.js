@@ -14,12 +14,13 @@ const vendorDir = (threads) => new URL(`../vendor/occt-import-js/${threads ? 'mt
 onmessage = async (ev) => {
   const { buffer, format, params, threads } = ev.data;
   const VENDOR = vendorDir(threads);
+  // when each part of loading the converter ended, on the clock the page shares (timeOrigin + now):
+  // the selftest's converter load in parts (main.js tessellate)
+  const at = {}, mark = (k) => { at[k] = performance.timeOrigin + performance.now(); };
+  mark('message');
   try {
     const post = (stage, converting = false) => postMessage({ type: 'progress', stage, converting });
     post('loading the converter');
-    // what the file holds, for the page's time forecast (js/import-progress.js)
-    const { stepFeatures } = await import('./step-features.js');
-    postMessage({ type: 'features', features: stepFeatures(buffer) });
     // A converter that cannot be loaded (offline, a dropped connection, or not
     // on this site) is said as such, never as a crash, an out-of-memory or
     // a "run fetch-deps.sh" to a visitor (review r23)
@@ -30,6 +31,7 @@ onmessage = async (ev) => {
     } catch (e) {
       throw unavailable();
     }
+    mark('script');
     // its 12 MB of WebAssembly fetched here, how much has come said as it comes, and the module then
     // built from those bytes: a minute of "loading the converter" on a slow link said only a clock
     // (R175-5). Not fetched (an old browser, a stream refused): left to the module, as before.
@@ -73,16 +75,15 @@ onmessage = async (ev) => {
       if (e instanceof TypeError) throw unavailable(); // (a network failure)
       wasmBinary = null;
     }
-    const fmt = await import('./cadmesh.js');
-    // the unit the file declares, read before the converter sees the bytes
-    const { sourceUnits } = await import('./source-units.js');
-    const declared = sourceUnits(buffer, format);
+    mark('wasm');
     // Our build of occt-import-js (occt-progress/) calls onProgress(phase,
     // fraction) from inside the import: 1 = reading the file (start / end
     // only), 2 = building the parts, 3 = meshing. The stock npm build never
     // calls it, and the page then goes by its forecast alone.
     // (its 12 MB WebAssembly is fetched here: a failed fetch is the same case)
-    const occt = await self.occtimportjs({
+    // Started before the file is read below, which runs while it compiles (off this thread): the
+    // file's features and its unit were read first, 0.05-0.09 s before the converter began.
+    const starting = self.occtimportjs({
       ...(wasmBinary ? { wasmBinary } : {}),
       locateFile: (p) => VENDOR + p,
       // the multi-core build starts its threads from this script; left to
@@ -90,6 +91,17 @@ onmessage = async (ev) => {
       mainScriptUrlOrBlob: `${VENDOR}occt-import-js.js`,
       onProgress: (phase, fraction) => postMessage({ type: 'occt', phase, fraction }),
     }).catch((e) => { throw /fetch|network|load|404/i.test(String(e && e.message ? e.message : e)) ? unavailable() : e; });
+    starting.catch(() => {}); // (its failure is said below, where it is waited for)
+    // what the file holds, for the page's time forecast (js/import-progress.js)
+    const { stepFeatures } = await import('./step-features.js');
+    postMessage({ type: 'features', features: stepFeatures(buffer) });
+    const fmt = await import('./cadmesh.js');
+    // the unit the file declares, read before the converter sees the bytes
+    const { sourceUnits } = await import('./source-units.js');
+    const declared = sourceUnits(buffer, format);
+    mark('features');
+    const occt = await starting;
+    mark('module');
     // (as the card's own size, main.js sizeText: KB under a MiB, else MiB to the tenth up -- R142-4, R144-4)
     const n = buffer.byteLength;
     post(`converting ${format.toUpperCase()} (${n < 2 ** 20 ? `${Math.max(1, Math.ceil(n / 1024)).toLocaleString('en')} KB` : `${(Math.ceil((n / 2 ** 20) * 10) / 10).toFixed(1)} MB`})`, true);
@@ -102,7 +114,7 @@ onmessage = async (ev) => {
     // (kept without edges and facts when their build throws: the page's edges worker builds them and
     // says why there are none -- js/cadmesh.js KEEP_WITHOUT_EDGES)
     const out = fmt.encodeCadmesh(model, { onEdgesError: fmt.KEEP_WITHOUT_EDGES });
-    postMessage({ type: 'done', buffer: out, ms: Math.round(t1 - t0), unmeshedFaces: model.unmeshedFaces }, [out]);
+    postMessage({ type: 'done', buffer: out, ms: Math.round(t1 - t0), unmeshedFaces: model.unmeshedFaces, at }, [out]);
   } catch (e) {
     postMessage({ type: 'error', message: String(e && e.message ? e.message : e) });
   }

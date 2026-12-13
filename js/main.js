@@ -6214,6 +6214,20 @@ function tessellate(buf, format, seq, name, threads) {
       });
       return out;
     };
+    // the converter's load in parts, in seconds (js/step-worker.js: the end of each, on the clock the
+    // two share): the worker's start, the script, the WebAssembly, the file's features and unit (read
+    // while the module compiles), the module
+    const loadParts = (at) => {
+      if (!at || !at.message) return null;
+      const out = {};
+      let prev = performance.timeOrigin + t0;
+      for (const k of ['message', 'script', 'wasm', 'features', 'module']) {
+        if (typeof at[k] !== 'number') continue;
+        out[k] = +((at[k] - prev) / 1000).toFixed(3);
+        prev = at[k];
+      }
+      return out;
+    };
     const STEPS = ['reading the file', 'building the parts', 'meshing', 'writing the result'];
     let detailH = 0, shownLeft = null, almostStep = -1;
     const show = () => {
@@ -6319,7 +6333,7 @@ function tessellate(buf, format, seq, name, threads) {
         step = st;
         show();
       }
-      else if (m.type === 'done') done(resolve, { buffer: m.buffer, unmeshedFaces: m.unmeshedFaces || 0, threads, phases: phaseSecs(performance.now()) });
+      else if (m.type === 'done') done(resolve, { buffer: m.buffer, unmeshedFaces: m.unmeshedFaces || 0, threads, phases: { ...phaseSecs(performance.now()), loadParts: loadParts(m.at) } });
       else done(reject, new Error(crashText(m.message).replace('could not read this file', `could not read ${name}`))); // (named: R142-3)
     };
     // (a worker that never spoke was never downloaded: said as the converter's own download is, not
