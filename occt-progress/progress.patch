@@ -870,7 +870,7 @@ index 2ef8616..a05d0d7 100644
  
  class Node
 diff --git a/occt-import-js/src/js-interface.cpp b/occt-import-js/src/js-interface.cpp
-index bb382e8..736870b 100644
+index bb382e8..4571243 100644
 --- a/occt-import-js/src/js-interface.cpp
 +++ b/occt-import-js/src/js-interface.cpp
 @@ -4,6 +4,7 @@
@@ -881,7 +881,75 @@ index bb382e8..736870b 100644
  #include <emscripten/bind.h>
  
  class HierarchyWriter
-@@ -122,6 +123,10 @@ private:
+@@ -51,30 +52,34 @@ private:
+             int triangleCount = 0;
+             int brepFaceCount = 0;
+ 
+-            emscripten::val positionArr (emscripten::val::array ());
+-            emscripten::val normalArr (emscripten::val::array ());
+-            emscripten::val indexArr (emscripten::val::array ());
++            // the coordinates and indices gathered here and handed to JavaScript as one typed
++            // array each (a copy out of the module's memory), not set one number at a time:
++            // a JavaScript call per number was most of writing a large mesh. The values are
++            // the same, as doubles and ints.
++            std::vector<double> positions;
++            std::vector<double> normals;
++            std::vector<int> indices;
+             emscripten::val brepFaceArr (emscripten::val::array ());
+ 
+             mesh.EnumerateFaces ([&](const Face& face) {
+                 int triangleOffset = triangleCount;
+                 int vertexOffset = vertexCount;
+                 face.EnumerateVertices ([&](double x, double y, double z) {
+-                    positionArr.set (vertexCount * 3, x);
+-                    positionArr.set (vertexCount * 3 + 1, y);
+-                    positionArr.set (vertexCount * 3 + 2, z);
++                    positions.push_back (x);
++                    positions.push_back (y);
++                    positions.push_back (z);
+                     vertexCount += 1;
+                 });
+                 face.EnumerateNormals ([&](double x, double y, double z) {
+-                    normalArr.set (normalCount * 3, x);
+-                    normalArr.set (normalCount * 3 + 1, y);
+-                    normalArr.set (normalCount * 3 + 2, z);
++                    normals.push_back (x);
++                    normals.push_back (y);
++                    normals.push_back (z);
+                     normalCount += 1;
+                 });
+                 face.EnumerateTriangles ([&](int v0, int v1, int v2) {
+-                    indexArr.set (triangleCount * 3, vertexOffset + v0);
+-                    indexArr.set (triangleCount * 3 + 1, vertexOffset + v1);
+-                    indexArr.set (triangleCount * 3 + 2, vertexOffset + v2);
++                    indices.push_back (vertexOffset + v0);
++                    indices.push_back (vertexOffset + v1);
++                    indices.push_back (vertexOffset + v2);
+                     triangleCount += 1;
+                 });
+                 emscripten::val brepFaceObj (emscripten::val::object ());
+@@ -97,17 +102,17 @@ private:
+             emscripten::val attributesObj (emscripten::val::object ());
+ 
+             emscripten::val positionObj (emscripten::val::object ());
+-            positionObj.set ("array", positionArr);
++            positionObj.set ("array", TypedCopy ("Float64Array", positions));
+             attributesObj.set ("position", positionObj);
+ 
+             if (vertexCount == normalCount) {
+                 emscripten::val normalObj (emscripten::val::object ());
+-                normalObj.set ("array", normalArr);
++                normalObj.set ("array", TypedCopy ("Float64Array", normals));
+                 attributesObj.set ("normal", normalObj);
+             }
+ 
+             emscripten::val indexObj (emscripten::val::object ());
+-            indexObj.set ("array", indexArr);
++            indexObj.set ("array", TypedCopy ("Int32Array", indices));
+ 
+             meshObj.set ("attributes", attributesObj);
+             meshObj.set ("index", indexObj);
+@@ -122,6 +127,10 @@ private:
              }
  
              meshObj.set ("brep_faces", brepFaceArr);
@@ -892,7 +960,22 @@ index bb382e8..736870b 100644
  
              mMeshesArr.set (mMeshCount, meshObj);
              nodeMeshesArr.set (nodeMeshCount, mMeshCount);
-@@ -149,10 +154,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -130,6 +139,14 @@ private:
+         });
+     }
+ 
++    // a JavaScript typed array of its own (not a view: the module's memory can grow, or be
++    // shared with the meshing threads) holding a copy of the vector's values
++    template <typename T>
++    static emscripten::val TypedCopy (const char* type, const std::vector<T>& values)
++    {
++        return emscripten::val::global (type).new_ (emscripten::typed_memory_view (values.size (), values.data ()));
++    }
++
+     emscripten::val& mMeshesArr;
+     int mMeshCount;
+ };
+@@ -149,10 +166,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  {
      emscripten::val resultObj (emscripten::val::object ());
  
@@ -909,7 +992,7 @@ index bb382e8..736870b 100644
          return resultObj;
      }
  
-@@ -166,6 +176,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -166,6 +188,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  
      resultObj.set ("root", rootNodeObj);
      resultObj.set ("meshes", meshesArr);
