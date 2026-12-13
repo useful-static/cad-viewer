@@ -269,7 +269,7 @@
   "index.html"
  ],
  "Copy a link that opens this drawing": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "Copy a link that opens this model at this view: camera, projection, style, section, explode, hidden and selected parts, notes": [
   "index.html"
@@ -299,7 +299,7 @@
   "index.html"
  ],
  "Copy view link: this drawing was opened from this device, so no link can open it; put it on a web page to share it": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "Ctrl+Z": [
   "js/main.js"
@@ -607,7 +607,7 @@
   "index.html"
  ],
  "Layers": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "Leave the tour": [
   "index.html"
@@ -891,7 +891,7 @@
  ],
  "Parts": [
   "index.html",
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "Parts list": [
   "index.html"
@@ -1141,7 +1141,7 @@
   "index.html"
  ],
  "Show layer {l}": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "Show only the selected parts (I)": [
   "index.html"
@@ -1166,10 +1166,10 @@
  ],
  "Skip to the 3D view": [
   "index.html",
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "Skip to the drawing": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "Starting AR…": [
   "js/ar.js"
@@ -1666,13 +1666,13 @@
   "js/measure-ui.js"
  ],
  "layer {layer}": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "layer {layer} selected": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "layout {x}": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "level orbit: the model's up stays up": [
   "js/main.js"
@@ -1878,6 +1878,7 @@
   "js/main.js"
  ],
  "reading {x}": [
+  "js/dxf-ui.js",
   "js/main.js"
  ],
  "ready": [
@@ -1944,6 +1945,7 @@
   "js/main.js"
  ],
  "selection cleared": [
+  "js/dxf-ui.js",
   "js/main.js"
  ],
  "size": [
@@ -1977,7 +1979,7 @@
   "js/check-page.js"
  ],
  "the drawing": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "the drawing now pans and zooms with the pointer; Esc gives the page its wheel back": [
   "js/main.js"
@@ -2342,7 +2344,7 @@
   "js/main.js"
  ],
  "{textContent}: {ln}; arrows pan, plus and minus zoom": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "{text}: {ids} parts selected": [
   "js/assembly-ui.js"
@@ -2396,13 +2398,13 @@
   "js/main.js"
  ],
  "{x} may be cut short (it has no end mark): only what was read is shown -- download it again": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "{x} notes is the most a view holds": [
   "js/measure-ui.js"
  ],
  "{x} opened: {ln}": [
-  "js/main.js"
+  "js/dxf-ui.js"
  ],
  "{x} opened: {meshes} bodies": [
   "js/main.js"

@@ -106,7 +106,9 @@ test('the first phase: none of the format readers or the 2D view is in main.js\'
 test('each one held back is loaded by main.js when a file needs it', () => {
   // (in code, not a comment: the string anywhere passed -- r52 Q5)
   const code = src('main.js').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-  for (const f of ['mesh-formats.js', 'read-file.js', 'dxf.js', 'dxf-view.js']) assert.ok(code.includes(`import('./${f}')`), f);
+  for (const f of ['mesh-formats.js', 'read-file.js', 'dxf-ui.js', 'export-mesh.js', 'drawing-svg.js', 'measure-ui.js']) assert.ok(code.includes(`import('./${f}')`), f);
+  // (a drawing's own code brings its readers: js/dxf-ui.js)
+  for (const f of ['dxf.js', 'dxf-view.js']) assert.ok(closure('dxf-ui.js').has(f), f);
   // (the readers' own graph is still whole: the worker and a page with no worker load it)
   for (const f of ['dwg.js', 'dxf.js', 'mesh-formats.js']) assert.ok(closure('read-file.js').has(f), f);
 });
@@ -124,7 +126,7 @@ test('index.html asks for every first-phase module at once: its modulepreload li
 
 await test('a reader that could not be downloaded is said in plain words, and tried again by the next file (r52 A8, Q8)', async () => {
   const m = src('main.js');
-  const at = m.indexOf('const once = (load, what) => {');
+  const at = m.indexOf('const once = (load, what');
   const logged = [];
   const df = m.indexOf('const DOWNLOAD_FAILED = '), dfLine = df < 0 ? '' : m.slice(df, m.indexOf('\n', df) + 1);
   const once = new Function('console', `${dfLine}${m.slice(at, m.indexOf('\n};\n', at) + 4)}; return once;`)({ error: (e) => logged.push(e) });

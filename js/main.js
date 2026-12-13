@@ -2,7 +2,7 @@
 // picking, section. Rendering is on demand.
 
 import { DEFAULT_TESSELLATION, MAX_FILE_BYTES, OVERSIZE_WORDS, bodyLabels, noSurfaces, decodeCadmesh, deflateCadmesh, gunzip, hashName, inflateCadmesh, isGzip, writtenSizeLimit, cadmeshToSave, StopRead, geomIsMm, notMmWords } from './cadmesh.js';
-import { SNIFF_BYTES, extOf, formatOfName, drawingReaderOf, isCompanion, fileNameOfUrl, acceptList, opensShort, opensText, mbTenth, zipModel, zipCompanions, takesCompanions, openedName } from './formats.js';
+import { SNIFF_BYTES, extOf, formatOfName, isCompanion, fileNameOfUrl, acceptList, opensShort, opensText, mbTenth, zipModel, zipCompanions, takesCompanions, openedName } from './formats.js';
 import { companionsOverText, readCompanions } from './companions.js';
 import { directFor, fileUrl } from './open-url.js';
 import { samePlace } from './same-place.js';
@@ -20,14 +20,12 @@ import { DISPLAY_UNITS, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum,
 import { bodyTable, edgeInstances, silhouetteInstances, FACTS_RULE, SILHOUETTE_CAP, overSilhouetteCap, flagsSaid, factsCurrent, momentaryFailure } from './edges.js';
 import { MAX_NOTES, bodyKeys, decodeView, encodeView, resolveBodies, roundCamera, roundFraction, roundNotePoint } from './view-link.js';
 import { aboveBelow, pastWords, rangesFrom } from './datum.js';
-import { EXPORTS, NOTHING_TO_EXPORT, exportBasis, exportable } from './export-mesh.js';
-import { drawingSVG } from './drawing-svg.js';
-import { createMeasure, TOUCH_ONLY } from './measure-ui.js';
+import { EXPORT_FORMATS } from './export-formats.js';
 // (the assembly checks -- js/assembly-ui.js and what it imports -- and the print check loaded when
 // first used, as the format readers are: none is needed to show a model; withAsm below)
 import { copiesOf, mergeModels, sceneUnitsRefusal, modelRanges, modelOfBody, sceneEdgesFacts, staleModels, edgesUsable, turnBox } from './scene.js';
 import { clearance } from './clearance.js';
-import { CUT_FILL, EMBED_DARK_BG, PAPER, STYLES, VIEW_BG, edgePasses, rgb, styleById, styleFor, toggleEdges } from './styles.js';
+import { CUT_FILL, EMBED_DARK_BG, PAPER, STYLES, TOUCH_ONLY, VIEW_BG, edgePasses, rgb, styleById, styleFor, toggleEdges } from './styles.js';
 import { lookAt, multiply, perspective, ortho } from './mat4.js';
 import { forgetPrefs, getPref, getPrefJSON, setPref, setPrefJSON } from './prefs.js';
 import { t } from './lang.js';
@@ -38,7 +36,7 @@ import { WebGLRenderer } from './renderer-webgl.js';
 
 // The format readers and the 2D view, loaded when a file needs them, not before the first card
 // (tests/test-first-phase.mjs, round 51); fetched once, a failure retried and said plainly (r52 A8, Q8)
-const once = (load, what) => {
+const once = (load, what, part = 'reader') => {
   let p = null;
   // (a failed download told by import()'s own words for one, any other failure as itself, the cause
   // in the console -- r53 A6, r54 A9)
@@ -46,16 +44,28 @@ const once = (load, what) => {
     p = null;
     console.error(e);
     throw new Error(DOWNLOAD_FAILED.test(String(e?.message || ''))
-      ? `the viewer's reader for ${what} could not be downloaded: check the connection, then try again`
-      : `the viewer's reader for ${what} did not load: ${e?.message || e}`);
+      ? `the viewer's ${part} for ${what} could not be downloaded: check the connection, then try again`
+      : `the viewer's ${part} for ${what} did not load: ${e?.message || e}`);
   }));
 };
 const DOWNLOAD_FAILED = /dynamically imported module|Importing a module script failed|error loading dynamically imported/i;
 const meshReaders = once(() => import('./mesh-formats.js'), 'meshes and zips');
 const fileReaders = once(() => import('./read-file.js'), 'this file');
-// (in hand before show2D, which draws at once: loadDxf awaits them)
-let dxfLib = null, dxfViewLib = null;
-const twoD = once(async () => { [dxfLib, dxfViewLib] = await Promise.all([import('./dxf.js'), import('./dxf-view.js')]); }, '2D drawings');
+// (the writers, loaded when first used, as the readers are: neither is needed to show a model;
+// File > Export's buttons come from js/export-formats.js. View in AR waits for them: arParts)
+let writers = null;
+const meshWriters = once(() => import('./export-mesh.js').then((m) => (writers = m)), 'mesh files', 'writer');
+const drawingWriter = once(() => import('./drawing-svg.js'), 'drawings', 'writer');
+// (a drawing's own code and its readers, js/dxf-ui.js and what it imports, in hand before it is
+// read: loadDxf awaits them; init hands it what it needs of this module, none reassigned here)
+let ui2d = null;
+// (and Measure, whose bar the drawing's Measure uses: MEASURE_IDLE)
+const twoD = once(() => Promise.all([import('./dxf-ui.js'), measureReady()]).then(([m]) => {
+  m.init({ app, $, unpackGz, setStatus, showProgress, sizeText, nextPaint, stale, fmtClock, readInWorker, fileReaders, tellReady, showInfo, announce, tell,
+    hoverLabel, clearModel, forgetAddressModel, embedHint, keyTitle, refold, updateButtons, SHORT_TITLE, syncMenuButtons, readyText, toolFocus, tapWord,
+    clearHover, pressFocus, fmtInt });
+  ui2d = m;
+}), '2D drawings');
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -1227,7 +1237,7 @@ const OPPOSITE = Object.fromEntries(VIEW_ROWS.filter((v) => v.opposite).map((v) 
 const VIEW_NAMES = Object.fromEntries(VIEW_ROWS.map((v) => [v.id, v.name]));
 
 // The View presets and the Export as buttons, built from their tables (js/orient.js VIEWS,
-// js/export-mesh.js EXPORTS) into index.html's empty groups, before anything wires them
+// js/export-formats.js) into index.html's empty groups, before anything wires them
 for (const v of VIEW_ROWS) {
   const b = document.createElement('button');
   b.dataset.view = v.id;
@@ -1252,7 +1262,7 @@ for (const v of VIEW_ROWS) {
     $('viewkeys').insertBefore(dd, $('viewkey9'));
   }
 }
-for (const [fmt, x] of Object.entries(EXPORTS)) {
+for (const [fmt, x] of Object.entries(EXPORT_FORMATS)) {
   // (USDZ, AR Quick Look's file, offered with View in AR alone: ?ar=1 until tried on a phone)
   if (fmt === 'usdz' && params.get('ar') !== '1') continue;
   const b = document.createElement('button');
@@ -1485,10 +1495,12 @@ function closedOf(mesh, mi) {
 const ownHidden = () => (app.tour ? new Set(app.tour.base.hidden) : app.hidden);
 const exportState = () => (app.tour ? { hidden: ownHidden(), color: inScheme(app.baseMesh, ownOverrides(), ownFaces() || new Map()).color } : { hidden: app.hidden, color: app.mesh.color });
 async function exportMesh(fmt) {
-  if (!app.header || !Object.hasOwn(EXPORTS, fmt)) return;
+  if (!app.header || !Object.hasOwn(EXPORT_FORMATS, fmt)) return;
   // (the writers write millimetres: a model in another unit refused in words -- r84 A5)
   const notMm = notMmWords(app.header, `a ${fmt.toUpperCase()} file is`);
   if (notMm) { tellReady(`export refused: ${notMm}`); return; }
+  let EXPORTS, NOTHING_TO_EXPORT, exportBasis, exportable;
+  try { ({ EXPORTS, NOTHING_TO_EXPORT, exportBasis, exportable } = await meshWriters()); } catch (e) { tellReady(`export failed: ${e.message}`); return; }
   const own = exportState();
   const model = { ...app.baseMesh, color: own.color };
   // (the bodies shown that have a triangle: what is written, counted and said -- js/export-mesh.js)
@@ -1765,7 +1777,8 @@ async function saveDrawing() {
   const preset = nearestPreset(app.cam);
   // (said and painted first: R185-2)
   tellReady(`drawing the ${VIEW_NAMES[preset]} view…`, 4000);
-  await nextPaint();
+  let drawingSVG;
+  try { [{ drawingSVG }] = await Promise.all([drawingWriter(), nextPaint()]); } catch (e) { tellReady(`export failed: ${e.message}`); return; }
   const [yaw, pitch] = VIEWS[preset];
   const c = { q: presetQuat(yaw, pitch, app.cam.orient) };
   const view = lookAt([0, 0, 0], camDir(c).map((v) => -v), camUp(c));
@@ -1819,7 +1832,7 @@ function viewLink() {
     u.searchParams.append('addat', m.offset.map((o) => +o.toFixed(4)).join(','));
   }
   for (const k of ['backend']) if (params.get(k)) u.searchParams.set(k, params.get(k));
-  // (a drawing: its URL alone, named once above as any model is (show2D sets app.sourceUrl);
+  // (a drawing: its URL alone, named once above as any model is (js/dxf-ui.js show2D sets app.sourceUrl);
   // the 3D view's camera does not apply to it)
   if (app.dxf) return u.toString();
   u.hash = `view=${encodeView(currentView())}`;
@@ -3057,10 +3070,11 @@ function withAids() {
   }, (e) => console.error(e)).finally(() => { aidsLoading = false; });
 }
 // The parts View in AR shows (js/ar.js): those File > Save as writes, Y up as GLB's
+// (the writers in hand: ar.js is started only once they are)
 function arParts() {
   const own = exportState(), model = { ...app.baseMesh, color: own.color };
-  const ids = exportable(model, app.header.meshes.map((_, i) => i + 1).filter((id) => !own.hidden.has(id)));
-  return { model, ids, names: ids.map((id) => meshLabel(id)), basis: exportBasis(app.cam.orient, 'y'), mm: geomIsMm(app.header) };
+  const ids = writers.exportable(model, app.header.meshes.map((_, i) => i + 1).filter((id) => !own.hidden.has(id)));
+  return { model, ids, names: ids.map((id) => meshLabel(id)), basis: writers.exportBasis(app.cam.orient, 'y'), mm: geomIsMm(app.header) };
 }
 // A STEP file's PMI (js/pmi-ui.js), read from the bytes kept at its load once model seq is shown
 let pmiM = null;
@@ -4859,7 +4873,8 @@ async function loadBuffer(buf, name, seq, stepBuf = null, conversion = null, rea
   try {
     // Rejects on a GPU allocation/validation failure; the renderer then still
     // holds the current model (uploads build first and swap on success).
-    await gpuSync();
+    // (and Measure here before the model is shown: MEASURE_IDLE)
+    await Promise.all([gpuSync(), measureReady()]);
   } catch (e) {
     handBack(mesh);
     throw isDead(app.renderer) || gaveUp ? e : gpuFull(e, name);
@@ -5079,7 +5094,7 @@ async function showScene(models, { newTree = false, quiet = false } = {}) {
   app.sceneAsked = models; // (sceneNow: r114 R4-M3)
   app.sceneAskedTree = newTree;
   try {
-    await gpuSync();
+    await Promise.all([gpuSync(), measureReady()]); // (Measure here before the scene is shown: MEASURE_IDLE)
   } catch (e) {
     if (app.sceneAsked === models) app.sceneAsked = null;
     handBack(mesh);
@@ -6018,69 +6033,19 @@ async function loadZip(buf, name, seq) {
   return readAny(inner, model.split('/').pop(), seq, extras);
 }
 
-// ---------- 2D DXF (plan feature 23; js/dxf.js, js/dxf-view.js) ----------
-// A DXF opens in 2D: drawn on its own canvas (#view2d), its layers in the parts list, the 3D-only
-// controls stepping aside (body.mode2d).
+// ---------- 2D DXF (plan feature 23; js/dxf-ui.js, js/dxf.js, js/dxf-view.js) ----------
+// A DXF or DWG opens in 2D (js/dxf-ui.js), loaded with its readers by the first drawing opened
+// (twoD): a 3D model never needs it. Each of its entries is reached only with a drawing shown
+// (app.dxf), which it sets, but loadDxf, which loads it.
 async function loadDxf(buf, name, seq) {
-  if (isGzip(buf) && !(buf = await unpackGz(buf, name, seq))) return;
-  name = name.replace(/\.gz$/i, '');
-  setStatus('loading', `reading ${name}`);
-  // a DWG by its tag, a DXF by its start, else by its name: formats.js drawingReaderOf (r70, r80, r108)
-  const format = drawingReaderOf(name, new Uint8Array(buf, 0, Math.min(SNIFF_BYTES, buf.byteLength)))?.label || 'DXF';
-  showProgress(`Opening ${name}`, null, `reading ${sizeText(buf.byteLength)} of ${format}`);
-  await nextPaint();
-  if (stale(seq)) return;
-  // a DWG read into a DXF's group codes, a DXF as its bytes, off the page's thread where it can be
-  // (one that draws nothing refused by readDrawing: r87 A2)
-  // (a DXF with no EOF is cut short: what was read is shown, and that said -- R167-11)
-  const ended = format !== 'DXF' || /EOF/.test(new TextDecoder('latin1').decode(new Uint8Array(buf, Math.max(0, buf.byteLength - 64))));
-  // (a clock beside the words while it reads: walk.dxf's 40-56 s read said only "reading 106 KB" --
-  // R175-7)
-  const t0 = performance.now(), what = `reading ${sizeText(buf.byteLength)} of ${format}`;
-  const tick = setInterval(() => { if (!stale(seq)) showProgress(`Opening ${name}`, null, `${what} · ${fmtClock((performance.now() - t0) / 1000)} so far`); }, 1000);
-  let got;
-  try { got = await readInWorker({ kind: '2d', buf, format, name }, name); } finally { clearInterval(tick); }
-  if (stale(seq)) return;
   await twoD();
-  const drawing = got ? got.drawing : (await fileReaders()).readDrawing({ buf, format, name });
-  if (stale(seq)) return;
-  show2D(drawing, name, app.urlOfLoad && app.urlOfLoad.seq === seq ? app.urlOfLoad.url : null);
-  if (!ended) tellReady(`${name} may be cut short (it has no end mark): only what was read is shown -- download it again`, 8000);
+  return ui2d.loadDxf(buf, name, seq);
 }
-
-// the 2D view's name, the layers the shown sheet draws on as the panel counts them, on opening and
-// on a sheet's change (R144-5, R145-6) -> the layers' words
-function sheetLabel() {
-  const sh = app.dxf.shown || app.dxf.drawing, tl = layerTally(sh), nl = sh.layers.filter((l) => tl.get(l.name)).length;
-  const ln = `${nl} ${nl === 1 ? 'layer' : 'layers'}`;
-  $('view2d').setAttribute('aria-label', `${$('model').textContent}: ${ln}; arrows pan, plus and minus zoom`);
-  return ln;
-}
-// The 2D view on a sheet: -1 model space, else layout i; which layers are off carries over
-function setSheet(i) {
-  const d = app.dxf.drawing;
-  const L = i >= 0 ? d.layouts[i] : null;
-  const shown = L ? { ...d, paths: L.paths, texts: L.texts, extents: L.extents } : d;
-  const old = app.dxf.view;
-  const off = old ? d.layers.filter((l) => !old.layerOn(l.name)).map((l) => l.name) : [];
-  if (old) old.destroy();
-  app.dxf.sheet = i;
-  app.dxf.shown = shown;
-  $('sheet').value = String(i);
-  app.dxf.view = dxfViewLib.createDxfView($('view2d'), shown, {
-    // (a touch has no hover, so the layer a tap selects is named in the view, as a tapped part is:
-    // UI design round 11 R11-4)
-    // (a press on blank paper with nothing selected says nothing; a layer let go, 3D's words -- R129-3)
-    onSelect: (layer) => { const had = app.dxf.selSaid; app.dxf.selSaid = layer || ''; syncLayerRows(); showInfo(); if (layer || had) announce(layer ? `layer ${layer} selected` : 'selection cleared'); if (layer && app.pointerType === 'touch') tell(`layer ${layer}`, 2500, ''); }, // (shown, said once: R130-5)
-    onHover: (what, snap) => hoverLabel(!what ? '' : snap ? what : `layer ${what}`),
-    onMeasure: (r) => { tell(r.text, 4000); app.measure?.sync2D(app.dxf?.view); },
-    onPending: () => app.measure?.sync2D(app.dxf?.view),
-  });
-  for (const n of off) app.dxf.view.setLayerOn(n, false);
-  $('measure').setAttribute('aria-pressed', 'false');
-  if (old) { buildLayerList(); showInfo(); sheetLabel(); announce(L ? `layout ${L.name}` : 'the drawing'); } // (in the visitor's words: R159-5, R160-7)
-  app.measure?.sync2D(app.dxf.view); // (R45-2)
-}
+function setSheet(i) { ui2d.setSheet(i); }
+function toggle2DMeasure() { if (app.dxf) ui2d.toggle2DMeasure(); }
+// (out of 2D mode: a 3D model opened, or a new drawing replacing this one)
+function leave2D() { if (app.dxf) ui2d.leave2D(); }
+function fillInfo2D(el) { ui2d.fillInfo2D(el); }
 
 // A model or drawing from the device clears the address's model keys, or a reload opens that (r16 L7)
 function forgetAddressModel() {
@@ -6117,240 +6082,16 @@ function dropAddressModel(u) {
   u.hash = '';
 }
 
-// A drawing's tooltips for the controls it keeps; the 3D ones are put back on leaving (rounds 9-12)
 // Print's key in a title as this page has it: ⌘P on a Mac, none when framed (the host's: R118-1, R118-5)
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 let FRAMED = false;
 try { FRAMED = window.self !== window.top; } catch { FRAMED = true; }
 const keyTitle = (t) => (FRAMED ? t.replace(/ \((Ctrl|⌘)\+P\)/, '') : IS_MAC ? t.replace('Ctrl+P', '⌘P') : t);
-const TITLES_2D = [
-  ['measure', 'Measure the drawing: two points, which snap to line ends, middles and circle centres (M)'],
-  ['savepic', 'Save the drawing as a PNG picture, as it is shown without the selection and the hover (P)'],
-  ['fit', 'Fit the drawing in view (F)'],
-  ['embedfit', 'Fit the drawing in view'],
-  ['embedopen', 'Open this drawing in the full viewer, in a new tab'],
-  ['sharelink', 'Copy a link that opens this drawing'],
-  ['printbtn', 'Print the drawing, without the selection and the hover, with its name (Ctrl+P)'],
-  ['panelbtn', 'Layers list'],
-];
-
-// The words naming what is shown: ☰, the drawer and the skip link (round 11-12)
-function modeWords(is2d) {
-  $('panelbtn').setAttribute('aria-label', is2d ? 'Layers' : 'Parts');
-  $('panelbtn').querySelector('.lbl').textContent = is2d ? 'Layers' : 'Parts';
-  $('skipview').textContent = is2d ? 'Skip to the drawing' : 'Skip to the 3D view';
-  $('parts').setAttribute('aria-label', is2d ? 'Layers' : 'Parts');
-}
 
 // An embed's hint for what is shown: a drawing pans, a model turns (round 9 R9-1)
 function embedHint() {
   const verb = tapWord() === 'tap' ? 'Tap' : 'Click';
   $('embedhint').textContent = app.dxf ? `${verb} to pan and zoom the drawing` : `${verb} to turn and zoom the model`;
-}
-
-function show2D(drawing, name, url) {
-  leave2D();
-  clearModel();
-  document.body.classList.add('mode2d');
-  const cv = $('view2d');
-  cv.hidden = false;
-  app.dxf = { drawing, name, url, sheet: -1 };
-  app.sourceName = name;
-  app.sourceUrl = url;
-  forgetAddressModel();
-  // the sheets: model space, then each layout that draws anything; a
-  // drawing with nothing in model space opens on its first layout
-  const sheets = dxfLib.sheetsOf(drawing);
-  const sel = $('sheet');
-  sel.replaceChildren(...[['-1', 'Model'], ...sheets.map(({ l, i }) => [String(i), l.name])].map(([v, t]) => {
-    const o = document.createElement('option'); o.value = v; o.textContent = t; return o;
-  }));
-  sel.hidden = !sheets.length;
-  embedHint();
-  // (an embed's overlay buttons and hint lie over the view's edges: the drawing fits inside them)
-  $('view2d').dataset.fitInset = app.embed ? '44' : '0';
-  // the kept controls' tooltips in a drawing's words (Measure's named faces and hole centres,
-  // Save picture the options ▾ that 2D hides: UI design round 9 R9-9)
-  for (const [id, t] of TITLES_2D) { const b = $(id); if (b) { b.dataset.title3d ??= b.title; b.title = keyTitle(t); } } // (?noopen=1 removes embedopen)
-  modeWords(true);
-  // (the row changed -- View out, the 2D badge and the sheet select in -- and the header's size
-  // may not have: after the select is shown, so the fold counts it, UI design round 8 R8-1)
-  refold();
-  setSheet(dxfLib.sheetDraws(drawing) || !sheets.length ? -1 : sheets[0].i);
-  $('measure').setAttribute('aria-pressed', 'false');
-  updateButtons(); // (clearModel ran them before app.dxf: Measure, Fit and Print come on for the drawing)
-  buildLayerList();
-  $('model').textContent = name;
-  document.title = `${name} — ${SHORT_TITLE}`;
-  const ln = sheetLabel();
-  $('sharelink').disabled = !url;
-  // (and why not, as a 3D model from this device has a link: R144-6)
-  $('sharelink').title = url ? 'Copy a link that opens this drawing' : 'Copy view link: this drawing was opened from this device, so no link can open it; put it on a web page to share it';
-  // (Save picture, Print and the picture options: updateButtons above sets them from app.dxf)
-  syncMenuButtons();
-  showInfo();
-  setStatus('ready', readyText());
-  announce(`${name} opened: ${ln}`); // (after "ready · 2D drawing", not "2D drawing" twice: R145-7)
-}
-
-// 2D Measure on or off: two clicks give a distance with ΔX and ΔY in the
-// drawing's unit, snapping to line ends, middles and circle centres; off
-// clears its results
-function toggle2DMeasure() {
-  if (!app.dxf) return;
-  const v = app.dxf.view, on = !v.measuring, n = on ? 0 : (v.results?.length || 0);
-  const kb = $('measoff').matches(':focus-visible'); // (its ×: the focus to Measure)
-  v.setMeasure(on);
-  if (!on) v.clearMeasure();
-  $('measure').setAttribute('aria-pressed', String(on));
-  app.measure?.sync2D(v);
-  if (kb && !on) toolFocus('measure').focus();
-  // (a drawing's results go with Measure: said, as nothing else did -- R23-3)
-  const off = n ? `measure off: ${n} ${n === 1 ? 'result' : 'results'} cleared` : 'measure off';
-  tell(on ? `Measure: ${tapWord()} two points (they snap to line ends, middles and circle centres${tapWord() === 'click' ? '; Esc to stop' : ''})` : off, 3000, on ? 'measure on' : off); // (as 3D's: R129-5)
-}
-
-// out of 2D mode (a 3D model opened, or a new DXF replacing this one)
-function leave2D() {
-  if (!app.dxf) return;
-  app.dxf.view.destroy();
-  app.dxf = null;
-  app.measure?.sync2D(null); // (its bar goes with it)
-  document.body.classList.remove('mode2d');
-  $('view2d').hidden = true;
-  $('sheet').hidden = true;
-  clearHover();
-  for (const [id] of TITLES_2D) { const b = $(id); if (b && b.dataset.title3d !== undefined) b.title = b.dataset.title3d; }
-  modeWords(false);
-  embedHint();
-  refold();
-}
-
-// a sheet's items per layer, under each layer it answers to (r65 A3), by dxf.js isShape (R144-1)
-function layerTally(d) {
-  const count = new Map();
-  const tally = (it) => { for (const n of dxfLib.layersOf(it)) count.set(n, (count.get(n) || 0) + 1); };
-  for (const p of d.paths) if (dxfLib.isShape(p)) tally(p);
-  for (const t of d.texts) tally(t);
-  return count;
-}
-
-// the parts list as the drawing's layers: colour, name, line count, a box
-function buildLayerList() {
-  app.releaseInfo?.(); // (a list built afresh: the old panel's height is not this one's)
-  app.listFresh = true; // (the drawer's first open scrolls to it: setPanel)
-  const tree = $('tree');
-  tree.textContent = '';
-  $('treefilter').hidden = true;
-  // (the sheet shown: a layout lists the layers it draws)
-  const d = app.dxf.shown || app.dxf.drawing;
-  const count = layerTally(d);
-  for (const l of d.layers) {
-    if (!count.get(l.name)) continue; // an empty layer: nothing to show or hide
-    const li = document.createElement('li');
-    li.dataset.layer = l.name;
-    const row = document.createElement('div');
-    row.className = 'row';
-    const wrap = document.createElement('label');
-    wrap.className = 'cbwrap';
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = app.dxf.view.layerOn(l.name);
-    cb.setAttribute('aria-label', `Show layer ${l.name}`);
-    cb.onchange = () => {
-      app.dxf.view.setLayerOn(l.name, cb.checked);
-      // (a layer hidden is let go, as a hidden part is: it stayed tinted and named -- R129-9)
-      if (!cb.checked && app.dxf.view.selected === l.name) app.dxf.view.select(null);
-    };
-    cb.tabIndex = -1; // (Space on the row shows / hides: one tab stop, as the parts list)
-    wrap.append(cb);
-    const lab = document.createElement('span');
-    lab.className = 'label';
-    lab.tabIndex = tree.children.length ? -1 : 0;
-    const sw = document.createElement('span');
-    sw.className = 'layer-swatch';
-    sw.style.background = dxfLib.onPaper(l.colour);
-    lab.append(sw, l.name);
-    const pick = () => app.dxf.view.select(app.dxf.view.selected === l.name ? null : l.name);
-    pressFocus(row, lab);
-    row.onclick = (e) => { if (!e.target.closest('.cbwrap')) pick(); };
-    // (the row focused by a click takes the one tab stop, as a parts row does: a click then ↓ left
-    // two -- round 13 R13-1)
-    lab.onfocus = () => {
-      for (const x of tree.querySelectorAll('.label[tabindex="0"]')) if (x !== lab) x.tabIndex = -1;
-      lab.tabIndex = 0;
-    };
-    lab.setAttribute('role', 'button'); // (a named button with a pressed state, as a parts row: R13-2)
-    lab.setAttribute('aria-pressed', 'false');
-    // the parts list's keys: one tab stop for the list, ↑ ↓ Home End move (a roving tabindex),
-    // Enter selects, Space shows / hides (each row was two tab stops, with no arrows: round 12 R12-6)
-    lab.onkeydown = (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); pick(); return; }
-      if (e.key === ' ') { e.preventDefault(); cb.click(); return; }
-      const labs = [...tree.querySelectorAll('.label')], i = labs.indexOf(lab);
-      const j = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: labs.length - 1 }[e.key];
-      if (j === undefined || !labs[j]) return;
-      e.preventDefault();
-      lab.tabIndex = -1; labs[j].tabIndex = 0; labs[j].focus();
-    };
-    const n = document.createElement('span');
-    n.className = 'cnt'; // (the parts list's count style: R14-2)
-    lab.title = l.name; // (R14-3)
-    n.textContent = fmtInt(count.get(l.name));
-    row.append(wrap, lab, n);
-    li.append(row);
-    tree.append(li);
-  }
-  syncLayerRows();
-}
-function syncLayerRows() {
-  for (const li of $('tree').children) {
-    const on = !!app.dxf && li.dataset.layer === app.dxf.view.selected;
-    li.querySelector('.row').classList.toggle('sel', on);
-    li.querySelector('.label')?.setAttribute('aria-pressed', String(on));
-  }
-}
-
-// the info panel in 2D mode: the drawing's size, unit, layers and contents
-function fillInfo2D(el) {
-  // (the sheet shown: model space, or a layout)
-  const d = app.dxf.shown || app.dxf.drawing, full = app.dxf.drawing;
-  const row = (k, v) => { const p = document.createElement('div'); const b = document.createElement('b'); b.textContent = k; p.append(b, ` ${v}`); el.append(p); };
-  row('file', `${app.dxf.name} · 2D drawing`);
-  if (app.dxf.sheet >= 0) row('sheet', `${full.layouts[app.dxf.sheet].name} (a layout: its sheet, and the drawing seen through its windows)`);
-  const e = d.extents;
-  if (e) {
-    // (Auto's unit by js/units.js, 2D Measure's words; a chosen layer's size in the row's place: R162-3)
-    const l = app.dxf.view.selected, of = (it) => dxfLib.layersOf(it).includes(l);
-    const lb = l ? dxfLib.itemsBox({ paths: d.paths.filter((p) => of(p) && dxfLib.isShape(p)), texts: [] }) : null;
-    const [k, v] = dxfViewLib.sizeRow(lb || e, d.units);
-    row(k.replace(/^size/, lb ? `size of layer ${l}` : 'size of all it draws'), v);
-  }
-  row('units', d.units ? `${unitWord(d.units)} ($INSUNITS ${d.insunits})` : 'not stored in the file');
-  // (the layers the list shows, of the sheet shown: "layers 2" over one row -- R129-2)
-  const tl = layerTally(d);
-  row('layers', `${fmtInt(d.layers.filter((l) => tl.get(l.name)).length)}`);
-  // (no outline or viewport frame a shape; what layers off or frozen hold said apart: dxf.js
-  // openCounts -- r65 A3, r67 A5)
-  const oc = dxfLib.openCounts(d, full.layers);
-  row('contents', `${fmtInt(oc.shapes)} ${oc.shapes === 1 ? 'line or shape' : 'lines and shapes'}, ${fmtInt(oc.texts)} ${oc.texts === 1 ? 'text' : 'texts'}${oc.hidden ? ` (and ${fmtInt(oc.hidden)} on layers off or frozen)` : ''}`);
-  // what the drawing holds that is not drawn here, by kind (it was left out without a word)
-  const nd = Object.entries(full.notDrawn || {});
-  if (nd.length) row('not drawn', nd.map(([k, n]) => `${fmtInt(n)} ${k}`).join(', '));
-  // (a DWG whose format checks failed: what is drawn may be wrong, said as dwg-check says it)
-  if (full.checkFailures && full.checkFailures.length) row('checks failed', full.checkFailures.join('; '));
-  // (model space is drawn; a layout's sheet, title block and viewport frames
-  // are paper space, left out)
-  if (app.dxf.sheet < 0 && full.paperSpace) {
-    row('layouts', `${fmtInt(full.paperSpace)} ${full.paperSpace === 1 ? 'line or shape' : 'lines and shapes'} on the layouts, not shown here${dxfLib.sheetsOf(full).length ? ` (${$('fhsheet').hidden ? 'the' : 'File >'} sheet menu, now "Model", shows a layout)` : ''}`); // (R159-5, R160-7) // (folded into File on a phone: R129-8) // (named as it reads on screen; where it stands -- the row, or File on a phone -- moves: round 9 R9-7)
-  }
-  if (app.dxf.view.selected) {
-    const l = app.dxf.view.selected;
-    // (its texts and a frozen reference's items too, as its row counts them; no viewport frame: r66, r67)
-    const of = (it) => dxfLib.layersOf(it).includes(l);
-    const np = d.paths.filter((p) => of(p) && dxfLib.isShape(p)).length, nt = d.texts.filter(of).length;
-    row('selection', `layer ${l}: ${fmtInt(np)} ${np === 1 ? 'line or shape' : 'lines and shapes'}${nt ? `, ${fmtInt(nt)} ${nt === 1 ? 'text' : 'texts'}` : ''}`);
-  } else row('selection', `none: ${tapWord()} a line or a layer`); // (a row either way: round 14 R14-1)
 }
 
 // what Open… and a drop take, for the messages that say so
@@ -7874,14 +7615,29 @@ async function sayIfUnseen(ids, name) {
 }
 app.sayIfUnseen = sayIfUnseen; // (for tests)
 
-function wireInput() {
-  const stage = $('stage');
-  // the pickers offer what the loader opens (js/formats.js): Open… every format, Add model… the
-  // 3D ones (a drawing is refused there)
-  $('open').accept = acceptList();
-  $('dropwhat').textContent = opensShort();
-  $('addmodel').accept = acceptList(['cad', 'cadmesh', 'mesh', 'zip']);
-  // Measure (js/measure-ui.js): this input feeds it while it is on
+// ---------- Measure (js/measure-ui.js) ----------
+// Downloaded once the page is wired (wireInput), not with its first download: nothing a first view
+// shows measures. Until it is here app.measure is MEASURE_IDLE, Measure as it starts -- off, nothing
+// measured, no notes -- and a model or a drawing is shown only once the real one is (measureReady:
+// loadBuffer, showScene, twoD), so what a step, a link or a list gives it lands on the real one, and
+// what a visitor does with it has a model, and so a Measure, to do it on. What would give the idle
+// one something goes to the real one once it is here, not dropped.
+const measureLater = (f) => { measureTool().then(f, (e) => tell(e.message, 6000)); };
+const MEASURE_IDLE = {
+  on: false, mode: 'distance', results: [], pending: [], snap: null, holes: null, loupeShown: false,
+  notes: () => [], escape: () => false, setAside: () => [], dotAt: () => null, faceAt: () => null, snapAt: () => null,
+  draw() {}, paint() {}, hover() {}, loupe() {}, reset() {}, undo() {}, relabel() {}, sync2D() {}, closeList() {}, endDot() {}, moveDot() {}, place() {}, setMode() {},
+  setOn(on, ...a) { if (on) measureLater((m) => m.setOn(on, ...a)); },
+  setNotes(n) { if (n?.length) measureLater((m) => m.setNotes(n)); },
+  putBack(kept) { if (kept?.length) measureLater((m) => m.putBack(kept)); },
+  addNote(...a) { measureLater((m) => m.addNote(...a)); },
+  addDistance(...a) { measureLater((m) => m.addDistance(...a)); },
+  showHoles(ids, ...a) { if (ids) measureLater((m) => m.showHoles(ids, ...a)); },
+  prepareHoles: (...a) => measureTool().then((m) => m.prepareHoles(...a)),
+  geometry: () => { throw new Error('Measure is not loaded'); },
+};
+app.measure = MEASURE_IDLE;
+const measureTool = once(() => import('./measure-ui.js').then(({ createMeasure }) => {
   app.measure = createMeasure({
     $, view: measureView, sectionPlane,
     // whether a body is closed (the facts, as the cut fill reads them): only a closed one shows a cut face
@@ -7908,10 +7664,29 @@ function wireInput() {
       if (app.paintFaces) setPaint(false);
     },
   });
-  app.measureView = measureView; // (and for tests/ui-checks.py, which projects points with it)
   // a drawing open: Measure is the drawing's own (js/dxf-view.js)
   const measure3d = $('measure').onclick;
   $('measure').onclick = (e) => (app.dxf ? toggle2DMeasure() : measure3d(e));
+  return app.measure;
+}), 'measuring', 'tool');
+// (never refused: a Measure that could not be downloaded leaves the idle one, whose button tries
+// again and says why)
+const measureReady = () => measureTool().catch(() => {});
+
+function wireInput() {
+  const stage = $('stage');
+  // the pickers offer what the loader opens (js/formats.js): Open… every format, Add model… the
+  // 3D ones (a drawing is refused there)
+  $('open').accept = acceptList();
+  $('dropwhat').textContent = opensShort();
+  $('addmodel').accept = acceptList(['cad', 'cadmesh', 'mesh', 'zip']);
+  // Measure (js/measure-ui.js): this input feeds it while it is on; downloaded from here, after the
+  // page's first download (measureTool)
+  measureReady();
+  app.measureView = measureView; // (and for tests/ui-checks.py, which projects points with it)
+  // a drawing open: Measure is the drawing's own (js/dxf-view.js); a press before Measure is here
+  // waits for it, as M does (measureTool sets the press's own once it is)
+  $('measure').onclick = (e) => (app.dxf ? toggle2DMeasure() : measureTool().then(() => $('measure').onclick(e), (err) => tell(err.message, 6000)));
   // The view is a tab stop (its arrows turn it), but a mouse press does not
   // focus it: the press blurs whatever had the focus, as it did when the
   // canvas took no focus at all (a click on the view leaves the page focused)
@@ -8719,7 +8494,7 @@ function wireInput() {
   // AR Quick Look or WebXR, and asked for with ?ar=1 until it has been tried on a phone (README
   // "View in AR")
   if (!app.embed && params.get('ar') === '1' && (navigator.xr || document.createElement('a').relList?.supports?.('ar'))) {
-    import('./ar.js').then((m) => m.init({ app, $, tell, tellReady, parts: arParts, offer: offerAr, sync: syncFullscreen }), (e) => console.error(e));
+    Promise.all([import('./ar.js'), meshWriters()]).then(([m]) => m.init({ app, $, tell, tellReady, parts: arParts, offer: offerAr, sync: syncFullscreen }), (e) => console.error(e));
   }
   syncStyleBg();
   const sty = $('style');
@@ -9501,84 +9276,15 @@ function listsRead(r, openFirst) {
   return !!openFirst && r.entries.length > 0;
 }
 
-// ?selftest=1: after loading, pick the canvas centre and publish one JSON line
-// in <pre id="selftest"> so a headless run can grade the backend
-// (tests/browser-smoke.sh). Runs on success and on failure.
+// ?selftest=1: after loading, grade the backend (js/selftest.js, loaded for such a run alone) and
+// publish its one JSON line in <pre id="selftest"> for a headless run (tests/browser-smoke.sh).
+// Runs on success and on failure, the module's failure to load included.
 async function selftest() {
-  // (the adapter: a software one -- SwiftShader, lavapipe -- explains a slow
-  // frame before any profile does)
-  const out = { status: app.status, backend: app.backend, adapter: app.renderer?.adapterInfo || app.renderer?.detail || null,
-    attempts: app.attempts, error: app.error || null, gpuLosses: app.gpuLosses || 0 };
+  let out;
   try {
-    // ?race=<url>: start a load of <url> (pick a slower one), then immediately
-    // re-load ?src. The newer load must win, and the GPU must hold the model
-    // the UI shows (review rounds 1-3: superseded loads raced the newer one).
-    const race = params.get('race');
-    if (race && app.status === 'ready') {
-      const want = params.get('src');
-      const first = startLoad(() => loadUrl(race));
-      const second = startLoad(() => loadUrl(want));
-      await Promise.all([first, second]);
-      await gpuSync().catch(() => {});
-      out.race = {
-        shown: app.sourceName,
-        wanted: fileName(want),
-        gpuMatchesUi: app.renderer.drawn === app.mesh,
-        status: app.status,
-      };
-      out.status = app.status;
-    }
-    if (app.status === 'ready') {
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const c = app.renderer.canvas;
-      const id = await app.pickAt(c.width >> 1, c.height >> 1);
-      Object.assign(out, { stats: app.stats, frames: app.frameCount, pickId: id, pickName: id ? meshLabel(id) : null });
-      // the edge list: from the file, or how long the worker took to build it
-      const e = await app.baseMesh?.edgeInfo?.ready;
-      out.edges = e ? { source: e.source, ms: e.ms, boundary: e.edges.length / 2,
-        silhouettes: e.silhouettes ? e.silhouettes.length / 2 : 0, omitted: e.silhouettesOmitted,
-        // (the file's edges kept while its facts failed: the edges reported, the facts' error beside)
-        closed: e.facts ? e.facts.closed.filter(Boolean).length : null, ...(e.facts ? {} : { factsError: app.baseMesh?.edgeInfo?.error || 'none' }) }
-        : { error: app.baseMesh?.edgeInfo?.error || 'none' };
-      // ?bench=N: orbit one step a frame for N frames and report the intervals (vsync-bound)
-      const n = Math.min(2000, Number(params.get('bench')) || 0);
-      if (n > 0) {
-        const f0 = app.frameCount;
-        const ts = [];
-        for (let i = 0; i < n; i++) {
-          orbitBy(app.cam, -2.5, 0); // 0.02 rad a frame
-          viewChanged();
-          ts.push(await new Promise((r) => requestAnimationFrame(r)));
-        }
-        await new Promise((r) => requestAnimationFrame(r));
-        const iv = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b);
-        const q = (p) => +iv[Math.min(iv.length - 1, Math.floor(p * iv.length))].toFixed(2);
-        const secs = (ts[ts.length - 1] - ts[0]) / 1000;
-        out.bench = { steps: n, drawn: app.frameCount - f0, seconds: +secs.toFixed(2),
-          fps: +((n - 1) / secs).toFixed(1), msP50: q(0.5), msP95: q(0.95), msMax: q(1 - 1e-9) };
-      }
-      // ?gpubench=N: N full redraws back to back in one task, then wait for the
-      // GPU: ms per frame with no vsync cap, so it shows the headroom that
-      // ?bench cannot (a GPU that keeps vsync always reads as the refresh rate).
-      const g = Math.min(1000, Number(params.get('gpubench')) || 0);
-      if (g > 0) {
-        resize();
-        app.renderer.render(frameState());
-        await app.renderer.sync();
-        const t0 = performance.now();
-        for (let i = 0; i < g; i++) {
-          orbitBy(app.cam, -2.5, 0);
-          app.renderer.render(frameState());
-        }
-        await app.renderer.sync();
-        const ms = performance.now() - t0;
-        const c = app.renderer.canvas;
-        out.gpubench = { frames: g, size: [c.width, c.height], msPerFrame: +(ms / g).toFixed(3),
-          mtrisPerSec: +((app.stats.triangles * g) / ms / 1e3).toFixed(1) };
-      }
-    }
+    out = await (await import('./selftest.js')).selftest({ app, params, startLoad, loadUrl, gpuSync, fileName, meshLabel, viewChanged, resize, frameState });
   } catch (e) {
-    out.error = String(e.message || e);
+    out = { status: app.status, backend: app.backend, attempts: app.attempts, gpuLosses: app.gpuLosses || 0, error: `the self-test did not load: ${e.message || e}` };
   }
   const pre = document.createElement('pre');
   pre.id = 'selftest';

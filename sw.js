@@ -11,9 +11,9 @@
 // once fetched: a STEP file opens offline after one has been converted online.) APP_JS is every
 // file in js/ (tests/test-sw.mjs holds the two to each other)
 const APP_JS = ['ar.js', 'assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.js', 'cadmesh.js', 'camera.js', 'check-page.js', 'clearance-worker.js', 'clearance.js', 'cli-args.js', 'codepages.js', 'companions.js', 'compare.js', 'converter-choice.js', 'crc32.js', 'datum.js',
-  'drawing-svg.js', 'dwg.js', 'dxf-view.js', 'dxf.js', 'early-fetch.js', 'early.js', 'edges-worker.js', 'edges.js', 'export-mesh.js', 'face-order.js', 'formats.js',
+  'drawing-svg.js', 'dwg.js', 'dxf-ui.js', 'dxf-view.js', 'dxf.js', 'early-fetch.js', 'early.js', 'edges-worker.js', 'edges.js', 'export-formats.js', 'export-mesh.js', 'face-order.js', 'formats.js',
   'i18n.js', 'import-progress.js', 'lang.js', 'list-check.js', 'main.js', 'mass-props.js', 'mat4.js', 'measure-geom.js', 'measure-ui.js', 'mesh-cache.js', 'mesh-formats.js',
-  'model-list.js', 'open-url.js', 'orient.js', 'overlaps-worker.js', 'overlaps.js', 'palettes.js', 'pmi-ui.js', 'prefs.js', 'print-check.js','raycast.js', 'read-file.js', 'read-worker.js', 'renderer-webgl.js',
+  'model-list.js', 'open-url.js', 'orient.js', 'overlaps-worker.js', 'overlaps.js', 'palettes.js', 'pmi-ui.js', 'prefs.js', 'print-check.js','raycast.js', 'read-file.js', 'read-worker.js', 'selftest.js', 'renderer-webgl.js',
   'renderer-webgpu.js', 'same-place.js', 'scene.js', 'snap-worker.js', 'solid.js', 'source-units.js', 'srgb.js', 'step-features.js', 'step-meta.js', 'step-pmi.js', 'step-text.js', 'step-worker.js',
   'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour.js', 'tri-distance.js', 'units.js', 'usdz.js', 'vec3.js', 'view-aids.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
 // (and the family's shared files the pages load from the root -- the theme and the site switcher:
@@ -65,4 +65,4 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
-// build 68a070cda71a: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
+// build 3665fab8706f: the app's files, hashed by export-public.py (a deploy that changes them changes this file)

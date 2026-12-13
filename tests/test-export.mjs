@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { EXPORTS, crc32, exportBasis, exportable, to3MF, toGLB, toSTL } from '../js/export-mesh.js';
+import { EXPORT_FORMATS } from '../js/export-formats.js';
 import { parseMesh } from '../js/mesh-formats.js';
 
 import { test, done } from './harness.mjs';
@@ -306,6 +307,15 @@ await test('EXPORTS: each row writes its own format through the one call shape',
     assert.ok(row.up === 'z' || row.up === 'y');
   }
   assert.deepEqual(Object.keys(EXPORTS).sort(), Object.keys(magic).sort());
+});
+
+await test('EXPORTS: the menu\'s rows (js/export-formats.js, read at the start) are the formats written, each row as the menu shows it', () => {
+  assert.deepEqual(Object.keys(EXPORTS), Object.keys(EXPORT_FORMATS));
+  for (const [fmt, row] of Object.entries(EXPORT_FORMATS)) {
+    const { write, ...shown } = EXPORTS[fmt];
+    assert.deepEqual(shown, row, fmt);
+    assert.equal(typeof write, 'function', fmt);
+  }
 });
 
 await test('3MF: a sliver triangle with two corners 3 µm apart is read back, as from STL (5 decimals made them one -- r128 L1)', async () => {

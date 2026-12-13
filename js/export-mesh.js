@@ -17,6 +17,7 @@ import { SRGB_TO_LINEAR } from './srgb.js';
 import { orientBasis } from './orient.js';
 import { MAX_ACCESSOR_VALUES, MAX_PLACED_PARTS, MAX_PLACED_TRIANGLES, MAX_TEXT_BYTES, TEXT_LIMIT_WORDS } from './formats.js';
 import { windsAgainstNormals } from './raycast.js';
+import { EXPORT_FORMATS } from './export-formats.js';
 
 // a turn for the page: a task, not a microtask, so its input and painting run between
 const turn = () => new Promise((res) => setTimeout(res, 0));
@@ -368,15 +369,14 @@ export function exportBasis(orient, up) {
   return up === 'z' ? [b.right, b.front.map((v) => -v), b.up] : [b.right, b.up, b.front];
 }
 
-// The export formats, one row each: the file's MIME type, which way is up in it ('z' the
-// printing convention, 'y' glTF's own), and its writer, all called alike:
-// write(model, ids, basis, { names, base }) -> bytes (or a promise of them). main.js File >
-// Export builds its buttons from these rows: a new format is a row here.
-// (about: what the file holds, for its button's title)
+// The export formats: js/export-formats.js's rows (label, MIME type, which way is up), each with
+// its writer, all called alike: write(model, ids, basis, { names, base }) -> bytes (or a promise
+// of them). main.js builds File > Export's buttons from those rows at the start and loads this
+// module when a format is first used.
 export const EXPORTS = {
-  stl: { label: 'STL', about: 'one piece: triangles, no colours or part names', type: 'model/stl', up: 'z', write: (m, ids, b, { base }) => toSTL(m, ids, b, base) },
-  '3mf': { label: '3MF', about: 'colours, in mm', type: 'model/3mf', up: 'z', write: (m, ids, b, { names }) => to3MF(m, ids, b, names) },
-  glb: { label: 'GLB', about: 'colours, in metres', type: 'model/gltf-binary', up: 'y', write: (m, ids, b, { names }) => toGLB(m, ids, b, names) },
+  stl: { ...EXPORT_FORMATS.stl, write: (m, ids, b, { base }) => toSTL(m, ids, b, base) },
+  '3mf': { ...EXPORT_FORMATS['3mf'], write: (m, ids, b, { names }) => to3MF(m, ids, b, names) },
+  glb: { ...EXPORT_FORMATS.glb, write: (m, ids, b, { names }) => toGLB(m, ids, b, names) },
   // (its writer, js/usdz.js, loaded when first used)
-  usdz: { label: 'USDZ', about: 'colours, in metres, for Apple\'s AR Quick Look', type: 'model/vnd.usdz+zip', up: 'y', write: async (m, ids, b, { names }) => (await import('./usdz.js')).toUSDZ(m, ids, b, names) },
+  usdz: { ...EXPORT_FORMATS.usdz, write: async (m, ids, b, { names }) => (await import('./usdz.js')).toUSDZ(m, ids, b, names) },
 };

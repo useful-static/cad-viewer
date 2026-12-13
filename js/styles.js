@@ -52,6 +52,10 @@ export const PAPER = '#f4f4f2';
 // the dark view's background (the shaded styles, the dark ground): the family
 // ground (theme.css --ground), so the canvas blends with the page
 export const VIEW_BG = '#0f1115';
+// a touch-only device taps (and has no Esc): the words say so, main.js's and Measure's (UI design
+// rounds 5-6) (the stylesheet's own test: "no fine pointer" alone also matches a browser that
+// reports no pointer)
+export const TOUCH_ONLY = '(any-pointer: coarse) and (not (any-pointer: fine))';
 // an embed's dark (?embed=1&theme=dark) is the family dark now, the same ground
 export const EMBED_DARK_BG = '#0f1115';
 export const CUT_FILL = '#b8b8b2';

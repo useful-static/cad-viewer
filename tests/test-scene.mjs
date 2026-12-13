@@ -607,8 +607,8 @@ await test('Save drawing during a tour draws the visitor\'s own parts, not the s
 await test('a 2D file is a DWG by its bytes or by the formats table\'s DWG row, whatever extensions the row holds (main.js loadDxf, as written: r70 A5)', async () => {
   // (since r80 A4 loadDxf asks js/formats.js drawingReaderOf, its format by the table's row -- an
   // extension added to the DWG row reads as a DWG with no other change -- or a DWG's tag)
-  const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('const format = drawingReaderOf(name, '), 'main.js loadDxf asks drawingReaderOf');
+  const src = readFileSync(new URL('../js/dxf-ui.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('const format = drawingReaderOf(name, '), 'js/dxf-ui.js loadDxf asks drawingReaderOf');
   const { drawingReaderOf, FORMATS } = await import('../js/formats.js');
   const at = (name, start = new Uint8Array(8)) => drawingReaderOf(name, start)?.label;
   assert.equal(at('a.dwg'), 'DWG');
@@ -1306,8 +1306,9 @@ test('keepEdges keeps a build on its model as a file\'s would be: edges, silhoue
     [v.edges, null, null, 7, v.facts, FACTS_RULE, false]);
 });
 test('the selftest\'s edges report: a file\'s edges kept while its facts failed read as edges, the facts\' error beside, not a TypeError (r39 A2, Q3)', () => {
-  const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../js/selftest.js', import.meta.url), 'utf8');
   const at = src.indexOf('out.edges = e ?'), expr = src.slice(at, src.indexOf(";\n", at) + 1);
+  assert.ok(at > 0, 'js/selftest.js reports the edges');
   const report = new Function('e', 'app', `const out = {}; ${expr} return out.edges;`);
   const app = { baseMesh: { edgeInfo: { error: 'Map maximum size exceeded' } } };
   assert.deepEqual(report({ source: 'file', ms: 0, edges: new Uint32Array(4), silhouettes: null, silhouettesOmitted: 0, facts: null }, app),
@@ -1648,10 +1649,13 @@ await test('the note contract: each page state against each writer of a note or 
       // (an embed's card asks the document for its parts: the poster row is an embed)
       const doc = { querySelector: () => el(), createElement: () => el(), documentElement: { classList: { add() {} } } };
       const run = new Function('app', '$', 'flashHover', 'PROGRESS_STATES', 'requestAnimationFrame', 'fmtInt', 'IDLE_MSG', 'MAX_FILE_BYTES',
-        'startLoad', 'beginLoad', 'EXPORTS', 'exportable', 'meshLabel', 'saveBase', 'exportBasis', 'downloadBlob', 'document', 'location', 'notMmWords',
+        'startLoad', 'beginLoad', 'EXPORT_FORMATS', 'meshWriters', 'meshLabel', 'saveBase', 'exportBasis', 'downloadBlob', 'document', 'location', 'notMmWords',
         `${body}; return { tell, tellReady, sayNoFacts, setStatus, openFile, exportMesh, cancelLoad, failApart, recovered, recoveryStarts, listsRead, cannotHold };`)(
         app, (id) => dom[id], (t, ms) => shown.push([t, ms]), new Set(['loading', 'tessellating']), (f) => frames.push(f), (n) => String(n), 'IDLE', 2 * 2 ** 30,
-        () => {}, () => {}, { stl: { write: async () => new Uint8Array(4), type: 'model/stl', up: 'z' } }, (m, ids) => ids, () => 'B', () => 'm', () => [1, 0, 0, 0, 1, 0, 0, 0, 1], () => {},
+        () => {}, () => {}, { stl: { type: 'model/stl', up: 'z' } },
+        // (the writers, loaded when first used: js/export-mesh.js's names)
+        async () => ({ EXPORTS: { stl: { write: async () => new Uint8Array(4), type: 'model/stl', up: 'z' } }, exportable: (m, ids) => ids, exportBasis: () => [1, 0, 0, 0, 1, 0, 0, 0, 1], NOTHING_TO_EXPORT: 'nothing to export' }),
+        () => 'B', () => 'm', () => [1, 0, 0, 0, 1, 0, 0, 0, 1], () => {},
         doc, { href: 'https://example.test/?embed=1' }, CADMESH.notMmWords || (() => null)); // (main.js imports it since r84 A5)
       const act = { tell: () => run.tell('copied', 3000), tellReady: () => run.tellReady(W), sayNoFacts: () => run.sayNoFacts(N), loadFails: () => run.setStatus('error', E),
         cancel: () => run.cancelLoad(), oversize: () => run.openFile({ name: 'big.stl', size: 3e9 }), failApart: () => run.failApart(G), recovered: () => run.recovered(),

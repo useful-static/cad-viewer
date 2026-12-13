@@ -34,9 +34,7 @@ export function holeNumbers(at, pick, s) {
   }
   return out;
 }
-// a touch-only device taps (and has no Esc): the words say so (UI design rounds 5-6)
-// (the stylesheet's own test: "no fine pointer" alone also matches a browser that reports no pointer)
-export const TOUCH_ONLY = '(any-pointer: coarse) and (not (any-pointer: fine))';
+// a touch-only device taps (and has no Esc): the words say so (js/styles.js TOUCH_ONLY)
 const touchOnly = () => typeof matchMedia === 'function' && matchMedia(TOUCH_ONLY).matches;
 export const untoldText = (n, holes = 0) => {
   // (both kinds: the rounding coarser than the share, or the loop within that rounding of the circle
@@ -56,7 +54,7 @@ export function snapOrder(list, dir) {
 }
 import { edgeNearness, faceOfTri, makeCaster, seesInside } from './raycast.js';
 import { add, cross, dot, len, mul, sub } from './vec3.js';
-import { PAPER, VIEW_BG } from './styles.js';
+import { PAPER, VIEW_BG, TOUCH_ONLY } from './styles.js';
 import { NOTES_MAX, NOTE_TEXT_MAX, cutText } from './view-link.js'; // (a note's one limit and its one cut)
 
 const SVG = 'http://www.w3.org/2000/svg';
