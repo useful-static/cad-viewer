@@ -166,6 +166,19 @@ test('the page theme: the system default, the saved choice, the view override, t
   s.els.lightbg.onclick();
   assert.equal(s.prefs['cadv.bg'], 'dark');
   assert.equal(s.env.app.lightBg, false);
+  // ...until the theme is chosen again: the latest choice wins, the override gone (a Light choice
+  // saved once kept the view dark under a light page for good)
+  s.els.themebtn.click(); // light -> dark
+  s.els.themebtn.click(); // dark -> auto
+  s.els.themebtn.click(); // auto -> light
+  assert.equal(s.prefs['cadv.bg'], undefined);
+  assert.equal(s.env.app.lightBg, true);
+  // and a page reloaded with a stale override and a light theme, then switched: light
+  s = mkEnv({ stored: { 'cadv.theme': 'dark', 'cadv.bg': 'dark' } });
+  f = run(s.env); f.readLooks(); f.wireLooks();
+  s.els.themebtn.click(); // dark -> auto (the system's: dark here)
+  s.els.themebtn.click(); // auto -> light
+  assert.equal(s.env.app.lightBg, true);
   // the system changes live while the theme is auto and no Light choice stands
   s = mkEnv({});
   f = run(s.env); f.readLooks(); f.wireLooks();

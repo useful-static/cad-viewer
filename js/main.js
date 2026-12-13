@@ -2849,10 +2849,13 @@ function wireLooks() {
     announce(app.lightBg ? 'light background' : 'dark background'); // (each toggle said, as Level is: R140-7)
   };
   // the page theme: the shared component's glyph toggle (auto/light/dark).
-  // The view's ground follows the resolved theme unless Light overrides it.
+  // The view's ground follows the resolved theme; Light overrides it until the
+  // theme is next chosen -- the latest choice wins (a Light choice saved once,
+  // long ago, kept the view dark under a light page for good)
   Theme.mount($('themebtn'));
   $('themebtn').addEventListener('click', () => {
-    if (!getPref('cadv.bg')) { app.lightBg = themeLight(); press(); syncStyleBg(); queueFrame(); }
+    setPref('cadv.bg', null);
+    app.lightBg = themeLight(); press(); syncStyleBg(); queueFrame();
     announce('theme: ' + Theme.mode());
   });
   // the system's preference, live, while the theme is auto and no Light
