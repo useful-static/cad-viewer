@@ -17,6 +17,12 @@ import { test, done } from './harness.mjs';
 const SRC = readFileSync(process.env.SW_SRC || new URL('../sw.js', import.meta.url), 'utf8');
 const BASE = 'https://cad.example/';
 
+// a response that came through a redirect, its copies too
+class Redirected extends Response {
+  get redirected() { return true; }
+  clone() { const c = super.clone(); Object.defineProperty(c, 'redirected', { value: true }); return c; }
+}
+
 // the world: one origin's caches and open pages, and a server whose files name the build it serves
 function world() {
   const stores = new Map(); // cache name -> Map(url -> Response)
@@ -45,6 +51,12 @@ function world() {
       net.asked.push(new URL(url).pathname.slice(1));
       // (the converter is the same in every build: a deploy of the page does not change it)
       const p = new URL(url).pathname.slice(1);
+      // (the host answers index.html and check.html with a redirect to ./ and check, followed: the
+      // response is marked redirected -- kept so, it answered the next visit's page, which a browser
+      // refuses, live 2026-12-13)
+      // (a navigation passed through is the browser's to follow -- its redirect mode is manual -- so
+      // only a fetch the worker makes itself comes back followed)
+      if ((p === 'index.html' || p === 'check.html') && q.mode !== 'navigate') return new Redirected(`${net.build}:${p}`, { status: 200 });
       return new Response(p.startsWith('vendor/') ? `converter:${p}` : `${net.build}:${p}`, { status: 200 });
     },
   };
@@ -76,7 +88,10 @@ function world() {
       let answer = null;
       on.fetch({ request: new Req(path, { mode, destination }), clientId: client, resultingClientId: becomes, respondWith: (p) => { answer = p; }, waitUntil: (p) => w.push(p) });
       assert.ok(answer, `${path}: answered by the worker`);
-      const text = await (await answer).text();
+      const res = await answer;
+      // (a browser refuses a redirected response for a navigation: the page does not open)
+      if (mode === 'navigate') assert.equal(res.redirected, false, `${path}: a page answered with a redirected response`);
+      const text = await res.text();
       await Promise.all(w);
       return text;
     };

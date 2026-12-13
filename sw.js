@@ -72,10 +72,28 @@ async function prune() {
   await Promise.all((await caches.keys()).filter((k) => k.startsWith('cadv-') && !keep.has(k)).map((k) => caches.delete(k)));
 }
 
+// A response as kept: the same, but never marked redirected. The host answers index.html with a
+// redirect to ./ (and check.html to check); kept as it came, that copy answered the next visit's
+// page, which a browser refuses for a navigation -- every second visit to cad.place failed to open
+// (live 2026-12-13, rolled back). Network first served it only offline; cache first, always.
+async function kept(res) {
+  return res.redirected ? new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers }) : res;
+}
+async function keep(cache, key, res) {
+  await (await caches.open(cache)).put(key, await kept(res));
+}
+
 self.addEventListener('install', (e) => {
-  // (fetched past the browser's own cache, so the build kept is the one the server has now)
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' }))))
-    .then(() => self.skipWaiting()));
+  // (fetched past the browser's own cache, so the build kept is the one the server has now; all
+  // kept, or the install fails and the build before stays, as addAll's)
+  e.waitUntil(Promise.all(SHELL.map(async (u) => {
+    const res = await fetch(new Request(u, { cache: 'no-cache' }));
+    if (!res.ok) throw new TypeError(`${u}: ${res.status}`);
+    return [u, await kept(res)];
+  })).then(async (got) => {
+    const c = await caches.open(CACHE);
+    for (const [u, res] of got) await c.put(u, res);
+  }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -110,7 +128,7 @@ self.addEventListener('fetch', (e) => {
         const res = await fetch(req);
         // (the copy kept before the worker may stop: put, unawaited, could be lost -- the 12 MB
         // converter then not there offline after one conversion online)
-        if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(into).then((c) => c.put(key, copy))); }
+        if (res.ok) e.waitUntil(keep(into, key, res.clone()));
         return res;
       } catch (err) {
         const hit = await caches.match(key);
@@ -129,7 +147,7 @@ self.addEventListener('fetch', (e) => {
     // (not kept -- a language's strings, or a cache the browser cleared): fetched, and kept only in
     // this build's own cache, never put into an older build's under its name
     const res = await fetch(req);
-    if (res.ok && mine === CACHE) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(key, copy))); }
+    if (res.ok && mine === CACHE) e.waitUntil(keep(CACHE, key, res.clone()));
     return res;
   })());
 });
