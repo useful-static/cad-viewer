@@ -80,5 +80,7 @@ if (tour && !src && !poster && !tour.startsWith('z:') && !(lists.length && model
 // Measure (js/measure-ui.js), downloaded beside main.js where the address opens a model or a
 // drawing: main.js shows neither before Measure is here (its measureReady), and asked for by main.js
 // alone it came after main.js had run, a wait on every such start (live profile 2026-12-13). The
-// same module main.js imports, run once; a failure is main.js's to say.
-if ((src || tour || lists.length) && !poster) import('./measure-ui.js').catch(() => {});
+// same module main.js imports, run once; a failure is main.js's to say. (With the one module of its
+// graph the first download does not hold, asked for at once: found by measure-ui.js's own import,
+// it was a second round trip after it.)
+if ((src || tour || lists.length) && !poster) for (const m of [import('./measure-ui.js'), import('./measure-geom.js')]) m.catch(() => {});

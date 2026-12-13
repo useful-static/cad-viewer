@@ -7637,7 +7637,9 @@ const MEASURE_IDLE = {
   geometry: () => { throw new Error('Measure is not loaded'); },
 };
 app.measure = MEASURE_IDLE;
-const measureTool = once(() => import('./measure-ui.js').then(({ createMeasure }) => {
+// (measure-geom.js, the one module of its graph the first download does not hold, asked for beside
+// it: found by measure-ui.js's own import, it was a second round trip -- js/early.js does the same)
+const measureTool = once(() => Promise.all([import('./measure-ui.js'), import('./measure-geom.js')]).then(([{ createMeasure }]) => {
   app.measure = createMeasure({
     $, view: measureView, sectionPlane,
     // whether a body is closed (the facts, as the cut fill reads them): only a closed one shows a cut face
