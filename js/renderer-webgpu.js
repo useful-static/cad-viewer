@@ -361,6 +361,10 @@ export class WebGPURenderer {
     // device.lost itself for a moment (one timer tick did not always see it)
     // and refuse the device, so the caller falls back to WebGL instead of
     // adopting a dead renderer.
+    // opts.checkLost false (a page's first renderer): not waited for. The wait was 100 ms of every
+    // first start; a device lost by adoption is reported there (main.js adoptRenderer), and the
+    // recovery that follows creates with the wait, so a GPU that keeps losing it still ends on WebGL.
+    if (opts.checkLost === false) return r;
     const lostEarly = await Promise.race([device.lost.then(() => true),
       new Promise((res) => setTimeout(() => res(false), LOST_AT_CREATION_MS))]);
     if (lostEarly || r.lost) throw new Error('WebGPU device was lost at creation');

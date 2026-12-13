@@ -397,6 +397,18 @@ await test('WebGPU create: a hardware adapter gives a WebGPURenderer on a "webgp
   assert.ok(await WebGPURenderer.create(ok.canvas, { allowSoftware: true }) instanceof WebGPURenderer);
   const lost = fakeGPU({ lostEarly: true });
   await assert.rejects(WebGPURenderer.create(lost.canvas), { message: 'WebGPU device was lost at creation' });
+  // a page's first renderer is not held for that check (lever 13): it comes back at once, and its
+  // loss is seen by isLost(), which main.js adoptRenderer reports as a loss before adoption
+  const first = fakeGPU({ lostEarly: true });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const t0 = performance.now();
+    const r = await WebGPURenderer.create(first.canvas, { checkLost: false });
+    assert.ok(performance.now() - t0 < 50, 'not held 100 ms');
+    await new Promise((res) => setTimeout(res, 0));
+    assert.equal(r.isLost(), true, 'its early loss is seen');
+  } finally { console.warn = warn; }
 });
 
 // (r113 M2 renderer-webgpu-R3: a device lost after creation set no flag and called no onlost)

@@ -515,7 +515,9 @@ async function makeRenderer() {
       let r;
       if (name === 'webgpu' || name === 'webgpu-software') {
         const { WebGPURenderer } = await import('./renderer-webgpu.js');
-        r = await WebGPURenderer.create(canvas, { allowSoftware: name === 'webgpu-software' || forced === 'webgpu' });
+        // (the first renderer is not held 100 ms for a loss at creation: adoptRenderer reports one,
+        // and a recovery's renderer is held, so a GPU that keeps losing it falls back to WebGL)
+        r = await WebGPURenderer.create(canvas, { allowSoftware: name === 'webgpu-software' || forced === 'webgpu', checkLost: recovering });
       } else {
         // ?gl-without=instancing,float,vtf,uint: act as a WebGL GPU without
         // those (the fallbacks' tests; SwiftShader has them all)
