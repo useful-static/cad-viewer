@@ -87,7 +87,9 @@ await test('the converter fetched ahead is the files step-worker.js loads, each 
   assert.match(worker, /fetch\(`\$\{VENDOR\}occt-import-js\.wasm`\)/);
   const asked = [];
   let read = 0, fail = true;
-  const fake = async (u) => {
+  const fake = async (u, init) => {
+    // (the cache asked first: this arm's has nothing)
+    if (init?.cache === 'only-if-cached') { assert.equal(init.mode, 'same-origin'); throw new TypeError('not cached'); }
     asked.push(u.split('/').slice(-2).join('/'));
     if (fail) return new Response('no', { status: 503 });
     return new Response(new ReadableStream({ pull(c) { if (read++ < 3) c.enqueue(new Uint8Array(4)); else c.close(); } }));
@@ -98,6 +100,16 @@ await test('the converter fetched ahead is the files step-worker.js loads, each 
   await warmConverter(true, fake);
   assert.deepEqual(asked, ['mt/occt-import-js.js', 'mt/occt-import-js.wasm', 'mt/occt-import-js.js', 'mt/occt-import-js.wasm'], 'tried again after a failure, then once');
   assert.ok(read >= 3, 'the bodies read to their end');
+  // a build the cache holds: asked of the cache, its body let go unread, nothing downloaded
+  const seen = [];
+  let cancelled = 0;
+  const hit = async (u, init) => {
+    seen.push(init?.cache || 'network');
+    return { ok: true, body: { cancel: async () => { cancelled++; } } };
+  };
+  await warmConverter(false, hit);
+  assert.deepEqual(seen, ['only-if-cached', 'only-if-cached']);
+  assert.equal(cancelled, 2);
 });
 
 done();

@@ -52,7 +52,13 @@ export function warmConverter(threads, fetchFn = globalThis.fetch) {
     const rd = r.body.getReader();
     while (!(await rd.read()).done) { /* to the end */ }
   };
-  const p = Promise.all(converterFiles(threads).map((u) => fetchFn(u).then(drain)));
+  // (one the cache holds already is not read again: on a second visit the warm-up read the 12 MB
+  // from the cache beside the worker's own read, and the conversion was 12% slower -- live profile
+  // 2026-12-13. Asked of the cache alone first; only a miss is downloaded.)
+  const cached = (u) => fetchFn(u, { cache: 'only-if-cached', mode: 'same-origin' })
+    .then((r) => { if (!r.ok) return false; r.body?.cancel?.().catch(() => {}); return true; }, () => false);
+  const one = (u) => cached(u).then((hit) => (hit ? null : fetchFn(u).then(drain)));
+  const p = Promise.all(converterFiles(threads).map(one));
   p.catch(() => { warmed.delete(threads); });
   warmed.set(threads, p);
   return p;
