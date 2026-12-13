@@ -101,6 +101,8 @@ const LOAD_RULES = 'function loadOpens() {\n' + line('  if (!app.startingAdd) { 
   // the harness's copy, which a mutant taking the wait out of main.js passed: r64 A4 -- with the
   // re-read stood in for: the same file loaded again, the load's rules run, then read in the unit)
   + 'function endTour() { app.tour = null; tourEnded(); }\n'
+  // (the tour player, js/tour-ui.js, which readTour downloads beside the tour: here at once)
+  + 'const tourTool = () => Promise.resolve();\n'
   + 'async function meshFromSource(s, unit, seq) { return fakeReread(s, unit, seq, { stale, setStatus, readyText, loadShown, entryShown, setUnitRead, unitRow }); }\n'
   // (the reading is on the scene as loadBuffer makes it, so its one syncUnitParam keeps the asked
   // unit in place -- it dropped ?unit= and put it back after, at the address's end: r117 M3)
@@ -114,7 +116,7 @@ const BODY = line('let saySeq = 0') + line('let listPick = 0') + LOAD_RULES + [s
   'function guard(p, seq = null) {', 'function beginLoad() {', 'function stale(seq) {', 'function announce(text, beat = false) {', 'function sayNow(text) {',
   'function tell(text, ms = 1500, said = text, firm = false) {', 'function tellReady(words, ms = 6000, firm = false) {', 'function setStatus(s, msg) {', 'function readyText() {',
   'function failApart(msg', 'function showEmpty() {', 'function openFile(f', 'function refusedForSize(f) {', 'function modelUrlIn(search) {',
-  'async function readTour(url) {', 'function listEntry(src) {', 'function listedNow() {', 'function forgetAddressModel() {', 'function dropAddressModel(u) {', 'function syncUnitParam() {', 'function addressUnit(url) {',
+  'async function readTour(url) {', ...(src.includes('async function readTourFile(url) {') ? ['async function readTourFile(url) {'] : []), 'function listEntry(src) {', 'function listedNow() {', 'function forgetAddressModel() {', 'function dropAddressModel(u) {', 'function syncUnitParam() {', 'function addressUnit(url) {',
   src.includes('async function unwindPick(c) {') ? 'async function unwindPick(c) {' : 'async function unwindPick(n, before) {',
   'function setPendingView(search, hash) {', 'function landPendingView() {', 'function startAdd(fn, offset = null, beside = false) {', 'function pickModelFile(files) {',
   'function startUpLoad(url) {', 'function openStart(src) {', 'function rewriteReady(change) {', 'function tourOver() {', 'function tourReadyNote() {',

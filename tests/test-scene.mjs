@@ -541,7 +541,8 @@ await test('File > "Tour: X" (main.js, as written): read while the visitor picks
   assert.deepEqual((await run('error', null)).log, ['in the line: the tour not found (404): A.cadtour.json']);
 });
 await test('an export during a tour writes the visitor\'s own parts and colours, not the step\'s (main.js exportState, as written: r70 Q2)', async () => {
-  const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  // (with js/tour-ui.js, where startTour is)
+  const src = ['../js/main.js', '../js/tour-ui.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   const head = 'const exportState = ';
   const i = src.indexOf(head);
   assert.ok(i > 0, 'main.js has exportState');
@@ -1147,7 +1148,9 @@ await test('a scene\'s edges: only its stale models built, each kept, then the s
     ['not computed: the worker failed: x (open the file again to try again)', 'not computed: Map maximum size exceeded', 'computing…']);
 });
 test('the ready line: the missing faces, the list\'s note, a 2D drawing\'s word, and the shown model\'s missing facts -- every writer of a ready line through readyText (r41 A4, r42 A5, A6, Q5)', () => {
-  const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  // (with js/tour-ui.js, where a tour's start and steps are: first, as main.js keeps a one-line
+  // showTourStep of the same head)
+  const src = ['../js/tour-ui.js', '../js/main.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   const at = src.indexOf('function readyText() {'), body = src.slice(at, src.indexOf('\n}\n', at) + 2);
   const app = { baseMesh: 'm', unmeshedFaces: 0, listNote: '', dxf: null, noFacts: null };
   const readyText = new Function('app', 'fmtInt', `${body}; return readyText;`)(app, (n) => String(n));
@@ -1464,7 +1467,8 @@ await test('Copy view link over a scene with a model added from this device says
   assert.deepEqual(await share(async () => { throw new Error('refused'); }), ['The view link: it leaves out the added model opened from this device']);
 });
 await test('a tour step\'s missing parts: not told in the moment of the start, whatever step is shown then; told after it (r48 Q7, r49 A3, Q2)', async () => {
-  const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  // (js/tour-ui.js first: main.js keeps a one-line showTourStep of the same head)
+  const src = ['../js/tour-ui.js', '../js/main.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   const cut = (head) => { const at = src.indexOf(head); return src.slice(at, src.indexOf('\n}\n', at) + 2); };
   const told = [];
   const app = { tourMissing: ['J5'] };
