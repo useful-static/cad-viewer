@@ -84,3 +84,9 @@ if (tour && !src && !poster && !tour.startsWith('z:') && !(lists.length && model
 // graph the first download does not hold, asked for at once: found by measure-ui.js's own import,
 // it was a second round trip after it.)
 if ((src || tour || lists.length) && !poster) for (const m of [import('./measure-ui.js'), import('./measure-geom.js')]) m.catch(() => {});
+
+// WebGPU's renderer (js/renderer-webgpu.js), asked for here where the browser has WebGPU and the
+// address does not force WebGL: main.js tries WebGPU first, and found by its import the renderer
+// came one round trip after main.js had run (live profile 2026-12-13, on a GPU). Its own imports are
+// in the first download; a failure is main.js's to say.
+if (globalThis.navigator?.gpu && !/^webgl/.test(params.get('backend') || '')) import('./renderer-webgpu.js').catch(() => {});
