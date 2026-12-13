@@ -11,11 +11,11 @@ import { stepProducts } from './step-meta.js';
 import { cacheAvailable, cacheClear, cacheDelete, cacheGet, cacheKey, cacheList, cachePut } from './mesh-cache.js';
 import { PALETTES, bodyColours, hexToRgb, rgbToHex, schemeColours } from './palettes.js';
 import { READ_TIMEOUT_MS, answeredFrom, entryByName, fetchModelLists, isRelative, isTimeout, listedUrlFrom, modelNameFrom, modelUrlFrom, posterAsked, readCapped, timedFetch } from './model-list.js';
-import { earlyFetch, earlyLists, releaseEarly } from './early-fetch.js';
+import { earlyFetch, earlyLists, hasEarly, releaseEarly } from './early-fetch.js';
 import { camDir, camUp, eyeOf, fitBox, fitDistance, levelOrbitBy, nearFar, orbitBy, panBy, pinchStep, qAxis, qFromBasis, qMul, qNorm, qRotate, quatFromView, refitForAspect, sphereOf, turnAbout, zoomAt, zoomBy } from './camera.js';
 import { DEFAULT_ORIENT, PORTRAIT, VIEWS as VIEW_ROWS, VIEW_PRESETS, Z_UP_ORIENT, isoView, orientOrNull, orientQuat, orientRoles, orientTurn, orientUp } from './orient.js';
 import { deviceFactor, forecast, forecastDone, forecastTotal, percentKnown, rateText, stepOf, timeLeft } from './import-progress.js';
-import { browserEnv, useThreads } from './converter-choice.js';
+import { browserEnv, useThreads, warmConverter } from './converter-choice.js';
 import { DISPLAY_UNITS, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum, fmtUnconverted, fmtVolume, headerUnitWord, unconvertedBack, unconvertedNum, unconvertedWord, unitSaid, unitWord } from './units.js';
 import { bodyTable, edgeInstances, silhouetteInstances, FACTS_RULE, SILHOUETTE_CAP, overSilhouetteCap, flagsSaid, factsCurrent, momentaryFailure } from './edges.js';
 import { MAX_NOTES, bodyKeys, decodeView, encodeView, resolveBodies, roundCamera, roundFraction, roundNotePoint } from './view-link.js';
@@ -1967,7 +1967,8 @@ async function readTour(url) {
   try { abs = fileUrl(new URL(url, location.href).href); } catch { return { error: `"${url}" is not a URL` }; }
   let text, from = abs;
   try {
-    const r = await timedFetch(abs);
+    // (the address's tour read already by js/early.js, which fetched its model from it: taken once)
+    const r = await (hasEarly(abs) ? earlyFetch(abs) : timedFetch(abs));
     // (each error a verb's clause after "the tour": it read "the tour not JSON: …" -- R108-2)
     if (!r.ok) return { error: `could not be read: ${r.status === 404 ? 'not found' : 'refused'} (${r.status}): ${abs}` };
     // (its model resolves against the URL that answered, as a list's files do: r56 A1)
@@ -6370,6 +6371,9 @@ const crashText = (msg) => (/^(import failed|converter unavailable)/.test(msg ||
 // The multi-core converter where the device can take it (js/converter-choice.js), else, or on a
 // failure, the single-threaded one; a multi-core build that failed to load remembered (r23)
 let threadsUnavailable = false;
+// the converter convert() will run, fetched ahead (js/converter-choice.js warmConverter): a STEP /
+// IGES / BREP address's (loadUrl), or a file being reached for (Open, a drag over the page)
+const warmConv = () => { warmConverter(useThreads(browserEnv()) && !threadsUnavailable).catch(() => {}); };
 async function convert(buf, format, seq, name) {
   if (!useThreads(browserEnv()) || threadsUnavailable) return tessellate(buf, format, seq, name, false);
   let why;
@@ -6649,6 +6653,8 @@ async function loadUrl(url) {
   const tf = performance.now();
   app.fetchMs = null;
   const name = fileName(url);
+  // (a STEP / IGES / BREP: its converter downloaded beside it, not after it)
+  if (formatOfName(fileNameOfUrl(url))?.kind === 'cad') warmConv();
   showProgress(`Downloading ${name}`, null, 'connecting…');
   let res;
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
@@ -8333,6 +8339,9 @@ function wireInput() {
   // A drop anywhere on the page loads the file: left to the browser, a drop on
   // the sidebar or header would open or download it and lose the view.
   window.addEventListener('dragover', (e) => e.preventDefault());
+  // (a file on its way: the converter fetched while it is dragged, and while the picker is open)
+  window.addEventListener('dragenter', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) warmConv(); });
+  $('open').addEventListener('click', warmConv);
   stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('drop'); });
   // dragleave also fires when the pointer moves onto a child (the cards):
   // only leaving the view itself ends the drag highlight

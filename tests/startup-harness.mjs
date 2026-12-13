@@ -388,7 +388,7 @@ export async function runStart(c) {
     'fetchFailedText', 'fakeLoad', 'startTourIn', 'syncModelList', 'showProgress', 'syncMenuButtons', 'setEmbedActive', 'applyView', 'decodeView',
     'orientOrNull', 'isCompanion', 'gaveUp', 'console', 'modelUrlFrom', 'modelNameFrom', 'earlyLists', 'posterAsked', 'timedFetch', 'releaseEarly',
     'isRelative', 'listedUrlFrom', 'isTimeout', 'answeredFrom', 'history', 'closeMenus', 'tourParts', 'syncTreeChecks', 'pushState', 'updateButtons',
-    'viewChanged', 'shownLacksGpu', 'MM_PER', 'tourEnded', 'fakeReread', 'zipModel', 'unitSaid',
+    'viewChanged', 'shownLacksGpu', 'MM_PER', 'tourEnded', 'fakeReread', 'zipModel', 'unitSaid', 'hasEarly', 'earlyFetch',
     `${BODY}; function wireCancel() { ${CANCEL} }
     return { startFromUrl, viewIn3D, addPicked, earlyPick, openFile, openListed, wireHistory, entryShown, wireCancel, listedNow, setMeshUnit, unitNow: () => unitRead };`)(
     app, (id) => dom[id], (t) => o.shown.push(t), new Set(['loading', 'tessellating']), (f) => frames.push(f), (n) => String(n), 'IDLE', 2 * 2 ** 30, params,
@@ -401,7 +401,9 @@ export async function runStart(c) {
     // (a view: the fragment's own text, so which one landed is seen)
     (v) => { o.views++; o.events.push(`view ${v}`); }, (s) => s, orientOrNull, isCompanion, null, { error() {} }, modelUrlFrom, modelNameFrom, earlyListsOf,
     posterAsked, fetchFake, () => { o.released++; return 0; }, isRelative, listedUrlFrom, isTimeout, answeredFrom,
-    history, () => {}, () => ({ ids: ['hidden-part'] }), () => {}, () => {}, () => {}, () => { o.events.push('hide'); }, () => false, MM_PER, () => o.events.push('tour-end'), fakeReread, zipModel, unitSaid); // (pickModelFile's choice: r80 A3)
+    history, () => {}, () => ({ ids: ['hidden-part'] }), () => {}, () => {}, () => {}, () => { o.events.push('hide'); }, () => false, MM_PER, () => o.events.push('tour-end'), fakeReread, zipModel, unitSaid,
+    // (the tour's early read: the harness's network is fetchFake alone, every read main.js's own)
+    () => false, fetchFake); // (pickModelFile's choice: r80 A3)
   try {
     if (typeof run.wireHistory === 'function') run.wireHistory();
     run.wireCancel();

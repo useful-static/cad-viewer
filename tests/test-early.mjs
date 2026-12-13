@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { test, done } from './harness.mjs';
-import { earlyFetch, earlyLists } from '../js/early-fetch.js';
+import { earlyFetch, earlyLists, hasEarly } from '../js/early-fetch.js';
 
 const SITE = 'https://site.example/v/';
 const LIST = JSON.stringify({ 'a.stl': 'A', 'b.stl': { name: 'B', id: 'bee' } });
@@ -48,7 +48,8 @@ await test('the model the address opens is fetched at once: ?src=, a list\'s ?mo
 await test('nothing is fetched behind an embed\'s poster, nor a list\'s first beside a ?tour= (its own model opens)', async () => {
   assert.deepEqual(await runAndTake('embed=1&src=a.stl&poster=p.png'), []);
   assert.deepEqual(await runAndTake('embed=1&list=l.json&model=bee&poster=p.png'), []);
-  assert.deepEqual(await runAndTake('list=l.json&tour=t.json'), []);
+  // (the tour itself is read -- its own model is the one opened -- the list's first is not fetched)
+  assert.deepEqual(await runAndTake('list=l.json&tour=t.json'), [`${SITE}t.json`]);
   assert.deepEqual(await runAndTake(''), []);
 });
 
@@ -70,8 +71,42 @@ await test('?sample=drawing and ?sample=1 are written as the sample\'s ?src= and
   await import(`../js/early.js?case=${++n}`);
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(seen, ['/v/?tour=samples%2Fsample-case.cadtour.json']);
-  assert.deepEqual(asked, [], 'a tour\'s model is main.js\'s to open');
+  // (the tour read at once; this arm's fetch answers it with no JSON, so no model follows)
+  assert.deepEqual(asked, [`${SITE}samples/sample-case.cadtour.json`]);
+  await earlyFetch(`${SITE}samples/sample-case.cadtour.json`);
   delete globalThis.history;
+});
+
+await test('a ?tour= is read at once and the model it names fetched from it, before main.js runs; main.js takes the tour\'s read whole (live profile 2026-12-13)', async () => {
+  const held = globalThis.fetch;
+  const TOUR = JSON.stringify({ cadtour: 1, model: 'm/case.cadmesh', steps: [{ title: 'one' }] });
+  globalThis.fetch = async (u) => {
+    asked.push(String(u));
+    // (answered from where it lives: the model resolves against the URL that answered, as main.js's read)
+    if (String(u).endsWith('t.json')) { const r = new Response(TOUR, { status: 200 }); Object.defineProperty(r, 'url', { value: 'https://cdn.example/x/t.json' }); return r; }
+    return String(u).endsWith('l.json') ? new Response(LIST, { status: 200 }) : new Response('x', { status: 200 });
+  };
+  try {
+    assert.deepEqual(await run('tour=t.json'), [`${SITE}t.json`, 'https://cdn.example/x/m/case.cadmesh']);
+    asked = [];
+    assert.ok(hasEarly(`${SITE}t.json`), 'the tour\'s read waits for main.js');
+    const r = await earlyFetch(`${SITE}t.json`);
+    assert.equal(await r.text(), TOUR, 'its copy whole, the early read having read its own');
+    assert.ok(!hasEarly(`${SITE}t.json`), 'taken once');
+    await earlyFetch('https://cdn.example/x/m/case.cadmesh');
+    assert.deepEqual(asked, [], 'neither fetched twice');
+    // (not beside a ?src= -- that opens instead -- nor behind a poster, nor for a list's named model,
+    // nor for a tour carried in the link)
+    assert.deepEqual(await runAndTake('tour=t.json&src=a.stl'), ['a.stl']);
+    assert.deepEqual(await runAndTake('embed=1&tour=t.json&poster=p.png'), []);
+    assert.deepEqual(await runAndTake('list=l.json&model=bee&tour=t.json'), [`${SITE}b.stl`]);
+    assert.deepEqual(await runAndTake('tour=z:abc'), []);
+    // (a tour that is not there: read, nothing more -- main.js's read says why)
+    globalThis.fetch = async (u) => { asked.push(String(u)); return new Response('no', { status: 404 }); };
+    assert.deepEqual(await runAndTake('tour=t.json'), [`${SITE}t.json`]);
+  } finally {
+    globalThis.fetch = held;
+  }
 });
 
 await test('a full-URL ?src= beside a ?list= is fetched at once, not after the list answers (r53 A1)', async () => {

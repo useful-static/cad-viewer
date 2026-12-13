@@ -4,11 +4,15 @@
 // began only at 20 s, after every module and the GPU; its URL is known as soon as the list is read,
 // or at once for a full-URL ?src=. Which model the address names, and whether a poster holds it
 // back, are js/model-list.js modelUrlFrom / modelNameFrom / posterAsked: the rules main.js reads the
-// address by. A tour's own model is not fetched here (the tour must be read first: main.js opens it).
+// address by. A ?tour= with no ?src= is read here too, and the model it names fetched (main.js opens
+// the tour's own model then): its read handed to main.js's (readTour). The sample (?sample=1, a tour)
+// waited for every module before its tour was asked for, then for the tour before its model was:
+// 450 ms of its 1.5 s on a 4G link (tests/live-profile.py, 2026-12-13).
 
-import { fetchModelLists, modelNameFrom, modelUrlFrom, posterAsked, timedFetch } from './model-list.js';
-import { directFor } from './open-url.js';
-import { setEarlyLists, startEarly } from './early-fetch.js';
+import { answeredFrom, fetchModelLists, modelNameFrom, modelUrlFrom, posterAsked, readCapped, timedFetch } from './model-list.js';
+import { directFor, fileUrl } from './open-url.js';
+import { setEarlyLists, shareEarly, startEarly } from './early-fetch.js';
+import { MAX_TOUR_BYTES, parseTour } from './tour.js';
 
 // ?sample=1 (the sample model, with its tour) and ?sample=drawing (the sample drawing): the address
 // the Sample buttons and the help pages use, written as the viewer's own ?tour= / ?src= before this
@@ -53,4 +57,22 @@ if (lists.length) {
   }
 } else {
   fetchModel(src);
+}
+
+// the tour the address plays, read as main.js reads it (readTour: the file a share page names, its
+// model resolved against the URL that answered), when its own model is the one the page opens: no
+// ?src=, no poster (a tour carried in the link itself, z:…, is main.js's: no download)
+// (a list's model named beside it opens instead: main.js's src, modelNameFrom)
+const tour = params.get('tour');
+if (tour && !src && !poster && !tour.startsWith('z:') && !(lists.length && modelNameFrom(params, lists))) {
+  let abs = null;
+  try { abs = fileUrl(new URL(tour, location.href).href); } catch { /* not a URL: main.js says so */ }
+  const read = abs && shareEarly(abs);
+  if (read) {
+    read.then(async (r) => {
+      if (!r.ok) return;
+      const t = parseTour(await readCapped(r, MAX_TOUR_BYTES), answeredFrom(r, abs));
+      fetchModel(t.model);
+    }).catch(() => { /* a tour that cannot be read: main.js's read says why */ });
+  }
 }

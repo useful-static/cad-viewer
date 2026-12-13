@@ -2162,10 +2162,12 @@ await test('loadUrl takes the model\'s early download and readLists the early re
   const el = () => ({ hidden: false, textContent: '' });
   const f = new Function('app', '$', 'setStatus', 'announce', 'fileName', 'showProgress', 'directFor', 'earlyFetch', 'fetchFailedText', 'isRelative',
     'MAX_FILE_BYTES', 'oversizeText', 'rateText', 'mb', 'loadAny', 'location', 'earlyLists', 'fetchModelLists', 'timedFetch', 'fillModelList', 'listsRead', 'startUpLoad', 'mbSoFar', 'percentKnown',
+    'formatOfName', 'fileNameOfUrl', 'warmConv',
     `const READ_TIMEOUT_MS = 20000; const webPage = () => null;\n${cut('function beginLoad() {')}${cut('function stale(seq) {')}${cut('async function loadUrl(url) {')}${cut('async function readLists(lists, openFirst) {')}; return { loadUrl, readLists };`)(
     app, () => el(), () => {}, () => {}, (u) => u.split('/').pop(), () => {}, (u) => ({ url: u }), ef.earlyFetch, async () => 'x', isRelative,
     2 ** 31, (n) => n, () => '', () => '0', async (buf, name) => { got.push([name, buf.byteLength]); }, loc,
-    ef.earlyLists, fetchModelLists, (u) => fetch(u), (e) => { app.listEntries = e; }, () => false, async () => {}, () => '0', (await import('../js/import-progress.js')).percentKnown); // (mbSoFar: r74 A10; percentKnown: r85 Q4)
+    ef.earlyLists, fetchModelLists, (u) => fetch(u), (e) => { app.listEntries = e; }, () => false, async () => {}, () => '0', (await import('../js/import-progress.js')).percentKnown, // (mbSoFar: r74 A10; percentKnown: r85 Q4)
+    (await import('../js/formats.js')).formatOfName, (await import('../js/formats.js')).fileNameOfUrl, () => {});
   // (the early ones, as js/early.js starts them)
   ef.startEarly('https://s.example/a.stl');
   ef.setEarlyLists(['l.json'], fetchModelLists(['l.json'], 'https://s.example/', (u) => fetch(u)));

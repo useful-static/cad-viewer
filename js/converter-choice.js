@@ -31,6 +31,33 @@ export function useThreads(env) {
 }
 
 // The environment of this page or worker.
+// The converter's files for a build, as js/step-worker.js loads them (its vendorDir): the script and
+// its WebAssembly (12 MB; 3.9 MB as served, compressed)
+export const converterFiles = (threads) => ['occt-import-js.js', 'occt-import-js.wasm']
+  .map((f) => new URL(`../vendor/occt-import-js/${threads ? 'mt/' : ''}${f}`, import.meta.url).href);
+
+// The converter fetched ahead of its first conversion, into the browser's cache (and the service
+// worker's), so the worker reads it from there: once a STEP / IGES / BREP file is on its way (an
+// address naming one: its download and the converter's side by side), or the visitor reaches for a
+// file (Open, a file dragged over the page). A first conversion began by downloading the converter,
+// after the model's own download (tests/live-profile.py, 2026-12-13). Each build once; a failed
+// warm-up is forgotten (the conversion fetches it itself, and says why it cannot).
+const warmed = new Map(); // threads -> Promise
+export function warmConverter(threads, fetchFn = globalThis.fetch) {
+  if (warmed.has(threads)) return warmed.get(threads);
+  const drain = async (r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    // (read to its end and let go: the cache keeps it, this page holds no 12 MB copy)
+    if (!r.body?.getReader) { await r.arrayBuffer(); return; }
+    const rd = r.body.getReader();
+    while (!(await rd.read()).done) { /* to the end */ }
+  };
+  const p = Promise.all(converterFiles(threads).map((u) => fetchFn(u).then(drain)));
+  p.catch(() => { warmed.delete(threads); });
+  warmed.set(threads, p);
+  return p;
+}
+
 export const browserEnv = (g = globalThis) => ({
   isolated: !!g.crossOriginIsolated,
   cores: g.navigator?.hardwareConcurrency,

@@ -97,7 +97,10 @@ test('the first phase: none of the format readers or the 2D view is in main.js\'
   // and the catalogues loaded only for a language other than English
   // 1059.9 KB after the code's words translated, code: js/lang.js t() (its matching of a built
   // sentence to a key with blanks) and main.js's lookups -- the catalogues still loaded only when asked
-  assert.ok(bytes < 1062e3, `first phase ${bytes} bytes in ${first.size} modules`);
+  // 1063.2 KB after the start-up profile, code: js/early.js's read of a ?tour= (its model fetched
+  // before main.js runs) and the converter fetched ahead (js/converter-choice.js warmConverter) --
+  // each saving a wait on the network a first visit had (tests/live-profile.py)
+  assert.ok(bytes < 1066e3, `first phase ${bytes} bytes in ${first.size} modules`);
 });
 
 test('each one held back is loaded by main.js when a file needs it', () => {

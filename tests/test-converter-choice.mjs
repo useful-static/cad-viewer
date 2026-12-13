@@ -4,7 +4,8 @@
 //   node tests/test-converter-choice.mjs   (exit 0 = all pass)
 
 import assert from 'node:assert/strict';
-import { browserEnv, useThreads } from '../js/converter-choice.js';
+import { readFileSync } from 'node:fs';
+import { browserEnv, converterFiles, useThreads, warmConverter } from '../js/converter-choice.js';
 import { THREADED_MESH, forecast } from '../js/import-progress.js';
 
 import { test, done } from './harness.mjs';
@@ -73,6 +74,30 @@ test('the multi-core forecast shortens meshing only', () => {
   assert.ok(Math.abs(mt.mesh - one.mesh * THREADED_MESH) < 1e-9);
   const g = { bytes: 5e6, step: false };
   assert.ok(Math.abs(forecast(g, true).mesh - forecast(g).mesh * THREADED_MESH) < 1e-9, 'and for a file with only its size');
+});
+
+await test('the converter fetched ahead is the files step-worker.js loads, each build once, read to its end, a failure forgotten (live profile 2026-12-13)', async () => {
+  const here = (p) => new URL(p, new URL('../js/', import.meta.url)).href;
+  assert.deepEqual(converterFiles(true), [here('../vendor/occt-import-js/mt/occt-import-js.js'), here('../vendor/occt-import-js/mt/occt-import-js.wasm')]);
+  assert.deepEqual(converterFiles(false), [here('../vendor/occt-import-js/occt-import-js.js'), here('../vendor/occt-import-js/occt-import-js.wasm')]);
+  // (the worker's own rule, read from it: the same directory and names)
+  const worker = readFileSync(new URL('../js/step-worker.js', import.meta.url), 'utf8');
+  assert.match(worker, /new URL\(`\.\.\/vendor\/occt-import-js\/\$\{threads \? 'mt\/' : ''\}`, self\.location\.href\)/);
+  assert.match(worker, /importScripts\(`\$\{VENDOR\}occt-import-js\.js`\)/);
+  assert.match(worker, /fetch\(`\$\{VENDOR\}occt-import-js\.wasm`\)/);
+  const asked = [];
+  let read = 0, fail = true;
+  const fake = async (u) => {
+    asked.push(u.split('/').slice(-2).join('/'));
+    if (fail) return new Response('no', { status: 503 });
+    return new Response(new ReadableStream({ pull(c) { if (read++ < 3) c.enqueue(new Uint8Array(4)); else c.close(); } }));
+  };
+  await assert.rejects(warmConverter(true, fake), /503/);
+  fail = false;
+  await warmConverter(true, fake);
+  await warmConverter(true, fake);
+  assert.deepEqual(asked, ['mt/occt-import-js.js', 'mt/occt-import-js.wasm', 'mt/occt-import-js.js', 'mt/occt-import-js.wasm'], 'tried again after a failure, then once');
+  assert.ok(read >= 3, 'the bodies read to their end');
 });
 
 done();

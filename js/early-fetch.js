@@ -17,6 +17,22 @@ export function startEarly(url) {
   early.set(url, p);
 }
 
+// Start fetching url now and read it here too (a tour: the model it names is fetched from it before
+// main.js runs): what is returned is this module's own answer, and main.js takes a copy of it (made
+// before this module's read, so both have the whole body). Null when url is already on its way.
+export function shareEarly(url) {
+  if (early.has(url)) return null;
+  const p = fetch(url);
+  const copy = p.then((r) => r.clone());
+  p.catch(() => { /* as startEarly's */ });
+  copy.catch(() => {});
+  early.set(url, copy);
+  return p;
+}
+
+// Whether a download of url was started early and not yet taken
+export const hasEarly = (url) => early.has(url);
+
 // A fetch of url: the one started early, once, else a fetch now. (The early one has no signal of the
 // caller's: a Cancel or a newer load ends it by cancelling its body's reader, as the caller's own
 // read loop does when its load is stale.)
