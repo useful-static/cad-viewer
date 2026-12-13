@@ -11,3 +11,5 @@ stp2mesh.mjs
 tests
 models
 .export-manifest.json
+brotli-wasm.mjs
+worker.js

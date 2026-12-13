@@ -3,14 +3,20 @@
   // Build: ./build-site.sh runs ./fetch-deps.sh (the OpenCascade WASM into vendor/, not in
   // git) and converts the sample to samples/sample-case.cadmesh (a binary, not in git);
   // --serve then takes the comments out of the served js/*.js (strip-comments.mjs: the
-  // repo keeps them). Deployed after a push from a clean export of the pushed commit, which
+  // repo keeps them) and writes the converter's WASM brotli 11 compressed beside it
+  // (brotli-wasm.mjs). Deployed after a push from a clean export of the pushed commit, which
   // runs the build command, then uploads the root minus .assetsignore.
+  // worker.js runs for /vendor/* alone: it sends a .wasm's stored .br to a browser that
+  // accepts br; every other request is a static asset, served without it.
   "name": "cad-viewer",
+  "main": "worker.js",
   "compatibility_date": "2026-10-24",
   "build": {
     "command": "./build-site.sh --serve"
   },
   "assets": {
-    "directory": "."
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/vendor/*"]
   }
 }

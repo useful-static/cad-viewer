@@ -1,5 +1,6 @@
 {
-"build-site.sh": "d16bff2edcb4d221b484a9a78ef66c5c170e131f9260379dd5045b952e5e9f61",
+"brotli-wasm.mjs": "26fe220e2b71f843aa97a3823ab840c16fbd94a65f05da34053408ee4b02b21f",
+"build-site.sh": "ff1f00fb16478c68f2f289b0c5ff310befd30d3c690a7c89bfbbe4edb9eb3323",
 "cadmesh-export.mjs": "722d6c1ee6bbf5b60715d0b6bf299d31e14428bfb546f3b1ec7a327be5ce283a",
 "check.html": "942c5661b558dc633c4024ad0c187957e5396a1da9e0fa665823295188c1ae4e",
 "dwg-check.mjs": "92d8fe0d9632b93b9f94ec4d9552e3bbc4d160f90f46c552dfeef1b27da7cf48",
@@ -198,10 +199,12 @@
 "tests/test-tour.mjs": "a212ab24ca62c234b3a2a7610e6d7672561823e4ac3a6952ec1d2c0ecec455f4",
 "tests/test-units.mjs": "d0d50ef9a8a92f980e7239fee3cdabc93994a38a0208d5373ce0f66b35740e6a",
 "tests/test-view-link.mjs": "5278bf9b449cd095c169f7b788d1351907c58a14068e6c9f19eb7c2d56293a41",
+"tests/test-worker.mjs": "0af89239effefd81b1c883af91fbdce2a4cd2294930ac002c3da5db061d83568",
 "tests/test-zip-format.mjs": "79431c1f36f7ad84dea197b6d1eb40a80e5d5d26b27043b0190add94e5d08bcd",
 "tests/validate-dwg-versions.mjs": "17c1fb0644c5654e8499668ca68083e09d6ff1e05f4a418a2b70454a3c7250eb",
 "tests/validate-dwg.mjs": "0b64d53363e909fddee2e31ef626b64d9a2a13c6962cec0ff49d4a73dfef350d",
 "tests/webgpu-offscreen.html": "8cd6460a2ef28d77e60ad8d29ae0f01cfd074fc43e9ed01e38d5510ec1e2588e",
 "theme.css": "0d59712f313bb1fdbab9f7a83f7f9512c991a713dc8c244cca5e158c45ff965b",
-"theme.js": "00e1955d28875c91ba6b6586d0321da3ce990afe3263329eedc589a373ea396f"
+"theme.js": "00e1955d28875c91ba6b6586d0321da3ce990afe3263329eedc589a373ea396f",
+"worker.js": "f3f78a5730219f4e0ff36153b837acf79f120db944ee11832980d32fbea8e949"
 }

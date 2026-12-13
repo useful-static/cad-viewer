@@ -30,8 +30,10 @@ usage: $(basename "$0") [--serve] [--help]
 
   --serve  also strip the comments from js/*.js (strip-comments.mjs): the deploy's
            build, in its clean export only -- refused in a git checkout, whose
-           sources would lose their comments -- and stamp sw.js with a hash of
-           the served files (its BUILD: cache first for that build)
+           sources would lose their comments -- write the converter's WASM
+           brotli 11 compressed beside it (brotli-wasm.mjs, served by worker.js),
+           and stamp sw.js with a hash of the served files (its BUILD: cache first
+           for that build)
 USAGE
 	exit 2
 }
@@ -61,6 +63,17 @@ serve::stamp() {
 	log "sw.js: build ${hash}"
 }
 
+# The converter's WASM sent brotli 11 compressed: X.wasm.br beside each X.wasm, which worker.js
+# serves to a browser that accepts br (2,800,863 bytes where Cloudflare's own compression sends
+# 3,925,269). Before the stamp, so the build's name covers them.
+serve::brotli() {
+	local w
+	for w in "${HERE}"/vendor/occt-import-js/occt-import-js.wasm "${HERE}"/vendor/occt-import-js/mt/occt-import-js.wasm; do
+		[ -f "${w}" ] || die "${w} is missing (fetch-deps.sh stages it)"
+	done
+	node "${HERE}/brotli-wasm.mjs" "${HERE}"/vendor/occt-import-js/occt-import-js.wasm "${HERE}"/vendor/occt-import-js/mt/occt-import-js.wasm
+}
+
 # --- Sample ----------------------------------------------------------------
 sample::convert() {
 	[ -f "${SAMPLE_STEP}" ] || die "${SAMPLE_STEP} is missing (samples/gen-sample.py writes it)"
@@ -85,7 +98,7 @@ main() {
 	fi
 	"${HERE}/fetch-deps.sh"
 	sample::convert
-	if [ "${serve}" = 1 ]; then serve::strip; serve::stamp; fi
+	if [ "${serve}" = 1 ]; then serve::strip; serve::brotli; serve::stamp; fi
 }
 
 main "$@"
