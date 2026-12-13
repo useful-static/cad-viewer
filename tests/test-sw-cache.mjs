@@ -38,7 +38,7 @@ function world() {
     async match(k) { for (const m of stores.values()) { const r = m.get(keyOf(k)); if (r) return r.clone(); } return undefined; },
   };
   const net = {
-    build: 'A', online: true, asked: [],
+    build: 'A', online: true, asked: [], now: 1e12,
     async fetch(q) {
       const url = typeof q === 'string' ? new URL(q, BASE).href : q.url;
       if (!net.online) throw new TypeError('Failed to fetch');
@@ -66,7 +66,9 @@ function world() {
     };
     const src = build === 'dev' ? SRC : SRC.replace("const BUILD = 'dev';", `const BUILD = '${build}';`);
     assert.ok(build === 'dev' || src !== SRC, 'sw.js has the line build-site.sh stamps');
-    new Function('self', 'caches', 'fetch', 'Request', 'Response', src)(self, caches, net.fetch, Req, Response);
+    // (its clock the world's: a pin is kept a minute before its page is listed)
+    const clock = { now: () => net.now };
+    new Function('self', 'caches', 'fetch', 'Request', 'Response', 'Date', src)(self, caches, net.fetch, Req, Response, clock);
     const life = async (type) => { const w = []; on[type]({ waitUntil: (p) => w.push(p) }); await Promise.all(w); };
     // a request as the browser hands it to the worker -> the body's text
     const get = async (path, { client = '', becomes = '', mode = 'cors', destination = '' } = {}) => {
@@ -81,9 +83,11 @@ function world() {
     return { install: () => life('install'), activate: () => life('activate'), get };
   }
   // a page opened: its navigation, then the files it loads
+  // (listed among the clients only once its navigation is answered, as Chromium lists it: a pin
+  // dropped for its page being unlisted then was the page left unpinned)
   const visit = async (w, id, files) => {
-    open.add(id);
     const page = await w.get('index.html?src=x.stp', { becomes: id, mode: 'navigate', destination: 'document' });
+    open.add(id);
     const got = [page];
     for (const f of files) got.push(await w.get(f, { client: id }));
     return got;
@@ -145,6 +149,7 @@ await test('the old build\'s cache goes once no open page began on it; the conve
   const builds = () => [...W.stores.keys()].filter((k) => k.startsWith('cadv-app-')).map((k) => k.split('-')[2]).sort();
   assert.deepEqual(builds(), ['A1', 'B1'], 'kept for the page still open on it');
   W.open.delete('p1');
+  W.net.now += 61e3; // (past a pin's minute: p1 is closed, not just not yet listed)
   await W.visit(b, 'p2', []);
   assert.deepEqual(builds(), ['B1'], 'gone with the last page on it');
   W.net.online = false;

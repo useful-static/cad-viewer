@@ -40,27 +40,33 @@ const VENDOR = 'cadv-vendor';
 const PINS = 'cadv-pins';
 const pinKey = (id) => new URL(`__pin/${encodeURIComponent(id)}`, self.location.href).href;
 const pinned = new Map(); // (the same, held while this worker runs: one lookup per page, not per file)
+// (a pin is "<cache name> <ms>": the time it was made)
+const pinCache = (text) => text.split(' ')[0];
 async function pinOf(id) {
   if (!id) return null;
   if (!pinned.has(id)) {
     const r = await (await caches.open(PINS)).match(pinKey(id));
-    pinned.set(id, r ? await r.text() : null);
+    pinned.set(id, r ? pinCache(await r.text()) : null);
   }
   return pinned.get(id);
 }
 async function pin(id, cache) {
   if (!id) return;
   pinned.set(id, cache);
-  await (await caches.open(PINS)).put(pinKey(id), new Response(cache));
+  await (await caches.open(PINS)).put(pinKey(id), new Response(`${cache} ${Date.now()}`));
 }
-// every build cache no open page began with, but this one, deleted; the pins of closed pages too
+// every build cache no open page began with, but this one, deleted; the pins of closed pages too.
+// (a page's pin is made while its navigation is answered, before the browser lists the page among
+// the clients: a pin under a minute old is kept unlisted -- dropped at once, it left the page
+// unpinned, and the next deploy gave it the new build's modules, measured in Chromium 2026-12-13)
 async function prune() {
   const live = new Set((await self.clients.matchAll({ includeUncontrolled: true, type: 'all' })).map((c) => c.id));
   const pins = await caches.open(PINS);
   const keep = new Set([CACHE, VENDOR, PINS]);
   for (const req of await pins.keys()) {
     const id = decodeURIComponent(new URL(req.url).pathname.split('/__pin/')[1] || '');
-    if (live.has(id)) keep.add(await (await pins.match(req)).text());
+    const [cache, at] = (await (await pins.match(req)).text()).split(' ');
+    if (live.has(id) || Date.now() - Number(at) < 60e3) keep.add(cache);
     else { await pins.delete(req); pinned.delete(id); }
   }
   await Promise.all((await caches.keys()).filter((k) => k.startsWith('cadv-') && !keep.has(k)).map((k) => caches.delete(k)));
