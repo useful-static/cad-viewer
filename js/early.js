@@ -76,3 +76,9 @@ if (tour && !src && !poster && !tour.startsWith('z:') && !(lists.length && model
     }).catch(() => { /* a tour that cannot be read: main.js's read says why */ });
   }
 }
+
+// Measure (js/measure-ui.js), downloaded beside main.js where the address opens a model or a
+// drawing: main.js shows neither before Measure is here (its measureReady), and asked for by main.js
+// alone it came after main.js had run, a wait on every such start (live profile 2026-12-13). The
+// same module main.js imports, run once; a failure is main.js's to say.
+if ((src || tour || lists.length) && !poster) import('./measure-ui.js').catch(() => {});
