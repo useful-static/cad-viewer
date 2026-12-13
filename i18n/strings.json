@@ -900,10 +900,10 @@
   "index.html"
  ],
  "Pause (Space)": [
-  "js/tour-ui.js"
+  "js/main.js"
  ],
  "Pause the tour": [
-  "js/tour-ui.js"
+  "js/main.js"
  ],
  "Perspective": [
   "js/main.js"
@@ -931,7 +931,7 @@
  ],
  "Play the tour": [
   "index.html",
-  "js/tour-ui.js"
+  "js/main.js"
  ],
  "Play the tour here, as a visitor will see it": [
   "index.html"
@@ -941,7 +941,7 @@
  ],
  "Play: each step in turn (Space)": [
   "index.html",
-  "js/tour-ui.js"
+  "js/main.js"
  ],
  "Plays": [
   "index.html"
@@ -1744,7 +1744,7 @@
   "js/main.js"
  ],
  "not in this model: {tourMissing}": [
-  "js/tour-ui.js"
+  "js/main.js"
  ],
  "not loaded: {gaveUpWords}": [
   "js/main.js"
@@ -2033,7 +2033,7 @@
   "js/main.js"
  ],
  "the tour has no step \"{only}\"": [
-  "js/tour-ui.js"
+  "js/main.js"
  ],
  "the tour is ready: open its 3D model": [
   "js/main.js"
@@ -2042,7 +2042,7 @@
   "js/main.js"
  ],
  "the tour names parts this model lacks: {missing}": [
-  "js/tour-ui.js"
+  "js/main.js"
  ],
  "the tour {error}": [
   "js/main.js"
@@ -2087,7 +2087,7 @@
   "js/main.js"
  ],
  "tour closed": [
-  "js/tour-ui.js"
+  "js/main.js"
  ],
  "triangles": [
   "js/main.js"

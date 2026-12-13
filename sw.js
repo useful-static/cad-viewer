@@ -15,7 +15,7 @@ const APP_JS = ['ar.js', 'assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.
   'i18n.js', 'import-progress.js', 'lang.js', 'list-check.js', 'main.js', 'mass-props.js', 'mat4.js', 'measure-geom.js', 'measure-ui.js', 'mesh-cache.js', 'mesh-formats.js',
   'model-list.js', 'open-url.js', 'orient.js', 'overlaps-worker.js', 'overlaps.js', 'palettes.js', 'pmi-ui.js', 'prefs.js', 'print-check.js','raycast.js', 'read-file.js', 'read-worker.js', 'selftest.js', 'renderer-webgl.js',
   'renderer-webgpu.js', 'same-place.js', 'scene.js', 'snap-worker.js', 'solid.js', 'source-units.js', 'srgb.js', 'step-features.js', 'step-meta.js', 'step-pmi.js', 'step-text.js', 'step-worker.js',
-  'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour-ui.js','tour.js', 'tri-distance.js', 'units.js', 'usdz.js', 'vec3.js', 'view-aids.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
+  'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour.js', 'tri-distance.js', 'units.js', 'usdz.js', 'vec3.js', 'view-aids.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
 // (and the family's shared files the pages load from the root -- the theme and the site switcher:
 // without theme.js kept, the page offline stopped at main.js's first use of Theme, a dead page)
 const SHELL = ['./', 'index.html', 'check.html', 'favicon.svg', 'manifest.webmanifest', 'theme.js', 'theme.css', 'switcher.js', 'switcher.css',
@@ -65,4 +65,4 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
-// build 414772abcc05: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
+// build aaeedffecdf1: the app's files, hashed by export-public.py (a deploy that changes them changes this file)

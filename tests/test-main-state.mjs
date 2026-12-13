@@ -15,9 +15,7 @@ import { readFileSync } from 'node:fs';
 import { readingScale } from '../js/tour.js';
 import { test, done } from './harness.mjs';
 
-// (with js/tour-ui.js, the tour code main.js loads when a tour first plays, moved there unchanged:
-// first, as main.js keeps one-line functions of some of the same heads)
-const src = ['../js/tour-ui.js', '../js/main.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+const src = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
 // a top-level function, from its head to the first "\n}\n" after it
 const cut = (head) => { const i = src.indexOf(head); if (i < 0) throw new Error(`main.js has no ${head}`); return src.slice(i, src.indexOf('\n}\n', i) + 2); };
 // one line, from its start

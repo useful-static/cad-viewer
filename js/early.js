@@ -84,7 +84,3 @@ if (tour && !src && !poster && !tour.startsWith('z:') && !(lists.length && model
 // graph the first download does not hold, asked for at once: found by measure-ui.js's own import,
 // it was a second round trip after it.)
 if ((src || tour || lists.length) && !poster) for (const m of [import('./measure-ui.js'), import('./measure-geom.js')]) m.catch(() => {});
-// The tour player (js/tour-ui.js) the same way, where the address plays a tour: main.js plays none
-// before it is here (its readTour), with tour-path.js, the one module of its graph the first
-// download does not hold.
-if (tour && !poster) for (const m of [import('./tour-ui.js'), import('./tour-path.js')]) m.catch(() => {});

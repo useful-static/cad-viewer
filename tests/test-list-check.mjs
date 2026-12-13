@@ -1386,8 +1386,7 @@ await test('tourSlug: one rule for the recorder and the page\'s downloads (r76 A
   const { tourSlug } = await import('../js/tour.js');
   assert.deepEqual(['My Tour: Part 2!', '', '---', 'ÉTÉ'].map(tourSlug), ['my-tour-part-2', 'tour', 'tour', 't']);
   const fs = await import('node:fs');
-  // (the page's tour downloads are js/tour-ui.js's, moved from main.js)
-  const main = fs.readFileSync(new URL('../js/tour-ui.js', import.meta.url), 'utf8');
+  const main = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
   assert.match(main, /const slugOf = tourSlug;/);
   assert.match(fs.readFileSync(new URL('../js/tour-recorder.js', import.meta.url), 'utf8'), /tourSlug\(draft\.title\) : base/); // (untitled: its model's name, as saved -- R141-6, R142-5)
 });
