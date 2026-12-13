@@ -2,6 +2,9 @@
  "#": [
   "index.html"
  ],
+ "(a model, not a {what}?)": [
+  "js/tour.js"
+ ],
  "(move a model to try again)": [
   "js/main.js"
  ],
@@ -17,6 +20,9 @@
  ", shown in": [
   "index.html"
  ],
+ "-- last GPU failure: {gpuReason}": [
+  "js/main.js"
+ ],
  "0 results": [
   "index.html"
  ],
@@ -31,6 +37,18 @@
  ],
  "2×": [
   "index.html"
+ ],
+ "3D view of {label}, {meshes} part.": [
+  "js/main.js"
+ ],
+ "3D view of {label}, {meshes} parts.": [
+  "js/main.js"
+ ],
+ "3D view of {label}, {x}, {meshes} part.": [
+  "js/main.js"
+ ],
+ "3D view of {label}, {x}, {meshes} parts.": [
+  "js/main.js"
  ],
  "3D view: no model open": [
   "js/main.js"
@@ -198,6 +216,9 @@
  "Collapse": [
   "js/main.js"
  ],
+ "Collapse {textContent}": [
+  "js/main.js"
+ ],
  "Colour of the selected parts": [
   "index.html"
  ],
@@ -217,6 +238,12 @@
   "index.html"
  ],
  "Compared: the same": [
+  "js/assembly-ui.js"
+ ],
+ "Compared: {diffs} difference": [
+  "js/assembly-ui.js"
+ ],
+ "Compared: {diffs} differences": [
   "js/assembly-ui.js"
  ],
  "Controls, shortcuts and graphics": [
@@ -292,6 +319,9 @@
  "Cut away the other side": [
   "index.html"
  ],
+ "Cut position along {toUpperCase}, in {lenUnit} (Enter puts the cut there)": [
+  "js/main.js"
+ ],
  "Cut the model with a plane; its controls show along the bottom of the view": [
   "index.html"
  ],
@@ -300,6 +330,9 @@
  ],
  "Dark": [
   "index.html"
+ ],
+ "Delete step {x}": [
+  "js/tour-recorder.js"
  ],
  "Delete the conversions saved in this browser": [
   "index.html"
@@ -336,6 +369,9 @@
  ],
  "Download STEP": [
   "index.html"
+ ],
+ "Download {label}": [
+  "js/main.js"
  ],
  "Drag": [
   "index.html"
@@ -408,6 +444,9 @@
   "js/main.js"
  ],
  "Expand": [
+  "js/main.js"
+ ],
+ "Expand {textContent}": [
   "js/main.js"
  ],
  "Explode": [
@@ -525,6 +564,12 @@
  "Holes": [
   "index.html"
  ],
+ "Holes of {x}": [
+  "js/measure-ui.js"
+ ],
+ "Holes of {x} ({list})": [
+  "js/measure-ui.js"
+ ],
  "How far apart": [
   "index.html"
  ],
@@ -539,6 +584,9 @@
  ],
  "Iso": [
   "js/orient.js"
+ ],
+ "Iso view, as the model opened ({key})": [
+  "js/main.js"
  ],
  "Isolate": [
   "index.html"
@@ -682,6 +730,15 @@
  "Move (": [
   "index.html"
  ],
+ "Move step {x} down": [
+  "js/tour-recorder.js"
+ ],
+ "Move step {x} up": [
+  "js/tour-recorder.js"
+ ],
+ "Move {x} along {ax}, in {uw}, from where its file puts it": [
+  "js/main.js"
+ ],
  "Next / previous step": [
   "index.html"
  ],
@@ -705,6 +762,9 @@
  ],
  "No model to show": [
   "js/main.js"
+ ],
+ "No overlaps in {of}": [
+  "js/assembly-ui.js"
  ],
  "No round holes found": [
   "js/measure-ui.js"
@@ -805,7 +865,13 @@
  "PMI": [
   "index.html"
  ],
+ "PMI ({annotations})": [
+  "js/pmi-ui.js"
+ ],
  "PMI table copied": [
+  "js/pmi-ui.js"
+ ],
+ "PMI · {p}": [
   "js/pmi-ui.js"
  ],
  "Paint": [
@@ -870,6 +936,9 @@
  "Play the tour here, as a visitor will see it": [
   "index.html"
  ],
+ "Play the tour “{t}” of this model": [
+  "js/main.js"
+ ],
  "Play: each step in turn (Space)": [
   "index.html",
   "js/main.js"
@@ -877,8 +946,14 @@
  "Plays": [
   "index.html"
  ],
+ "Point at the floor, then tap to set the model down (real size: {mesh})": [
+  "js/ar.js"
+ ],
  "Positions are already measured from the selection (× measures from the whole model again)": [
   "js/main.js"
+ ],
+ "Positions from the corner of {model}": [
+  "js/measure-ui.js"
  ],
  "Preview": [
   "index.html"
@@ -928,6 +1003,12 @@
  ],
  "Remove every setting, colour and saved conversion this browser keeps for the viewer": [
   "index.html"
+ ],
+ "Remove {main}": [
+  "js/measure-ui.js"
+ ],
+ "Remove {x} from the scene": [
+  "js/main.js"
  ],
  "Reset": [
   "index.html",
@@ -990,6 +1071,9 @@
  "Save tour": [
   "index.html"
  ],
+ "Saved conversions: {list} · {bytes}": [
+  "js/main.js"
+ ],
  "Saving a copy of this conversion for next time…": [
   "js/main.js"
  ],
@@ -1026,6 +1110,9 @@
  "Select its layer": [
   "index.html"
  ],
+ "Set down at real size, {mesh}. Tap elsewhere to move it.": [
+  "js/ar.js"
+ ],
  "Set the view: pin notes with Measure first, then turn it, colour parts with the swatch, hide, cut or explode them. Then Add step.": [
   "index.html"
  ],
@@ -1053,6 +1140,9 @@
  "Show every hidden part (A)": [
   "index.html"
  ],
+ "Show layer {l}": [
+  "js/main.js"
+ ],
  "Show only the selected parts (I)": [
   "index.html"
  ],
@@ -1067,6 +1157,9 @@
  ],
  "Show this step as the tour will": [
   "index.html"
+ ],
+ "Show {textContent}": [
+  "js/main.js"
  ],
  "Size": [
   "index.html"
@@ -1159,6 +1252,9 @@
  "The smallest gap between the selected parts (else the first model) and the other models' shown parts, drawn as a distance": [
   "index.html"
  ],
+ "The source CAD file this model was made from: {src}": [
+  "js/main.js"
+ ],
  "The tour played once through, recorded as a WebM video in this browser (as long as the tour plays)": [
   "index.html"
  ],
@@ -1178,6 +1274,12 @@
   "js/main.js"
  ],
  "This file could not be loaded": [
+  "js/main.js"
+ ],
+ "This link holds a view of {pv}, a file it cannot carry: open that file and the view comes back.": [
+  "js/main.js"
+ ],
+ "This mesh file stores no unit: it is read as {unit}. Pick the unit it was made in and it is read again at that size": [
   "js/main.js"
  ],
  "This mesh file stores no unit: it was read as mm. Pick the unit it was made in and it is read again at that size": [
@@ -1212,6 +1314,9 @@
  ],
  "Tour maker": [
   "index.html"
+ ],
+ "Tour: {t}": [
+  "js/main.js"
  ],
  "Transparent": [
   "index.html"
@@ -1395,6 +1500,9 @@
  "change": [
   "index.html"
  ],
+ "checked {empty} of {n} models…": [
+  "js/check-page.js"
+ ],
  "checking for a saved conversion of {x}": [
   "js/main.js"
  ],
@@ -1442,6 +1550,12 @@
  ],
  "depth": [
   "index.html"
+ ],
+ "depth ({unit})": [
+  "js/measure-ui.js"
+ ],
+ "depth ({u})": [
+  "js/assembly-ui.js"
  ],
  "drawing the {preset} view…": [
   "js/main.js"
@@ -1525,6 +1639,9 @@
   "js/main.js"
  ],
  "hole table copied: paste it into a spreadsheet": [
+  "js/measure-ui.js"
+ ],
+ "hole {n}: Ø {lenText} at {said} {unit}": [
   "js/measure-ui.js"
  ],
  "inertia": [
@@ -1683,6 +1800,9 @@
  ],
  "part, size": [
   "index.html"
+ ],
+ "part, size ({unit})": [
+  "js/assembly-ui.js"
  ],
  "parts": [
   "index.html"
@@ -1853,6 +1973,9 @@
  "that face is that colour already": [
   "js/main.js"
  ],
+ "the check stopped: {message}": [
+  "js/check-page.js"
+ ],
  "the drawing": [
   "js/main.js"
  ],
@@ -1952,6 +2075,9 @@
  "this language could not be loaded: {code}": [
   "js/main.js"
  ],
+ "this model has changed since the link was made: {lost}": [
+  "js/main.js"
+ ],
  "this model has no b-rep faces to paint": [
   "js/main.js"
  ],
@@ -1998,6 +2124,9 @@
   "index.html",
   "js/main.js"
  ],
+ "volume ({volUnit})": [
+  "js/assembly-ui.js"
+ ],
  "volume counts": [
   "js/main.js"
  ],
@@ -2034,6 +2163,12 @@
  "{gaveUpWords} to see 3D models": [
   "js/main.js"
  ],
+ "{groups} size": [
+  "js/measure-ui.js"
+ ],
+ "{groups} sizes": [
+  "js/measure-ui.js"
+ ],
  "{ids} bodies selected": [
   "js/main.js"
  ],
@@ -2067,6 +2202,9 @@
  "{kinds} kinds of part, {ids} in all": [
   "js/assembly-ui.js"
  ],
+ "{lenUnit} (the {closed} closed of {of})": [
+  "js/main.js"
+ ],
  "{list} holes": [
   "js/measure-ui.js"
  ],
@@ -2075,6 +2213,12 @@
  ],
  "{moments} about the centre of mass (principal, one material)": [
   "js/main.js"
+ ],
+ "{named} ({kinds} kind, {ids} in all)": [
+  "js/assembly-ui.js"
+ ],
+ "{named} ({kinds} kinds, {ids} in all)": [
+  "js/assembly-ui.js"
  ],
  "{name} view": [
   "js/main.js",
@@ -2128,7 +2272,19 @@
  "{n} open": [
   "js/main.js"
  ],
+ "{n} pair of {of} overlap": [
+  "js/assembly-ui.js"
+ ],
+ "{n} pairs of {of} overlap": [
+  "js/assembly-ui.js"
+ ],
+ "{n} result": [
+  "js/measure-ui.js"
+ ],
  "{n} result cleared": [
+  "js/measure-ui.js"
+ ],
+ "{n} results": [
   "js/measure-ui.js"
  ],
  "{n} results cleared": [
@@ -2139,6 +2295,15 @@
  ],
  "{n} sheets": [
   "js/main.js"
+ ],
+ "{o} (block not in the file)": [
+  "js/dwg.js"
+ ],
+ "{o} (not drawn)": [
+  "js/dwg.js"
+ ],
+ "{pairs} pairs, e.g. {a} {b}": [
+  "js/assembly-ui.js"
  ],
  "{said}: point {pending} of {need}": [
   "js/measure-ui.js"
@@ -2161,8 +2326,35 @@
  "{step} · {fraction}% · {clock} so far": [
   "js/main.js"
  ],
+ "{textContent} ({own} in the file) · {ids} bodies": [
+  "js/main.js"
+ ],
+ "{textContent} ({own} in the file) · {ids} body": [
+  "js/main.js"
+ ],
+ "{textContent} · {ids} bodies": [
+  "js/main.js"
+ ],
+ "{textContent} · {ids} body": [
+  "js/main.js"
+ ],
+ "{textContent}: open another model from the list this page was given": [
+  "js/main.js"
+ ],
+ "{textContent}: {ln}; arrows pan, plus and minus zoom": [
+  "js/main.js"
+ ],
  "{text}: {ids} parts selected": [
   "js/assembly-ui.js"
+ ],
+ "{verb} to pan and zoom the drawing": [
+  "js/main.js"
+ ],
+ "{verb} to turn and zoom the model": [
+  "js/main.js"
+ ],
+ "{what} against the other models' shown parts: {pairs} triangle pairs compared in {ms} ms": [
+  "js/main.js"
  ],
  "{w} reset": [
   "js/main.js"
@@ -2175,6 +2367,12 @@
  ],
  "{x} added: {models} models in the view": [
   "js/main.js"
+ ],
+ "{x} against {x2} (the first two of {sc} models):": [
+  "js/assembly-ui.js"
+ ],
+ "{x} against {x2}:": [
+  "js/assembly-ui.js"
  ],
  "{x} coloured by change (orange changed, blue moved, green added, red removed, grey the same): Undo puts it back": [
   "js/assembly-ui.js"
@@ -2242,7 +2440,16 @@
  "{x} results cleared": [
   "js/measure-ui.js"
  ],
+ "{x} view (9 from the opposite view)": [
+  "js/main.js"
+ ],
+ "{x} view ({key})": [
+  "js/main.js"
+ ],
  "{x} was converted before: opening the copy saved in this browser": [
+  "js/main.js"
+ ],
+ "{x}: move along {ax} ({uw})": [
   "js/main.js"
  ],
  "{x}: {count} selected": [
@@ -2251,11 +2458,29 @@
  "°": [
   "index.html"
  ],
+ "· {meshes} bodies · {triangles} triangle": [
+  "js/main.js"
+ ],
+ "· {meshes} bodies · {triangles} triangles": [
+  "js/main.js"
+ ],
+ "· {meshes} body · {triangles} triangle": [
+  "js/main.js"
+ ],
+ "· {meshes} body · {triangles} triangles": [
+  "js/main.js"
+ ],
  "×": [
   "index.html"
  ],
  "Ø": [
   "index.html"
+ ],
+ "Ø {lenText} × {n} · centres span {spread} {unit}": [
+  "js/measure-ui.js"
+ ],
+ "Ø {lenText} × {n} · one centre": [
+  "js/measure-ui.js"
  ],
  "▾": [
   "index.html"

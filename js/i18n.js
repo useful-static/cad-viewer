@@ -15,7 +15,18 @@
 // translate="no", and the live readouts the code writes itself (LIVE) -- the note line under the
 // view, the status, the facts -- whose words the code translates where it writes them (js/lang.js t()).
 
-import { setCatalogue } from './lang.js';
+import { setCatalogue, t as tLang } from './lang.js';
+
+// A text's translation: the catalogue's, or -- for text the code built, a number or a name in it --
+// the key with blanks it matches (js/lang.js). Not in the parts tree, where a text is a part's name
+// that may happen to read like a key ("Gear view"): there only an exact key.
+const NAMES = '#tree';
+function look(s, el) {
+  if (Object.hasOwn(cat, s)) return cat[s];
+  if (!s.includes(' ') || el?.closest?.(NAMES)) return undefined;
+  const r = tLang(s);
+  return r !== s ? r : undefined;
+}
 
 export const INLINE = new Set(['a', 'abbr', 'b', 'br', 'code', 'em', 'i', 'kbd', 'small', 'span', 'strong', 'sub', 'sup']);
 const SKIP = new Set(['script', 'style', 'svg', 'kbd', 'code', 'textarea', 'noscript', 'template', 'canvas', 'meta', 'link']);
@@ -103,11 +114,11 @@ function applyUnit(u) {
   if (u.kind === 'attr') {
     const m = englishAttr.get(u.el) || {};
     if (!(u.name in m)) { m[u.name] = u.el.getAttribute(u.name); englishAttr.set(u.el, m); }
-    const tr = cat?.[u.key];
+    const tr = cat && look(u.key, u.el);
     if (tr) u.el.setAttribute(u.name, tr);
   } else if (u.kind === 'text') {
     if (!english.has(u.node)) english.set(u.node, u.node.data);
-    const tr = cat?.[u.key];
+    const tr = cat && look(u.key, u.node.parentElement);
     if (tr) { const [a, b] = edges(u.node.data); u.node.data = a + tr + b; }
   } else {
     const tr = cat?.[u.key];
@@ -161,7 +172,7 @@ function watch() {
         const n = r.target;
         if (!n.isConnected || !within(n) || !n.data.trim()) continue;
         english.set(n, n.data); // (the code's new text is the English now)
-        const tr = cat[norm(n.data)];
+        const tr = look(norm(n.data), n.parentElement);
         if (tr) { const [a, b] = edges(n.data); n.data = a + tr + b; }
       } else if (r.type === 'attributes') {
         const el = r.target, v = el.getAttribute(r.attributeName);
@@ -169,7 +180,7 @@ function watch() {
         const m = englishAttr.get(el) || {};
         m[r.attributeName] = v;
         englishAttr.set(el, m);
-        const tr = cat[norm(v)];
+        const tr = look(norm(v), el);
         if (tr) el.setAttribute(r.attributeName, tr);
       }
     }

@@ -290,7 +290,8 @@ def split_template(body):
     out, cur, j = [], [], 0
     while j < len(body):
         if body[j] == '\\':
-            cur.append(body[j + 1:j + 2])
+            e = body[j + 1:j + 2]
+            cur.append({'n': '\n', 't': '\t'}.get(e, e))
             j += 2
             continue
         if body.startswith('${', j):
@@ -356,6 +357,50 @@ def template_variants(body, used=None):
             name = '{' + blank_name(p, used) + '}'
             keys = [k + name for k in keys]
     return keys
+
+
+ASSIGNED = re.compile(r"\.(?:textContent|title|placeholder)\s*=\s*(?!=)|setAttribute\('(?:aria-label|title)',\s*"
+                      r"|(?<![\w$])(?:const|let)\s+(?:msg|words|note|said|why|line|text|label|summary|hint)\w*\s*=\s*(?!=)")
+
+
+def expr_at(src, i):
+    """The expression from src[i] to its end: a top-level ';', ',' or ')' or the line's end."""
+    depth, j = 0, i
+    while j < len(src):
+        c = src[j]
+        if c in '\'"`':
+            j = skip_quoted(src, j)
+            continue
+        if c in '([{':
+            depth += 1
+        elif c in ')]}':
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and (c in ';,' or c == '\n'):
+            break
+        j += 1
+    return src[i:j]
+
+
+def assigned_units(src):
+    """The words the code writes into the page itself, built in a template: a text, a title or an
+    aria-label it sets, or a message variable (msg, words, note, ...) it tells later -- each a key
+    with blanks, which js/i18n.js matches as it translates the page (js/lang.js)."""
+    src = '\n'.join(re.sub(r'\s//\s.*$', '', ln) for ln in src.splitlines() if not ln.lstrip().startswith('//'))
+    out = []
+    for m in ASSIGNED.finditer(src):
+        e = expr_at(src, m.end())
+        if '`' not in e:
+            continue  # (a fixed text: code_units' and call_units' already)
+        for v in value_variants(e) or []:
+            v = norm(v)
+            lit = re.sub(r'\{\w+\}', '', v)
+            # (not a log line for the tests: SELFTEST ..., a word in capitals first)
+            if ('{' in v and re.search(r'[A-Za-z]{2,}', lit) and len(lit.strip()) >= 3 and ' ' in v and '<' not in v
+                    and not re.match(r'[A-Z]{4,}\b', v)):
+                out.append(v)
+    return out
 
 
 def told_units(src):
@@ -431,7 +476,7 @@ def harvest(read=None, js=None, public=True):
         if rel == 'js/i18n.js':
             continue
         text = read(rel)
-        for k in code_units(text) + call_units(text) + told_units(text):
+        for k in code_units(text) + call_units(text) + told_units(text) + assigned_units(text):
             keys.setdefault(k, set()).add(rel)
     return {k: sorted(v) for k, v in sorted(keys.items()) if k}
 
@@ -489,7 +534,14 @@ def self_test():
     got = told_units(told)
     assert got == ['{n} part selected', '{n} parts selected', 'ready · {faces} faces · {hint}', 'ready · {faces} faces',
                    'measure is off', 'error', '{f} removed; {f2} cleared', '{f} removed'], got
-    print('self-test: 5 arms passed')
+    put = '''row.textContent = `${fmtInt(n)} ${n === 1 ? 'overlap' : 'overlaps'} found`;
+  b.title = `copy ${what} to the clipboard`; el.setAttribute('aria-label', `remove ${name}`);
+  const msg = `could not read ${file}: ${why}`, other = `x ${y}`;
+  a.href = `${base}?model=${m}`; x.textContent = `${n}`; d.textContent = 'fixed';
+  if (r.title === `a ${b}`) {}'''
+    got = assigned_units(put)
+    assert got == ['{n} overlap found', '{n} overlaps found', 'copy {what} to the clipboard', 'remove {x}', 'could not read {file}: {why}'], got
+    print('self-test: 6 arms passed')
 
 
 def main():
