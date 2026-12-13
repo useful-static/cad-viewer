@@ -47,13 +47,14 @@ serve::strip() {
 	node "${HERE}/strip-comments.mjs" "${HERE}"/js/*.js
 }
 
-# The build's name in sw.js: a hash of every file the site serves but sw.js itself (after the
-# strip, so it is the served bytes'). sw.js's BUILD 'dev' is network first; a build's is cache
-# first, and a new hash is a new sw.js, which the browser installs whole on its next visit.
+# The build's name in sw.js: a hash of every file the site serves (after the strip, so it is the
+# served bytes'), sw.js too as it is before the stamp. sw.js's BUILD 'dev' is network first; a
+# build's is cache first, and a new hash is a new sw.js, which the browser installs whole on its
+# next visit.
 serve::stamp() {
 	local sw="${HERE}/sw.js" hash
 	grep -qx "const BUILD = 'dev';" "${sw}" || die "sw.js has no \"const BUILD = 'dev';\" line to stamp"
-	hash="$(cd "${HERE}" && find . -type f ! -path './sw.js' ! -path './.git/*' ! -path './node_modules/*' -print0 \
+	hash="$(cd "${HERE}" && find . -type f ! -path './.git/*' ! -path './node_modules/*' -print0 \
 		| LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)"
 	sed -i "s/^const BUILD = 'dev';\$/const BUILD = '${hash}';/" "${sw}"
 	grep -qx "const BUILD = '${hash}';" "${sw}" || die "sw.js was not stamped"
