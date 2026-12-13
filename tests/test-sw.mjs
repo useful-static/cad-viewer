@@ -41,6 +41,20 @@ test('every module reached from index.html by import is kept', () => {
   for (const f of seen) assert.ok(listed.has(f), `${f} is imported but not kept`);
 });
 
+test('every file of this site a page loads -- a script, a stylesheet, its icon, its manifest -- is kept', () => {
+  // (theme.js was not: offline the page stopped at main.js's first use of Theme -- live check 2026-12-13)
+  const shell = /const SHELL = \[([^\]]*?)\.\.\.APP_JS/s.exec(sw);
+  assert.ok(shell, 'SHELL found in sw.js');
+  const kept = new Set([...shell[1].matchAll(/'([^']+)'/g)].map((x) => x[1]));
+  for (const page of ['index.html', 'check.html']) {
+    const html = readFileSync(join(root, page), 'utf8');
+    const tags = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"|<link\b[^>]*\bhref="([^"]+)"/g)].map((x) => x[1] || x[2]);
+    const own = tags.filter((u) => !/^(?:[a-z]+:|\/\/|#)/i.test(u) && !u.startsWith('js/'));
+    assert.ok(own.includes('theme.js'), `${page}: its own files found (${own})`);
+    for (const u of own) assert.ok(kept.has(u), `${page} loads ${u}, which is not kept`);
+  }
+});
+
 // (the public copy itself carries no export-public.py: skipped there, said)
 if (!existsSync(join(root, 'export-public.py'))) skip('export-public.py FILES holds every file in js/', 'no export-public.py here (the public copy)');
 else test('export-public.py FILES holds every file in js/ (the public copy is built from it: a module missing there is a dead public page, r32 A7)', () => {

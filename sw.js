@@ -16,7 +16,10 @@ const APP_JS = ['ar.js', 'assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.
   'model-list.js', 'open-url.js', 'orient.js', 'overlaps-worker.js', 'overlaps.js', 'palettes.js', 'pmi-ui.js', 'prefs.js', 'print-check.js','raycast.js', 'read-file.js', 'read-worker.js', 'renderer-webgl.js',
   'renderer-webgpu.js', 'same-place.js', 'scene.js', 'snap-worker.js', 'solid.js', 'source-units.js', 'srgb.js', 'step-features.js', 'step-meta.js', 'step-pmi.js', 'step-text.js', 'step-worker.js',
   'styles.js', 'tour-link.js', 'tour-path.js', 'tour-recorder.js', 'tour-sight.js', 'tour.js', 'tri-distance.js', 'units.js', 'usdz.js', 'vec3.js', 'view-aids.js', 'view-link.js', 'webm-duration.js', 'xml-walk.js', 'zip-dir.js'];
-const SHELL = ['./', 'index.html', 'check.html', 'favicon.svg', 'manifest.webmanifest', ...APP_JS.map((f) => `js/${f}`)];
+// (and the family's shared files the pages load from the root -- the theme and the site switcher:
+// without theme.js kept, the page offline stopped at main.js's first use of Theme, a dead page)
+const SHELL = ['./', 'index.html', 'check.html', 'favicon.svg', 'manifest.webmanifest', 'theme.js', 'theme.css', 'switcher.js', 'switcher.css',
+  ...APP_JS.map((f) => `js/${f}`)];
 // the cache's name follows the list (a client keeps an old cache until the name changes: written by
 // hand, a new list under the old name left the new files out)
 const CACHE = `cadv-app-${[...SHELL.join('\n')].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
