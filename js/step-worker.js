@@ -34,7 +34,13 @@ onmessage = async (ev) => {
     // built from those bytes: a minute of "loading the converter" on a slow link said only a clock
     // (R175-5). Not fetched (an old browser, a stream refused): left to the module, as before.
     let wasmBinary = null;
-    try {
+    // (one the cache holds already is left to the module: it compiles it as it streams, and the
+    // browser keeps that compiled code for the next visit -- built from bytes read here, it was
+    // compiled again each time: a second visit's "loading the converter" was 0.6 s)
+    const cached = await fetch(`${VENDOR}occt-import-js.wasm`, { cache: 'only-if-cached', mode: 'same-origin' })
+      .then((r) => { r.body?.cancel?.().catch(() => {}); return r.ok; }, () => false);
+    if (cached) post('starting the converter');
+    else try {
       const res = await fetch(`${VENDOR}occt-import-js.wasm`);
       if (!res.ok) throw unavailable();
       const total = Number(res.headers.get('content-length')) || 0;
