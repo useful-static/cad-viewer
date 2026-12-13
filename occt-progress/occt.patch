@@ -481,3 +481,15 @@ index e5f26872..2701bf16 100644
        // detect possible intersections:
        Standard_Integer NbModif=0;
        Standard_Integer nbReplaced =0;//gka 06.09.04
+diff --git a/src/StepFile/lex.step.cxx b/src/StepFile/lex.step.cxx
+index 24d51f0a..0644aa6e 100644
+--- a/src/StepFile/lex.step.cxx
++++ b/src/StepFile/lex.step.cxx
+@@ -321,7 +321,6 @@ void yyfree ( void *  );
+ typedef flex_uint8_t YY_CHAR;
+ 
+ #define yytext_ptr yytext
+-#define YY_INTERACTIVE
+ 
+ #include <FlexLexer.h>
+ 
