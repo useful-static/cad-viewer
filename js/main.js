@@ -15,7 +15,7 @@ import { earlyFetch, earlyLists, hasEarly, releaseEarly } from './early-fetch.js
 import { camDir, camUp, eyeOf, fitBox, fitDistance, levelOrbitBy, nearFar, orbitBy, panBy, pinchStep, qAxis, qFromBasis, qMul, qNorm, qRotate, quatFromView, refitForAspect, sphereOf, turnAbout, zoomAt, zoomBy } from './camera.js';
 import { DEFAULT_ORIENT, PORTRAIT, VIEWS as VIEW_ROWS, VIEW_PRESETS, Z_UP_ORIENT, isoView, orientOrNull, orientQuat, orientRoles, orientTurn, orientUp } from './orient.js';
 import { deviceFactor, forecast, forecastDone, forecastTotal, percentKnown, rateText, stepOf, timeLeft } from './import-progress.js';
-import { browserEnv, useThreads, warmConverter } from './converter-choice.js';
+import { browserEnv, converterDir, useThreads, warmConverter } from './converter-choice.js';
 import { DISPLAY_UNITS, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum, fmtUnconverted, fmtVolume, headerUnitWord, unconvertedBack, unconvertedNum, unconvertedWord, unitSaid, unitWord } from './units.js';
 import { bodyTable, edgeInstances, silhouetteInstances, FACTS_RULE, SILHOUETTE_CAP, overSilhouetteCap, flagsSaid, factsCurrent, momentaryFailure } from './edges.js';
 import { MAX_NOTES, bodyKeys, decodeView, encodeView, resolveBodies, roundCamera, roundFraction, roundNotePoint } from './view-link.js';
@@ -6115,8 +6115,47 @@ const crashText = (msg) => (/^(import failed|converter unavailable)/.test(msg ||
 // failure, the single-threaded one; a multi-core build that failed to load remembered (r23)
 let threadsUnavailable = false;
 // the converter convert() will run, fetched ahead (js/converter-choice.js warmConverter): a STEP /
-// IGES / BREP address's (loadUrl), or a file being reached for (Open, a drag over the page)
-const warmConv = () => { warmConverter(useThreads(browserEnv()) && !threadsUnavailable).catch(() => {}); };
+// IGES / BREP address's (loadUrl: its format's converter), or a file being reached for (Open, a
+// drag over the page: the STEP + BREP one)
+const warmConv = (format) => {
+  const threads = useThreads(browserEnv()) && !threadsUnavailable;
+  if (typeof format === 'string') warmConverter(threads, undefined, format).catch(() => {});
+  else primeConverter(threads); // (its worker fetches the converter itself)
+};
+
+// A primed converter (js/step-worker.js prime, lever 37): for a file being reached for, the
+// conversion's worker started now, which loads the converter and converts a small STEP while the
+// visitor chooses the file; tessellate takes it for the file's conversion if it is the same build
+// (converterDir). Not taken in PRIME_HOLD_MS (the file chooser closed with none), it is ended:
+// a started multi-core converter holds its memory.
+const PRIME_HOLD_MS = 120e3;
+let primed = null; // { w, dir, timer }
+const dropPrimed = () => {
+  if (!primed) return;
+  clearTimeout(primed.timer);
+  primed.w.terminate();
+  primed = null;
+};
+function primeConverter(threads) {
+  const dir = converterDir(threads, undefined);
+  if (primed && primed.dir === dir) return;
+  dropPrimed();
+  let w;
+  try { w = new Worker(new URL('./step-worker.js', import.meta.url)); } catch { return; }
+  w.onmessage = () => {};
+  w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); if (primed && primed.w === w) dropPrimed(); };
+  w.postMessage({ prime: true, threads });
+  primed = { w, dir, timer: setTimeout(dropPrimed, PRIME_HOLD_MS) };
+}
+const takePrimed = (threads, format) => {
+  if (!primed || primed.dir !== converterDir(threads, format)) return null;
+  const { w } = primed;
+  clearTimeout(primed.timer);
+  primed = null;
+  w.onmessage = null;
+  w.onerror = null;
+  return w;
+};
 async function convert(buf, format, seq, name) {
   if (!useThreads(browserEnv()) || threadsUnavailable) return tessellate(buf, format, seq, name, false);
   let why;
@@ -6187,7 +6226,7 @@ function readInWorker(msg, name) {
 
 function tessellate(buf, format, seq, name, threads) {
   return new Promise((resolve, reject) => {
-    const w = new Worker(new URL('./step-worker.js', import.meta.url));
+    const w = takePrimed(threads, format) || new Worker(new URL('./step-worker.js', import.meta.url));
     const t0 = performance.now();
     const bytes = buf.byteLength; // read now: posting buf to the worker detaches it (length 0)
     const size = sizeText(bytes); // (R144-4)
@@ -6333,7 +6372,8 @@ function tessellate(buf, format, seq, name, threads) {
         step = st;
         show();
       }
-      else if (m.type === 'done') done(resolve, { buffer: m.buffer, unmeshedFaces: m.unmeshedFaces || 0, threads, phases: { ...phaseSecs(performance.now()), loadParts: loadParts(m.at) } });
+      else if (m.type === 'primed') { /* (a primed worker's prime, ended as it was taken) */ }
+      else if (m.type === 'done') done(resolve, { buffer: m.buffer, unmeshedFaces: m.unmeshedFaces || 0, threads, phases: { ...phaseSecs(performance.now()), loadParts: loadParts(m.at), primed: !!m.at?.primed } });
       else done(reject, new Error(crashText(m.message).replace('could not read this file', `could not read ${name}`))); // (named: R142-3)
     };
     // (a worker that never spoke was never downloaded: said as the converter's own download is, not
@@ -6411,7 +6451,8 @@ async function loadUrl(url) {
   app.fetchMs = null;
   const name = fileName(url);
   // (a STEP / IGES / BREP: its converter downloaded beside it, not after it)
-  if (formatOfName(fileNameOfUrl(url))?.kind === 'cad') warmConv();
+  const urlFormat = formatOfName(fileNameOfUrl(url));
+  if (urlFormat?.kind === 'cad') warmConv(urlFormat.cad);
   showProgress(`Downloading ${name}`, null, 'connecting…');
   let res;
   const ac = typeof AbortController === 'function' ? new AbortController() : null;

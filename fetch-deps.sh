@@ -73,21 +73,23 @@ USAGE
 
 staged_ok() {
 	[[ -f "${DEST}/occt-import-js.wasm" && -f "${DEST}/occt-import-js.js" && -f "${DEST}/package.json" ]] \
+		&& [[ -f "${DEST}/lite/occt-import-js.wasm" && -f "${DEST}/lite/package.json" ]] \
 		&& [[ "$(cat "${DEST}/VERSION" 2>/dev/null)" == "$1" ]] \
-		&& { [[ "$1" == "${STOCK_VERSION}" ]] || [[ -f "${DEST}/mt/occt-import-js.wasm" ]]; }
+		&& { [[ "$1" == "${STOCK_VERSION}" ]] || [[ -f "${DEST}/mt/occt-import-js.wasm" && -f "${DEST}/lite/mt/occt-import-js.wasm" ]]; }
 }
 
 finish() { # version
 	# occt-import-js.js is CommonJS (stp2mesh.mjs require()s it); the viewer's
 	# own package.json says "type": "module", so mark this directory back.
 	echo '{ "type": "commonjs" }' > "${DEST}/package.json"
+	echo '{ "type": "commonjs" }' > "${DEST}/lite/package.json"
 	echo "$1" > "${DEST}/VERSION"
 	echo "OK staged occt-import-js $1 in ${DEST}"
 }
 
 fetch_progress() {
 	local dir="${CACHE}/${PROGRESS_VERSION}" f got want
-	mkdir -p "${dir}/mt"
+	mkdir -p "${dir}/mt" "${dir}/lite/mt"
 	for f in "${!PROGRESS_SHA[@]}"; do
 		want="${PROGRESS_SHA[${f}]}"
 		got=""
@@ -103,8 +105,16 @@ fetch_progress() {
 			return 1
 		fi
 	done
-	mkdir -p "${DEST}/mt"
+	mkdir -p "${DEST}/mt" "${DEST}/lite/mt"
 	for f in "${!PROGRESS_SHA[@]}"; do cp "${dir}/${f}" "${DEST}/${f}"; done
+	# a release without the STEP + BREP builds (before progress17): lite/ gets the full ones,
+	# which read those formats too, so the page's lite/ address works either way
+	if [[ ! -v 'PROGRESS_SHA[lite/occt-import-js.wasm]' ]]; then
+		for f in occt-import-js.js occt-import-js.wasm occt-tables.bin; do
+			[[ -f "${DEST}/${f}" ]] && cp "${DEST}/${f}" "${DEST}/lite/${f}"
+			[[ -f "${DEST}/mt/${f}" ]] && cp "${DEST}/mt/${f}" "${DEST}/lite/mt/${f}"
+		done
+	fi
 	finish "${PROGRESS_VERSION}"
 }
 
@@ -134,10 +144,13 @@ fetch_stock() {
 	local tmp="${EXTRACT_DIR}"
 	tar -xzf "${tgz}" -C "${tmp}" package/dist
 	mkdir -p "${DEST}"
-	# the stock release has no multi-core build: the page must not find ours
-	rm -rf "${DEST}/NOTICE.txt" "${DEST}/mt"
+	# the stock release has no multi-core build: the page must not find ours. Nor a STEP + BREP
+	# one: lite/ gets the same full converter, which reads those too
+	rm -rf "${DEST}/NOTICE.txt" "${DEST}/mt" "${DEST}/lite" "${DEST}/occt-tables.bin"
+	mkdir -p "${DEST}/lite"
 	cp "${tmp}/package/dist/occt-import-js.js" "${tmp}/package/dist/occt-import-js.wasm" \
 		"${tmp}/package/dist/license.occt-import-js.txt" "${tmp}/package/dist/license.occt.txt" "${DEST}/"
+	cp "${tmp}/package/dist/occt-import-js.js" "${tmp}/package/dist/occt-import-js.wasm" "${DEST}/lite/"
 	finish "${STOCK_VERSION}"
 }
 

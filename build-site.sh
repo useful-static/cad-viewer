@@ -69,7 +69,9 @@ serve::stamp() {
 # Cloudflare sends uncompressed) the same way. Before the stamp, so the build's name covers them.
 serve::brotli() {
 	local w files=()
-	for w in "${HERE}"/vendor/occt-import-js/occt-import-js.wasm "${HERE}"/vendor/occt-import-js/mt/occt-import-js.wasm; do
+	# (the full converters, and the STEP + BREP ones in lite/ the page runs for every other format)
+	local v="${HERE}/vendor/occt-import-js"
+	for w in "${v}/occt-import-js.wasm" "${v}/mt/occt-import-js.wasm" "${v}/lite/occt-import-js.wasm" "${v}/lite/mt/occt-import-js.wasm"; do
 		[ -f "${w}" ] || die "${w} is missing (fetch-deps.sh stages it)"
 		files+=("${w}")
 		# a converter built with side tables has them beside it (the stock one has none)

@@ -8,8 +8,10 @@
 // into ../vendor/occt-import-js/.
 
 // threads: the multi-core build (js/converter-choice.js), in mt/ beside the
-// single-threaded one
-const vendorDir = (threads) => new URL(`../vendor/occt-import-js/${threads ? 'mt/' : ''}`, self.location.href).href;
+// single-threaded one; every format but IGES on the STEP + BREP build in lite/
+// (js/converter-choice.js converterDir: the same rule, which this classic
+// worker cannot import; tests/test-converter-choice.mjs holds the two equal)
+const vendorDir = (threads, format) => new URL(`../vendor/occt-import-js/${format === 'iges' ? '' : 'lite/'}${threads ? 'mt/' : ''}`, self.location.href).href;
 
 // Every module the conversion imports below, with all they import, asked for at once as the worker
 // starts: found by each one's imports, the five levels came one after another, about 0.2 s of a
@@ -18,25 +20,61 @@ const vendorDir = (threads) => new URL(`../vendor/occt-import-js/${threads ? 'mt
 const MODULES = ['step-features.js', 'cadmesh.js', 'source-units.js', 'step-text.js', 'edges.js', 'units.js',
   'solid.js', 'box-tree.js', 'tri-distance.js', 'vec3.js'];
 
-onmessage = async (ev) => {
-  const { buffer, format, params, threads } = ev.data;
-  const VENDOR = vendorDir(threads);
-  // when each part of loading the converter ended, on the clock the page shares (timeOrigin + now):
-  // the selftest's converter load in parts (main.js tessellate)
-  const at = {}, mark = (k) => { at[k] = performance.timeOrigin + performance.now(); };
-  mark('message');
-  // (asked for before the converter's script, whose importScripts holds this thread while it comes;
-  // a failure is the import's own below, to say)
-  const mods = MODULES.map((m) => import(`./${m}`));
-  mods.forEach((p) => p.catch(() => {}));
+const post = (stage, converting = false) => postMessage({ type: 'progress', stage, converting });
+// A converter that cannot be loaded (offline, a dropped connection, or not
+// on this site) is said as such, never as a crash, an out-of-memory or
+// a "run fetch-deps.sh" to a visitor (review r23)
+const unavailable = () => new Error('converter unavailable: it could not be downloaded (offline, or the connection dropped). '
+  + 'Reconnect and open the file again');
+// (asked for before the converter's script, whose importScripts holds this thread while it comes;
+// a failure is the import's own below, to say)
+let modsP = null;
+const modules = () => {
+  if (!modsP) {
+    modsP = MODULES.map((m) => import(`./${m}`));
+    modsP.forEach((p) => p.catch(() => {}));
+  }
+  return modsP;
+};
+
+// The converter this worker has loaded, or is loading: { vendor, p } (p: its script and WebAssembly
+// fetched, resolving to { starting }, the module's own start). A primed worker (below) loaded it
+// before its conversion came, which then takes it as it is.
+let loaded = null;
+let taken = false; // a conversion has come: a prime not yet run gives way
+// (a load that failed is forgotten: the next message loads it again, and says its own failure)
+const startLoad = (VENDOR, mark) => {
+  const l = { vendor: VENDOR, p: loadConverter(VENDOR, mark) };
+  l.p.then(({ starting }) => starting, () => Promise.reject()).catch(() => { if (loaded === l) loaded = null; });
+  loaded = l;
+  return l;
+};
+
+// A primed converter (lever 37): main.js starts this worker when a visitor reaches for a file (the
+// Open button, a file dragged over the page), and it loads the converter and converts a small STEP
+// while they choose one. The first conversion in a module pays for compiling the code it runs
+// (WebAssembly compiled function by function as first called) and OpenCascade's first-use set-up:
+// the sample STEP's ReadFile 610-642 ms first, 430-456 ms after this prime (node, 2026-12-14),
+// with the same result. The conversion that follows starts on a module already started and run.
+const PRIME_FILE = '../samples/prime.stp'; // (a copy of models/plate4-solid.stp, a site file: models/ is not)
+async function prime({ threads }) {
   try {
-    const post = (stage, converting = false) => postMessage({ type: 'progress', stage, converting });
-    post('loading the converter');
-    // A converter that cannot be loaded (offline, a dropped connection, or not
-    // on this site) is said as such, never as a crash, an out-of-memory or
-    // a "run fetch-deps.sh" to a visitor (review r23)
-    const unavailable = () => new Error('converter unavailable: it could not be downloaded (offline, or the connection dropped). '
-      + 'Reconnect and open the file again');
+    const VENDOR = vendorDir(threads, undefined);
+    const { starting } = await (loaded || startLoad(VENDOR, () => {})).p;
+    const [occt, fmt, text] = await Promise.all([starting, modules()[1],
+      fetch(new URL(PRIME_FILE, self.location.href)).then((r) => (r.ok ? r.arrayBuffer() : null))]);
+    if (taken || !text) return;
+    const t0 = performance.now();
+    const r = occt.ReadFile('step', new Uint8Array(text), fmt.DEFAULT_TESSELLATION);
+    postMessage({ type: 'primed', ok: !!r.success, ms: Math.round(performance.now() - t0) });
+  } catch (e) {
+    // (the conversion, if one comes, loads it again and says why it cannot: startLoad)
+  }
+}
+
+// the converter's script and WebAssembly fetched, and its module started: { starting }, the start's
+// promise (not waited for: the file is read meanwhile). mark(k): when each part ended
+async function loadConverter(VENDOR, mark) {
     try {
       importScripts(`${VENDOR}occt-import-js.js`);
     } catch (e) {
@@ -102,7 +140,29 @@ onmessage = async (ev) => {
       mainScriptUrlOrBlob: `${VENDOR}occt-import-js.js`,
       onProgress: (phase, fraction) => postMessage({ type: 'occt', phase, fraction }),
     }).catch((e) => { throw /fetch|network|load|404/i.test(String(e && e.message ? e.message : e)) ? unavailable() : e; });
-    starting.catch(() => {}); // (its failure is said below, where it is waited for)
+    starting.catch(() => {}); // (its failure is said where it is waited for)
+    return { starting };
+}
+
+onmessage = async (ev) => {
+  if (ev.data && ev.data.prime) { prime(ev.data); return; }
+  taken = true;
+  const { buffer, format, params, threads } = ev.data;
+  const VENDOR = vendorDir(threads, format);
+  // when each part of loading the converter ended, on the clock the page shares (timeOrigin + now):
+  // the selftest's converter load in parts (main.js tessellate)
+  const at = {}, mark = (k) => { at[k] = performance.timeOrigin + performance.now(); };
+  mark('message');
+  const mods = modules();
+  try {
+    // (a primed worker's converter, loaded or loading, is this conversion's if it is the same build)
+    const primed = !!loaded && loaded.vendor === VENDOR;
+    if (!primed) {
+      post('loading the converter');
+      startLoad(VENDOR, mark);
+    }
+    const { starting } = await loaded.p;
+    if (primed) { mark('script'); mark('wasm'); at.primed = true; }
     // what the file holds, for the page's time forecast (js/import-progress.js)
     const { stepFeatures } = await mods[0];
     postMessage({ type: 'features', features: stepFeatures(buffer) });

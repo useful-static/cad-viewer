@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { browserEnv, converterFiles, useThreads, warmConverter } from '../js/converter-choice.js';
+import { browserEnv, converterDir, converterFiles, useThreads, warmConverter } from '../js/converter-choice.js';
 import { THREADED_MESH, forecast } from '../js/import-progress.js';
 
 import { test, done } from './harness.mjs';
@@ -78,11 +78,23 @@ test('the multi-core forecast shortens meshing only', () => {
 
 await test('the converter fetched ahead is the files step-worker.js loads, each build once, read to its end, a failure forgotten (live profile 2026-12-13)', async () => {
   const here = (p) => new URL(p, new URL('../js/', import.meta.url)).href;
-  assert.deepEqual(converterFiles(true), [here('../vendor/occt-import-js/mt/occt-import-js.js'), here('../vendor/occt-import-js/mt/occt-import-js.wasm')]);
-  assert.deepEqual(converterFiles(false), [here('../vendor/occt-import-js/occt-import-js.js'), here('../vendor/occt-import-js/occt-import-js.wasm')]);
-  // (the worker's own rule, read from it: the same directory and names)
+  const files = (d) => [here(`../vendor/occt-import-js/${d}occt-import-js.js`), here(`../vendor/occt-import-js/${d}occt-import-js.wasm`)];
+  // an IGES file on the full converter, every other format (and none yet) on the STEP + BREP one
+  assert.deepEqual(converterFiles(true, 'iges'), files('mt/'));
+  assert.deepEqual(converterFiles(false, 'iges'), files(''));
+  assert.deepEqual(converterFiles(true, 'step'), files('lite/mt/'));
+  assert.deepEqual(converterFiles(false, 'brep'), files('lite/'));
+  assert.deepEqual(converterFiles(true), files('lite/mt/'));
+  assert.deepEqual(converterFiles(false), files('lite/'));
+  // (the worker's own rule, read from it, the same as converterDir for each case: the same directory and names)
   const worker = readFileSync(new URL('../js/step-worker.js', import.meta.url), 'utf8');
-  assert.match(worker, /new URL\(`\.\.\/vendor\/occt-import-js\/\$\{threads \? 'mt\/' : ''\}`, self\.location\.href\)/);
+  const m = worker.match(/const vendorDir = \(threads, format\) => new URL\(`\.\.\/vendor\/occt-import-js\/\$\{(.*?)\}\$\{(.*?)\}`, self\.location\.href\)\.href;/);
+  assert.ok(m, 'step-worker.js vendorDir in its known form');
+  const workerDir = new Function('threads', 'format', `return \`\${${m[1]}}\${${m[2]}}\`;`);
+  for (const t of [true, false]) {
+    for (const f of ['step', 'iges', 'brep', undefined]) assert.equal(workerDir(t, f), converterDir(t, f), `threads ${t}, ${f}`);
+  }
+  assert.match(worker, /const VENDOR = vendorDir\(threads, format\);/);
   assert.match(worker, /importScripts\(`\$\{VENDOR\}occt-import-js\.js`\)/);
   assert.match(worker, /fetch\(`\$\{VENDOR\}occt-import-js\.wasm`\)/);
   const asked = [];
@@ -99,6 +111,14 @@ await test('the converter fetched ahead is the files step-worker.js loads, each 
   await warmConverter(true, fake);
   await warmConverter(true, fake);
   assert.deepEqual(asked, ['mt/occt-import-js.js', 'mt/occt-import-js.wasm', 'mt/occt-import-js.js', 'mt/occt-import-js.wasm'], 'tried again after a failure, then once');
+  // an IGES address warms the full converter, apart from the STEP + BREP one
+  const iges = [];
+  await warmConverter(true, async (u, init) => {
+    if (init?.cache === 'only-if-cached') throw new TypeError('not cached');
+    iges.push(new URL(u).pathname.split('/vendor/occt-import-js/')[1]);
+    return new Response(new Uint8Array(4));
+  }, 'iges');
+  assert.deepEqual(iges, ['mt/occt-import-js.js', 'mt/occt-import-js.wasm']);
   assert.ok(read >= 3, 'the bodies read to their end');
   // a build the cache holds: asked of the cache, its body let go unread, nothing downloaded
   const seen = [];

@@ -3,12 +3,13 @@
 // bilinear B-spline surfaces (entity 128), 10 x 10 mm squares side by side in the plane z = 0.
 //  - each surface is a body of two triangles, its points on its own square
 //  - the file's unit (millimetres, global parameter 14-15) is what source-units.js reads
+//  - the STEP + BREP converter beside it (lite/) converts a STEP file and does not read IGES
 // The converter is CADV_OCCT=<dir> (an occt-progress build) or the staged vendor/occt-import-js.
 // It guards the reader's set-up, which occt.patch changes (no write actor in an emscripten build).
 //
 //   node tests/test-iges-read.mjs   (exit 0 = all pass)
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -84,6 +85,27 @@ if (!existsSync(join(OCCT, 'occt-import-js.js'))) {
   await test('the file\'s unit, as the page reads it: millimetres', () => {
     assert.equal(sourceUnits(bytes, 'iges'), 'mm');
   });
+
+  // the STEP + BREP converter beside it (lite/, build.sh --no-iges): STEP read, IGES not -- the
+  // page sends an IGES file to the full one (js/converter-choice.js converterDir)
+  const LITE = join(OCCT, 'lite');
+  if (!existsSync(join(LITE, 'occt-import-js.js'))) skip('the STEP + BREP converter', `none at ${LITE}`);
+  else {
+    const lite = await createRequire(import.meta.url)(join(LITE, 'occt-import-js.js'))({
+      locateFile: (f) => join(LITE, f),
+      print: () => {},
+    });
+    await test('the STEP + BREP converter: the sample STEP converts, an IGES file is not read', () => {
+      const step = lite.ReadFile('step', new Uint8Array(readFileSync(join(HERE, '..', 'samples', 'sample-case.stp'))), null);
+      assert.equal(step.success, true);
+      assert.ok(step.meshes.length > 0);
+      const full = occt.ReadFile('iges', bytes, null).success;
+      const r = lite.ReadFile('iges', bytes, null);
+      // (the stock converter staged in lite/ reads IGES too: only a build without it refuses)
+      if (full && typeof lite.ReadIgesFile === 'function') assert.equal(r.success, true, 'a full converter in lite/ (the stock one)');
+      else assert.equal(r.success, false, 'no IGES reader in lite/');
+    });
+  }
 }
 
 done();

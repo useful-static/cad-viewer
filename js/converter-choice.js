@@ -1,6 +1,8 @@
 // Which converter build a STEP / IGES / BREP import runs on: the multi-core one
 // (vendor/occt-import-js/mt/, occt-progress/build.sh --threads) or the
-// single-threaded one (vendor/occt-import-js/).
+// single-threaded one (vendor/occt-import-js/); and, of each, the STEP + BREP
+// one (lite/, build.sh --no-iges: no IGES reader, 86% of the bytes) for every
+// file but an IGES one, which only the full converter reads.
 //
 // The multi-core build meshes faces on up to 4 threads, with the same result:
 // on a 25.7 MB assembly the conversion took 38.4 s against 44.6 s. Its cost is
@@ -30,22 +32,29 @@ export function useThreads(env) {
   return typeof env.memoryGB !== 'number' || env.memoryGB >= THREADED_MIN_MEMORY_GB;
 }
 
-// The environment of this page or worker.
-// The converter's files for a build, as js/step-worker.js loads them (its vendorDir): the script and
-// its WebAssembly (10.6 MB; 2.0 MB as served, brotli). Not the side tables beside them
-// (occt-tables.bin), which the converter reads only if a conversion needs one
-export const converterFiles = (threads) => ['occt-import-js.js', 'occt-import-js.wasm']
-  .map((f) => new URL(`../vendor/occt-import-js/${threads ? 'mt/' : ''}${f}`, import.meta.url).href);
+// The converter's directory under vendor/occt-import-js/ for a build and a file format ('step',
+// 'iges', 'brep'; none: a file not chosen yet, most likely a STEP one): js/step-worker.js loads it
+// from there
+export const converterDir = (threads, format) => `${format === 'iges' ? '' : 'lite/'}${threads ? 'mt/' : ''}`;
+
+// The converter's files for a build and a format, as js/step-worker.js loads them: the script and
+// its WebAssembly (8.7 MB without IGES, 1.7 MB as served, brotli; 10.6 and 2.0 MB with it). Not
+// the side tables beside them (occt-tables.bin), which the converter reads only if a conversion
+// needs one
+export const converterFiles = (threads, format) => ['occt-import-js.js', 'occt-import-js.wasm']
+  .map((f) => new URL(`../vendor/occt-import-js/${converterDir(threads, format)}${f}`, import.meta.url).href);
 
 // The converter fetched ahead of its first conversion, into the browser's cache (and the service
 // worker's), so the worker reads it from there: once a STEP / IGES / BREP file is on its way (an
 // address naming one: its download and the converter's side by side), or the visitor reaches for a
 // file (Open, a file dragged over the page). A first conversion began by downloading the converter,
 // after the model's own download (tests/live-profile.py, 2026-12-13). Each build once; a failed
-// warm-up is forgotten (the conversion fetches it itself, and says why it cannot).
-const warmed = new Map(); // threads -> Promise
-export function warmConverter(threads, fetchFn = globalThis.fetch) {
-  if (warmed.has(threads)) return warmed.get(threads);
+// warm-up is forgotten (the conversion fetches it itself, and says why it cannot). format: the
+// file's, where known (an address); Open and a drag fetch the STEP + BREP one.
+const warmed = new Map(); // converter directory -> Promise
+export function warmConverter(threads, fetchFn = globalThis.fetch, format = undefined) {
+  const key = converterDir(threads, format);
+  if (warmed.has(key)) return warmed.get(key);
   const drain = async (r) => {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     // (read to its end and let go: the cache keeps it, this page holds no 12 MB copy)
@@ -59,9 +68,9 @@ export function warmConverter(threads, fetchFn = globalThis.fetch) {
   const cached = (u) => fetchFn(u, { cache: 'only-if-cached', mode: 'same-origin' })
     .then((r) => { if (!r.ok) return false; r.body?.cancel?.().catch(() => {}); return true; }, () => false);
   const one = (u) => cached(u).then((hit) => (hit ? null : fetchFn(u).then(drain)));
-  const p = Promise.all(converterFiles(threads).map(one));
-  p.catch(() => { warmed.delete(threads); });
-  warmed.set(threads, p);
+  const p = Promise.all(converterFiles(threads, format).map(one));
+  p.catch(() => { warmed.delete(key); });
+  warmed.set(key, p);
   return p;
 }
 

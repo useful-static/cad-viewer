@@ -870,12 +870,18 @@ index 2ef8616..a05d0d7 100644
  
  class Node
 diff --git a/occt-import-js/src/js-interface.cpp b/occt-import-js/src/js-interface.cpp
-index bb382e8..0582a4b 100644
+index bb382e8..f6c0a7a 100644
 --- a/occt-import-js/src/js-interface.cpp
 +++ b/occt-import-js/src/js-interface.cpp
-@@ -4,7 +4,16 @@
+@@ -2,9 +2,22 @@
+ 
+ #include "js-interface.hpp"
  #include "importer-step.hpp"
++// OCCT_IMPORT_NO_IGES (build.sh --no-iges): a converter for STEP and BREP only, without the IGES
++// reader (the page fetches the full one for an IGES file)
++#ifndef OCCT_IMPORT_NO_IGES
  #include "importer-iges.hpp"
++#endif
  #include "importer-brep.hpp"
 +#include "importer-utils.hpp"
  #include <emscripten/bind.h>
@@ -890,7 +896,7 @@ index bb382e8..0582a4b 100644
  
  class HierarchyWriter
  {
-@@ -51,30 +60,34 @@ private:
+@@ -51,30 +64,34 @@ private:
              int triangleCount = 0;
              int brepFaceCount = 0;
  
@@ -937,7 +943,7 @@ index bb382e8..0582a4b 100644
                      triangleCount += 1;
                  });
                  emscripten::val brepFaceObj (emscripten::val::object ());
-@@ -97,17 +110,17 @@ private:
+@@ -97,17 +114,17 @@ private:
              emscripten::val attributesObj (emscripten::val::object ());
  
              emscripten::val positionObj (emscripten::val::object ());
@@ -958,7 +964,7 @@ index bb382e8..0582a4b 100644
  
              meshObj.set ("attributes", attributesObj);
              meshObj.set ("index", indexObj);
-@@ -122,6 +135,10 @@ private:
+@@ -122,6 +139,10 @@ private:
              }
  
              meshObj.set ("brep_faces", brepFaceArr);
@@ -969,7 +975,7 @@ index bb382e8..0582a4b 100644
  
              mMeshesArr.set (mMeshCount, meshObj);
              nodeMeshesArr.set (nodeMeshCount, mMeshCount);
-@@ -130,6 +147,14 @@ private:
+@@ -130,6 +151,14 @@ private:
          });
      }
  
@@ -984,7 +990,7 @@ index bb382e8..0582a4b 100644
      emscripten::val& mMeshesArr;
      int mMeshCount;
  };
-@@ -149,10 +174,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -149,10 +178,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  {
      emscripten::val resultObj (emscripten::val::object ());
  
@@ -1001,7 +1007,7 @@ index bb382e8..0582a4b 100644
          return resultObj;
      }
  
-@@ -166,6 +196,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -166,6 +200,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  
      resultObj.set ("root", rootNodeObj);
      resultObj.set ("meshes", meshesArr);
@@ -1011,7 +1017,33 @@ index bb382e8..0582a4b 100644
      return resultObj;
  }
  
-@@ -251,8 +284,45 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
+@@ -222,12 +259,14 @@ emscripten::val ReadStepFile (const emscripten::val& buffer, const emscripten::v
+     return ImportFile (importer, buffer, importParams);
+ }
+ 
++#ifndef OCCT_IMPORT_NO_IGES
+ emscripten::val ReadIgesFile (const emscripten::val& buffer, const emscripten::val& params)
+ {
+     ImporterPtr importer = std::make_shared<ImporterIges> ();
+     ImportParams importParams = GetImportParams (params);
+     return ImportFile (importer, buffer, importParams);
+ }
++#endif
+ 
+ emscripten::val ReadBrepFile (const emscripten::val& buffer, const emscripten::val& params)
+ {
+@@ -240,8 +279,10 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
+ {
+     if (format == "step") {
+         return ReadStepFile (buffer, params);
++#ifndef OCCT_IMPORT_NO_IGES
+     } else if (format == "iges") {
+         return ReadIgesFile (buffer, params);
++#endif
+     } else if (format == "brep") {
+         return ReadBrepFile (buffer, params);
+     } else {
+@@ -251,12 +292,51 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
      }
  }
  
@@ -1057,6 +1089,12 @@ index bb382e8..0582a4b 100644
      emscripten::function<emscripten::val, const std::string&, const emscripten::val&, const emscripten::val&> ("ReadFile", &ReadFile);
  
      emscripten::function<emscripten::val, const emscripten::val&, const emscripten::val&> ("ReadStepFile", &ReadStepFile);
++#ifndef OCCT_IMPORT_NO_IGES
+     emscripten::function<emscripten::val, const emscripten::val&, const emscripten::val&> ("ReadIgesFile", &ReadIgesFile);
++#endif
+     emscripten::function<emscripten::val, const emscripten::val&, const emscripten::val&> ("ReadBrepFile", &ReadBrepFile);
+ }
+ 
 diff --git a/occt-import-js/src/progress.hpp b/occt-import-js/src/progress.hpp
 new file mode 100644
 index 0000000..3655be2

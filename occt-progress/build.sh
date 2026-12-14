@@ -62,9 +62,12 @@ readonly EMSDK_VER="3.1.69" # tools/setup_emscripten_win.bat at 0.0.23
 
 usage() {
 	cat <<EOF
-usage: $(basename "$0") [--work DIR] [--out DIR] [--jobs N] [--threads N] [--fetch-only] [--no-patch] [--profiling] [--malloc A] [--cflags F]
+usage: $(basename "$0") [--work DIR] [--out DIR] [--jobs N] [--threads N] [--no-iges] [--fetch-only] [--no-patch] [--profiling] [--malloc A] [--cflags F]
   --work DIR    work tree (default ~/.cache/occt-wasm)
-  --out DIR     where the built .js/.wasm go (default <work>/out, <work>/out-mt with --threads)
+  --out DIR     where the built .js/.wasm go (default <work>/out, <work>/out-mt with --threads,
+                -lite after either with --no-iges)
+  --no-iges     the STEP + BREP converter: no IGES reader linked (OCCT_IMPORT_NO_IGES); the page
+                runs it for every file but an IGES one (needs the patch)
   --jobs N      parallel compile jobs (default nproc)
   --threads N   the multi-core variant, meshing on up to N threads (4 = what the patch caps OCCT at)
   --fetch-only  only fetch the sources and the toolchain
@@ -78,7 +81,7 @@ EOF
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 
 main() {
-	local work="${XDG_CACHE_HOME:-${HOME}/.cache}/occt-wasm" out="" jobs fetch_only=0 patch=1 threads=0 profiling=0 malloc="" extra_cflags=""
+	local work="${XDG_CACHE_HOME:-${HOME}/.cache}/occt-wasm" out="" jobs fetch_only=0 patch=1 threads=0 profiling=0 malloc="" extra_cflags="" lite=0
 	jobs="$(nproc)"
 	while (($#)); do
 		case "$1" in
@@ -88,6 +91,7 @@ main() {
 			--threads)
 				[[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || { echo "--threads needs a positive number" >&2; return 2; }
 				threads="$2"; shift 2 ;;
+			--no-iges) lite=1; shift ;;
 			--fetch-only) fetch_only=1; shift ;;
 			--no-patch) patch=0; shift ;;
 			--profiling) profiling=1; shift ;;
@@ -99,7 +103,8 @@ main() {
 			*) usage >&2; return 2 ;;
 		esac
 	done
-	out="${out:-${work}/out$( ((threads)) && echo -mt)}"
+	((lite && !patch)) && { echo "--no-iges needs the patch (progress.patch defines the switch)" >&2; return 2; }
+	out="${out:-${work}/out$( ((threads)) && echo -mt)$( ((lite)) && echo -lite)}"
 	mkdir -p "${work}"
 	local src="${work}/occt-import-js"
 
@@ -141,11 +146,14 @@ main() {
 
 	# shellcheck disable=SC1091
 	source "${work}/emsdk/emsdk_env.sh" > /dev/null 2>&1
-	local bdir="${src}/build/wasm-$( ((patch)) && echo progress || echo upstream)$( ((threads)) && echo -mt)"
+	# (the STEP + BREP build in a directory of its own: its define would otherwise recompile the
+	# whole of OpenCascade at each switch between the two)
+	local bdir="${src}/build/wasm-$( ((patch)) && echo progress || echo upstream)$( ((threads)) && echo -mt)$( ((lite)) && echo -lite)"
 	log "configuring in ${bdir}"
 	# OpenCascade's assert messages embed __FILE__: map the work tree to "."
 	# so the published WASM names no build machine's paths
 	local cflags="-ffile-prefix-map=${src}=.${extra_cflags:+ ${extra_cflags}}" ldflags=""
+	((lite)) && cflags="${cflags} -DOCCT_IMPORT_NO_IGES"
 	if ((threads)); then
 		cflags="-pthread ${cflags}"
 		# the workers are started with the module (never mid-import, which
