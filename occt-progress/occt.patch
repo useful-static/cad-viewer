@@ -331,7 +331,7 @@ index 0b52effc..2eefbea1 100644
  
    // Lists
 diff --git a/src/ShapeFix/ShapeFix_Face.cxx b/src/ShapeFix/ShapeFix_Face.cxx
-index 71b46ebe..34e4ee17 100644
+index 71b46ebe..80a66f10 100644
 --- a/src/ShapeFix/ShapeFix_Face.cxx
 +++ b/src/ShapeFix/ShapeFix_Face.cxx
 @@ -246,12 +246,27 @@ void ShapeFix_Face::Init (const Handle(ShapeAnalysis_Surface)& surf,
@@ -364,7 +364,110 @@ index 71b46ebe..34e4ee17 100644
  {
    myStatus = 0;
    mySurf = new ShapeAnalysis_Surface ( BRep_Tool::Surface (face) );
-@@ -1190,11 +1205,39 @@ Standard_Boolean ShapeFix_Face::FixOrientation(TopTools_DataMapOfShapeListOfShap
+@@ -1018,6 +1033,102 @@ Standard_Boolean ShapeFix_Face::FixOrientation()
+ }
+ 
+ 
++
++#ifdef __EMSCRIPTEN_PTHREADS__
++#include <OSD_Parallel.hxx>
++#include <vector>
++
++namespace
++{
++  // what FixOrientation's loop finds for one wire before it changes anything
++  struct ShapeFix_WireClass
++  {
++    TopAbs_State Sta = TopAbs_OUT;
++    TopAbs_State StaOut = TopAbs_OUT;
++    bool Contradiction = false; // the loop's SI.Bind (aw, 0)
++    std::vector<TopoDS_Shape> IntWires; // IntWires and MapIntWires, in the loop's order
++  };
++
++  // FixOrientation's per-wire classification, the same steps for a face whose surface is closed in
++  // neither direction and whose sub-shapes are all wires (theSubs[j] is wire j)
++  struct ShapeFix_WireClassifier
++  {
++    const std::vector<TopoDS_Shape>* Wires;
++    const std::vector<TopoDS_Shape>* Subs;
++    const NCollection_Array1<Bnd_Box2d>* Boxes;
++    const NCollection_Array1<Standard_Real>* PlainBox;
++    const NCollection_Array1<Standard_Boolean>* IsPlain;
++    TopoDS_Face Face;
++    std::vector<ShapeFix_WireClass>* Results;
++
++    void operator() (const int theK) const
++    {
++      const Standard_Integer i = theK + 1;
++      ShapeFix_WireClass& aR = (*Results)[theK];
++      const TopoDS_Wire aw = TopoDS::Wire ((*Wires)[theK]);
++      const Bnd_Box2d aBox1 = Boxes->Value (i);
++      const Standard_Boolean aPlain1 = IsPlain->Value (i);
++      const Standard_Real aX1 = PlainBox->Value (4 * i), aY1 = PlainBox->Value (4 * i + 1),
++                          aXm1 = PlainBox->Value (4 * i + 2), aYm1 = PlainBox->Value (4 * i + 3);
++      TopoDS_Shape dummy = Face.EmptyCopied();
++      TopoDS_Face af = TopoDS::Face (dummy);
++      af.Orientation (TopAbs_FORWARD);
++      BRep_Builder B;
++      B.Add (af, aw);
++      BRepTopAdaptor_FClass2d clas (af, ::Precision::PConfusion());
++      TopAbs_State sta = TopAbs_OUT;
++      const TopAbs_State staout = clas.PerformInfinitePoint();
++      const Standard_Integer nbAll = (Standard_Integer) Subs->size();
++      for (Standard_Integer j = 1; j <= nbAll; j++)
++      {
++        if (aPlain1 && IsPlain->Value (j))
++        {
++          const Standard_Integer o = 4 * j;
++          if (aXm1 < PlainBox->Value (o) || aX1 > PlainBox->Value (o + 2)
++           || aYm1 < PlainBox->Value (o + 1) || aY1 > PlainBox->Value (o + 3))
++            continue;
++        }
++        const TopoDS_Shape& aSh2 = (*Subs)[j - 1];
++        if (aw == aSh2)
++          continue;
++        TopAbs_State stb = TopAbs_UNKNOWN;
++        const TopoDS_Wire bw = TopoDS::Wire (aSh2);
++        const Bnd_Box2d aBox2 = Boxes->Value (j);
++        if (aBox2.IsOut (aBox1))
++          continue;
++        for (TopoDS_Iterator ew (bw); ew.More(); ew.Next())
++        {
++          const TopoDS_Edge ed = TopoDS::Edge (ew.Value());
++          Standard_Real cf, cl;
++          Handle(Geom2d_Curve) cw = BRep_Tool::CurveOnSurface (ed, Face, cf, cl);
++          if (cw.IsNull()) continue;
++          gp_Pnt2d unp = cw->Value ((cf + cl) / 2.);
++          TopAbs_State ste = clas.Perform (unp, Standard_False);
++          if (ste == TopAbs_OUT || ste == TopAbs_IN)
++          {
++            if (stb == TopAbs_UNKNOWN)
++              stb = ste;
++            else if (!(stb == ste))
++            {
++              sta = TopAbs_UNKNOWN;
++              aR.Contradiction = true;
++              j = nbAll; // the loop's j=nb: every sub-shape is a wire, so nb == nbAll
++              break;
++            }
++          }
++        }
++        if (stb == staout)
++          sta = TopAbs_IN;
++        else
++          aR.IntWires.push_back (aSh2);
++      }
++      aR.Sta = sta;
++      aR.StaOut = staout;
++    }
++  };
++}
++#endif
++
+ //=======================================================================
+ //function : FixOrientation
+ //purpose  : 
+@@ -1190,11 +1301,110 @@ Standard_Boolean ShapeFix_Face::FixOrientation(TopTools_DataMapOfShapeListOfShap
        }
        aWireBoxes.ChangeValue(i) = aBox;
      }
@@ -395,6 +498,77 @@ index 71b46ebe..34e4ee17 100644
 +        aIsWireSub.ChangeValue(k) = anIt.Value().ShapeType() == TopAbs_WIRE;
 +    }
 +
++#ifdef __EMSCRIPTEN_PTHREADS__
++    // A face with many wires has them classified on the converter's threads, each against the
++    // others, and the results applied below in wire order, as the loop that follows applies them.
++    // Only where that loop has no side effect across wires: a surface closed in neither direction
++    // (no Shift2dWire) and only wires among the sub-shapes (no vertex projected by mySurf).
++    Standard_Boolean isOrientedInParallel = Standard_False;
++    Standard_Boolean isAllWires = (nbAll == nb);
++    for (Standard_Integer k = 1; isAllWires && k <= nbAll; k++)
++      isAllWires = aIsWireSub.Value (k);
++    if (nb >= 64 && isAllWires && !uclosed && !vclosed)
++    {
++      std::vector<TopoDS_Shape> aWires, aSubs;
++      for (TopTools_SequenceOfShape::Iterator anIt (ws); anIt.More(); anIt.Next())
++        aWires.push_back (anIt.Value());
++      for (TopTools_SequenceOfShape::Iterator anIt (allSubShapes); anIt.More(); anIt.Next())
++        aSubs.push_back (anIt.Value());
++      std::vector<ShapeFix_WireClass> aClasses (nb);
++      ShapeFix_WireClassifier aClassifier;
++      aClassifier.Wires = &aWires;
++      aClassifier.Subs = &aSubs;
++      aClassifier.Boxes = &aWireBoxes;
++      aClassifier.PlainBox = &aPlainBox;
++      aClassifier.IsPlain = &aIsPlain;
++      aClassifier.Face = myFace;
++      aClassifier.Results = &aClasses;
++      OSD_Parallel::For (0, nb, aClassifier);
++      for ( i = 1; i <= nb; i ++) {
++        const ShapeFix_WireClass& aC = aClasses[i - 1];
++        TopoDS_Wire aw = TopoDS::Wire (aWires[i - 1]);
++        if (aC.Contradiction)
++          SI.Bind (aw, 0);
++        TopTools_ListOfShape IntWires;
++        for (const TopoDS_Shape& aW2 : aC.IntWires)
++        {
++          IntWires.Append (aW2);
++          MapIntWires.Add (aW2);
++        }
++        const TopAbs_State sta = aC.Sta, staout = aC.StaOut;
++        if (sta == TopAbs_UNKNOWN) {    // ERREUR
++          SendWarning ( aw, Message_Msg ( "FixAdvFace.FixOrientation.MSG11" ) );// Cannot orient wire
++        }
++        else {
++          MW.Bind(aw,IntWires);
++          if(sta==TopAbs_OUT) {
++            NbOuts++;
++            if(staout==TopAbs_IN ) {
++              // wire is OUT but InfinitePoint is IN => need to reverse
++              ShapeExtend_WireData sewd (aw);
++              sewd.Reverse(myFace);
++              ws.SetValue (i,sewd.Wire());
++              SendWarning ( sewd.Wire(), Message_Msg ( "FixAdvFace.FixOrientation.MSG5" ) );// Wire on face was reversed
++              aSeqReversed.Append(i);
++              done = Standard_True;
++              SI.Bind(ws.Value(i),1);
++              MapWires.Bind(ws.Value(i),IntWires);
++            }
++            else {
++              SI.Bind(aw,1);
++              MapWires.Bind(aw,IntWires);
++            }
++          }
++          else {
++            if(staout==TopAbs_OUT) SI.Bind(aw,2);
++            else SI.Bind(aw,3);
++          }
++        }
++      }
++      isOrientedInParallel = Standard_True;
++    }
++    if (!isOrientedInParallel)
++#endif
      for ( i = 1; i <= nb; i ++) {
        TopoDS_Shape asw = ws.Value(i);
        TopoDS_Wire aw = TopoDS::Wire (asw);
@@ -405,7 +579,7 @@ index 71b46ebe..34e4ee17 100644
        TopoDS_Shape dummy = myFace.EmptyCopied();
        TopoDS_Face af = TopoDS::Face ( dummy );
  //      B.MakeFace (af,mySurf->Surface(),::Precision::Confusion());
-@@ -1212,8 +1255,20 @@ Standard_Boolean ShapeFix_Face::FixOrientation(TopTools_DataMapOfShapeListOfShap
+@@ -1212,8 +1422,20 @@ Standard_Boolean ShapeFix_Face::FixOrientation(TopTools_DataMapOfShapeListOfShap
        Standard_Integer aWireIt = 0;
        for ( Standard_Integer j = 1; j <= nbAll; j ++) {
          aWireIt++;
