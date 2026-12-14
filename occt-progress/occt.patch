@@ -331,10 +331,40 @@ index 0b52effc..2eefbea1 100644
  
    // Lists
 diff --git a/src/ShapeFix/ShapeFix_Face.cxx b/src/ShapeFix/ShapeFix_Face.cxx
-index 71b46ebe..1ef185f7 100644
+index 71b46ebe..34e4ee17 100644
 --- a/src/ShapeFix/ShapeFix_Face.cxx
 +++ b/src/ShapeFix/ShapeFix_Face.cxx
-@@ -1190,11 +1190,39 @@ Standard_Boolean ShapeFix_Face::FixOrientation(TopTools_DataMapOfShapeListOfShap
+@@ -246,12 +246,27 @@ void ShapeFix_Face::Init (const Handle(ShapeAnalysis_Surface)& surf,
+   if ( !fwd ) myFace.Orientation(TopAbs_REVERSED);
+ }
+ 
++//=======================================================================
++//function : CopyForThread
++//purpose  :
++//=======================================================================
++
++Handle(ShapeFix_Face) ShapeFix_Face::CopyForThread() const
++{
++  Handle(ShapeFix_Face) aCopy = new ShapeFix_Face (*this);
++  aCopy->myFixWire = myFixWire->CopyForThread();
++  aCopy->mySurf.Nullify();
++  aCopy->myFace.Nullify();
++  aCopy->myResult.Nullify();
++  return aCopy;
++}
++
+ //=======================================================================
+ //function : Init
+-//purpose  : 
++//purpose  :
+ //=======================================================================
+ 
+-void ShapeFix_Face::Init (const TopoDS_Face& face) 
++void ShapeFix_Face::Init (const TopoDS_Face& face)
+ {
+   myStatus = 0;
+   mySurf = new ShapeAnalysis_Surface ( BRep_Tool::Surface (face) );
+@@ -1190,11 +1205,39 @@ Standard_Boolean ShapeFix_Face::FixOrientation(TopTools_DataMapOfShapeListOfShap
        }
        aWireBoxes.ChangeValue(i) = aBox;
      }
@@ -375,7 +405,7 @@ index 71b46ebe..1ef185f7 100644
        TopoDS_Shape dummy = myFace.EmptyCopied();
        TopoDS_Face af = TopoDS::Face ( dummy );
  //      B.MakeFace (af,mySurf->Surface(),::Precision::Confusion());
-@@ -1212,8 +1240,20 @@ Standard_Boolean ShapeFix_Face::FixOrientation(TopTools_DataMapOfShapeListOfShap
+@@ -1212,8 +1255,20 @@ Standard_Boolean ShapeFix_Face::FixOrientation(TopTools_DataMapOfShapeListOfShap
        Standard_Integer aWireIt = 0;
        for ( Standard_Integer j = 1; j <= nbAll; j ++) {
          aWireIt++;
@@ -397,6 +427,22 @@ index 71b46ebe..1ef185f7 100644
          if(aw == aSh2)
            continue;
          TopAbs_State stb = TopAbs_UNKNOWN;
+diff --git a/src/ShapeFix/ShapeFix_Face.hxx b/src/ShapeFix/ShapeFix_Face.hxx
+index 405ed66b..71f97f48 100644
+--- a/src/ShapeFix/ShapeFix_Face.hxx
++++ b/src/ShapeFix/ShapeFix_Face.hxx
+@@ -163,6 +163,11 @@ public:
+   //! ShapeExtend_FAIL3: cannot add missing seam
+   //! ShapeExtend_FAIL4: cannot remove small area wire
+   Standard_EXPORT Standard_Boolean Perform();
++
++  //! A new tool with this one's modes, precision, tolerances, context and message registrator,
++  //! and its own wire tool (ShapeFix_Wire::CopyForThread), for fixing another face on another
++  //! thread. Init() it before Perform().
++  Standard_EXPORT Handle(ShapeFix_Face) CopyForThread() const;
+   
+   //! Fixes orientation of wires on the face
+   //! It tries to make all wires lie outside all others (according
 diff --git a/src/ShapeFix/ShapeFix_IntersectionTool.cxx b/src/ShapeFix/ShapeFix_IntersectionTool.cxx
 index e5f26872..aec7c6dd 100644
 --- a/src/ShapeFix/ShapeFix_IntersectionTool.cxx
@@ -693,6 +739,346 @@ index e5f26872..aec7c6dd 100644
      // update face
      TopoDS_Shape emptyCopied = face.EmptyCopied();
      TopoDS_Face newface = TopoDS::Face (emptyCopied);
+diff --git a/src/ShapeFix/ShapeFix_Shell.cxx b/src/ShapeFix/ShapeFix_Shell.cxx
+index fb8cd9bc..7fb0ffd1 100644
+--- a/src/ShapeFix/ShapeFix_Shell.cxx
++++ b/src/ShapeFix/ShapeFix_Shell.cxx
+@@ -99,6 +99,266 @@ void ShapeFix_Shell::Init(const TopoDS_Shell& shell)
+   myNbShells =0;
+ }
+ 
++
++#ifdef __EMSCRIPTEN_PTHREADS__
++#include <BRep_Tool.hxx>
++#include <OSD_Parallel.hxx>
++#include <OSD_ThreadPool.hxx>
++#include <ShapeBuild.hxx>
++#include <ShapeExtend.hxx>
++#include <ShapeExtend_BasicMsgRegistrator.hxx>
++#include <Standard_ProgramError.hxx>
++#include <TopExp_Explorer.hxx>
++#include <algorithm>
++#include <mutex>
++#include <pthread.h>
++#include <unordered_map>
++#include <vector>
++
++namespace
++{
++  // a read-write lock (OCCT builds before C++17's ShapeFix_RwLock)
++  class ShapeFix_RwLock
++  {
++  public:
++    ShapeFix_RwLock() { pthread_rwlock_init (&myLock, nullptr); }
++    ~ShapeFix_RwLock() { pthread_rwlock_destroy (&myLock); }
++    void LockRead() { pthread_rwlock_rdlock (&myLock); }
++    void LockWrite() { pthread_rwlock_wrlock (&myLock); }
++    void Unlock() { pthread_rwlock_unlock (&myLock); }
++  private:
++    ShapeFix_RwLock (const ShapeFix_RwLock&);
++    ShapeFix_RwLock& operator= (const ShapeFix_RwLock&);
++    pthread_rwlock_t myLock;
++  };
++  struct ShapeFix_ReadLock
++  {
++    ShapeFix_RwLock& L;
++    ShapeFix_ReadLock (ShapeFix_RwLock& theL) : L (theL) { L.LockRead(); }
++    ~ShapeFix_ReadLock() { L.Unlock(); }
++  };
++  struct ShapeFix_WriteLock
++  {
++    ShapeFix_RwLock& L;
++    ShapeFix_WriteLock (ShapeFix_RwLock& theL) : L (theL) { L.LockWrite(); }
++    ~ShapeFix_WriteLock() { L.Unlock(); }
++  };
++  // One face's view of the shell's context, while other threads fix other faces. The lookups and
++  // the records go to the shell's context, under a lock shared by the lookups; the walks
++  // (ShapeBuild_ReShape::Apply, and Status with theLast) run here, unlocked, on this object's own
++  // status, so the status a face's tools read back is that of their own last Apply, as in the
++  // sequential loop. Face fixing records only replacements and removals (no merges).
++  class ShapeFix_FaceReShape : public ShapeBuild_ReShape
++  {
++  public:
++    ShapeFix_FaceReShape (const Handle(ShapeBuild_ReShape)& theShell, ShapeFix_RwLock& theLock)
++    : myShell (theShell), myLock (theLock)
++    {
++      ModeConsiderLocation() = theShell->ModeConsiderLocation();
++    }
++
++    void Clear() Standard_OVERRIDE
++    { ShapeFix_WriteLock aG (myLock); myShell->Clear(); }
++    void Remove (const TopoDS_Shape& theS) Standard_OVERRIDE
++    { ShapeFix_WriteLock aG (myLock); myShell->Remove (theS); }
++    void Replace (const TopoDS_Shape& theS, const TopoDS_Shape& theN) Standard_OVERRIDE
++    { ShapeFix_WriteLock aG (myLock); myShell->Replace (theS, theN); }
++    Standard_Boolean IsRecorded (const TopoDS_Shape& theS) const Standard_OVERRIDE
++    { ShapeFix_ReadLock aG (myLock); return myShell->IsRecorded (theS); }
++    TopoDS_Shape Value (const TopoDS_Shape& theS) const Standard_OVERRIDE
++    { ShapeFix_ReadLock aG (myLock); return myShell->Value (theS); }
++
++    // BRepTools_ReShape::Status, with its lookup made in the shell's context and its walk (theLast)
++    // made here
++    Standard_Integer Status (const TopoDS_Shape& theS, TopoDS_Shape& theN, const Standard_Boolean theLast) Standard_OVERRIDE
++    {
++      if (!theLast)
++      {
++        ShapeFix_ReadLock aG (myLock);
++        return myShell->Status (theS, theN, Standard_False);
++      }
++      if (theS.IsNull())
++      {
++        theN.Nullify();
++        return 0;
++      }
++      TopoDS_Shape aShape = theS;
++      const TopLoc_Location aLocSh = aShape.Location();
++      if (ModeConsiderLocation())
++        aShape.Location (TopLoc_Location());
++      Standard_Integer aRes = 0;
++      {
++        ShapeFix_ReadLock aG (myLock);
++        aRes = myShell->Status (aShape, theN, Standard_False);
++      }
++      if (aRes > 0 && ((ModeConsiderLocation() && !theN.IsPartner (aShape))
++                    || (!ModeConsiderLocation() && !theN.IsSame (aShape))))
++      {
++        theN = Apply (aShape, TopAbs_SHAPE);
++        if (theN.IsNull()) aRes = -1;
++        if (theN.IsEqual (aShape)) aRes = 0;
++      }
++      if (ModeConsiderLocation() && !theN.IsNull())
++      {
++        const TopLoc_Location aResLoc = (aRes > 0 && !theN.Location().IsIdentity())
++                                      ? aLocSh * theN.Location() : aLocSh;
++        theN.Location (aResLoc, Standard_False);
++      }
++      return aRes;
++    }
++
++  protected:
++    void replace (const TopoDS_Shape& theS, const TopoDS_Shape& theN, const TReplacementKind theKind) Standard_OVERRIDE
++    {
++      ShapeFix_WriteLock aG (myLock);
++      if (theKind == TReplacementKind_Remove)
++        myShell->Remove (theS);
++      else if (theKind == TReplacementKind_Modify)
++        myShell->Replace (theS, theN);
++      else
++        throw Standard_ProgramError ("ShapeFix_FaceReShape: a merge while fixing faces");
++    }
++
++  private:
++    Handle(ShapeBuild_ReShape) myShell;
++    ShapeFix_RwLock& myLock;
++  };
++
++  // the shell's message registrator, shared by the threads under a lock
++  class ShapeFix_SharedMsgRegistrator : public ShapeExtend_BasicMsgRegistrator
++  {
++  public:
++    ShapeFix_SharedMsgRegistrator (const Handle(ShapeExtend_BasicMsgRegistrator)& theMain, std::mutex& theLock)
++    : myMain (theMain), myLock (theLock) {}
++
++    void Send (const Handle(Standard_Transient)& theO, const Message_Msg& theM, const Message_Gravity theG) Standard_OVERRIDE
++    { std::lock_guard<std::mutex> aG (myLock); myMain->Send (theO, theM, theG); }
++    void Send (const TopoDS_Shape& theS, const Message_Msg& theM, const Message_Gravity theG) Standard_OVERRIDE
++    { std::lock_guard<std::mutex> aG (myLock); myMain->Send (theS, theM, theG); }
++    void Send (const Message_Msg& theM, const Message_Gravity theG) Standard_OVERRIDE
++    { std::lock_guard<std::mutex> aG (myLock); myMain->Send (theM, theG); }
++
++  private:
++    Handle(ShapeExtend_BasicMsgRegistrator) myMain;
++    std::mutex& myLock;
++  };
++
++  // one face of a level, fixed by its own copy of the shell's face tool
++  struct ShapeFix_LevelFaceFixer
++  {
++    const std::vector<TopoDS_Face>* Faces;
++    const std::vector<int>* Level;
++    Handle(ShapeFix_Face) Tool;
++    Handle(ShapeBuild_ReShape) Context;
++    ShapeFix_RwLock* ContextLock;
++    Handle(ShapeExtend_BasicMsgRegistrator) Msg;
++    std::vector<char>* Done;
++
++    void operator() (const int theI) const
++    {
++      const int aF = (*Level)[theI];
++      Handle(ShapeFix_Face) aFix = Tool->CopyForThread();
++      aFix->SetContext (new ShapeFix_FaceReShape (Context, *ContextLock));
++      if (!Msg.IsNull())
++        aFix->SetMsgRegistrator (Msg);
++      aFix->Init ((*Faces)[aF]);
++      (*Done)[aF] = aFix->Perform() ? 1 : 0;
++    }
++  };
++
++  // The faces of theShell fixed by theTool's copies, in levels, on the converter's threads: a face
++  // waits for every earlier face it shares a wire, edge, vertex, surface or edge curve with, so a
++  // shared shape takes its writes (pcurves, tolerances, replacements) in the order of the
++  // sequential loop. False (nothing done) for a shell this does not pay for, or that holds
++  // something other than faces: the caller then runs the loop itself.
++  static Standard_Boolean ShapeFix_FixFacesInLevels (const TopoDS_Shape& theShell,
++                                                    const Handle(ShapeFix_Face)& theTool,
++                                                    const Handle(ShapeBuild_ReShape)& theContext,
++                                                    Message_ProgressScope& thePS,
++                                                    Standard_Boolean& theDone)
++  {
++    std::vector<TopoDS_Face> aFaces;
++    for (TopoDS_Iterator anIt (theShell); anIt.More(); anIt.Next())
++    {
++      if (anIt.Value().ShapeType() != TopAbs_FACE)
++        return Standard_False;
++      aFaces.push_back (TopoDS::Face (anIt.Value()));
++    }
++    const int aN = (int) aFaces.size();
++    if (aN < 64)
++      return Standard_False;
++
++    std::unordered_map<const void*, int> aLast;
++    std::vector<int> aLevelOf (aN, 0);
++    std::vector<const void*> aKeys;
++    int aNbLevels = 0;
++    for (int f = 0; f < aN; f++)
++    {
++      aKeys.clear();
++      aKeys.push_back (aFaces[f].TShape().get());
++      TopLoc_Location aLoc;
++      aKeys.push_back (BRep_Tool::Surface (aFaces[f], aLoc).get());
++      for (TopExp_Explorer aX (aFaces[f], TopAbs_WIRE); aX.More(); aX.Next())
++        aKeys.push_back (aX.Current().TShape().get());
++      for (TopExp_Explorer aX (aFaces[f], TopAbs_EDGE); aX.More(); aX.Next())
++      {
++        const TopoDS_Edge& anE = TopoDS::Edge (aX.Current());
++        aKeys.push_back (anE.TShape().get());
++        Standard_Real aF0, aF1;
++        aKeys.push_back (BRep_Tool::Curve (anE, aLoc, aF0, aF1).get());
++      }
++      for (TopExp_Explorer aX (aFaces[f], TopAbs_VERTEX); aX.More(); aX.Next())
++        aKeys.push_back (aX.Current().TShape().get());
++      int aL = 0;
++      for (const void* aK : aKeys)
++      {
++        if (aK == nullptr) continue;
++        auto aFound = aLast.find (aK);
++        if (aFound != aLast.end()) aL = std::max (aL, aFound->second);
++      }
++      aL++;
++      for (const void* aK : aKeys)
++        if (aK != nullptr) aLast[aK] = aL;
++      aLevelOf[f] = aL;
++      aNbLevels = std::max (aNbLevels, aL);
++    }
++    if (aNbLevels > aN / 4)
++      return Standard_False;
++    std::vector<std::vector<int>> aLevels (aNbLevels + 1);
++    for (int f = 0; f < aN; f++)
++      aLevels[aLevelOf[f]].push_back (f);
++
++    // the converter's pool, sized as occt-import-js sizes it for meshing (at most 4 threads; the
++    // first caller creates it), and the lazily made statics the face tools read, made before the
++    // threads start
++    OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
++    ShapeBuild::PlaneXOY();
++    ShapeExtend::Init();
++
++    ShapeFix_RwLock aContextLock;
++    std::mutex aMsgLock;
++    ShapeFix_LevelFaceFixer aFixer;
++    aFixer.Faces = &aFaces;
++    aFixer.Tool = theTool;
++    aFixer.Context = theContext;
++    aFixer.ContextLock = &aContextLock;
++    if (!theTool->MsgRegistrator().IsNull())
++      aFixer.Msg = new ShapeFix_SharedMsgRegistrator (theTool->MsgRegistrator(), aMsgLock);
++    std::vector<char> aDone (aN, 0);
++    aFixer.Done = &aDone;
++    for (int aL = 1; aL <= aNbLevels && thePS.More(); aL++)
++    {
++      aFixer.Level = &aLevels[aL];
++      OSD_Parallel::For (0, (int) aLevels[aL].size(), aFixer, aLevels[aL].size() < 2);
++      for (size_t i = 0; i < aLevels[aL].size(); i++)
++        thePS.Next();
++    }
++    theDone = std::find (aDone.begin(), aDone.end(), 1) != aDone.end();
++    return Standard_True;
++  }
++}
++#endif
++
+ //=======================================================================
+ //function : Perform
+ //purpose  : 
+@@ -121,7 +381,17 @@ Standard_Boolean ShapeFix_Shell::Perform(const Message_ProgressRange& theProgres
+     // Start progress scope (no need to check if progress exists -- it is safe)
+     Message_ProgressScope aPS(theProgress, "Fixing face", aNbFaces);
+ 
+-    for( TopoDS_Iterator iter(S); iter.More() && aPS.More(); iter.Next(), aPS.Next() )
++    Standard_Boolean isInLevels = Standard_False;
++#ifdef __EMSCRIPTEN_PTHREADS__
++    Standard_Boolean isLevelsDone = Standard_False;
++    isInLevels = ShapeFix_FixFacesInLevels (S, myFixFace, Context(), aPS, isLevelsDone);
++    if (isLevelsDone)
++    {
++      status = Standard_True;
++      myStatus |= ShapeExtend::EncodeStatus ( ShapeExtend_DONE1 );
++    }
++#endif
++    for( TopoDS_Iterator iter(S); !isInLevels && iter.More() && aPS.More(); iter.Next(), aPS.Next() )
+     { 
+       TopoDS_Shape sh = iter.Value();
+       TopoDS_Face tmpFace = TopoDS::Face(sh);
+diff --git a/src/ShapeFix/ShapeFix_Wire.cxx b/src/ShapeFix/ShapeFix_Wire.cxx
+index fcfe71b8..e75908d3 100644
+--- a/src/ShapeFix/ShapeFix_Wire.cxx
++++ b/src/ShapeFix/ShapeFix_Wire.cxx
+@@ -154,12 +154,28 @@ ShapeFix_Wire::ShapeFix_Wire (
+   Init ( wire, face, prec );
+ }
+ 
++//=======================================================================
++//function : CopyForThread
++//purpose  :
++//=======================================================================
++
++Handle(ShapeFix_Wire) ShapeFix_Wire::CopyForThread() const
++{
++  Handle(ShapeFix_Wire) aCopy = new ShapeFix_Wire (*this);
++  aCopy->myFixEdge = new ShapeFix_Edge;
++  aCopy->myFixEdge->Projector()->AdjustOverDegenMode() = myFixEdge->Projector()->AdjustOverDegenMode();
++  aCopy->myFixEdge->Projector()->BuildCurveMode() = myFixEdge->Projector()->BuildCurveMode();
++  aCopy->myAnalyzer = new ShapeAnalysis_Wire;
++  aCopy->myAnalyzer->SetPrecision (Precision());
++  return aCopy;
++}
++
+ //=======================================================================
+ //function : SetPrecision
+-//purpose  : 
++//purpose  :
+ //=======================================================================
+ 
+-void ShapeFix_Wire::SetPrecision (const Standard_Real prec) 
++void ShapeFix_Wire::SetPrecision (const Standard_Real prec)
+ {
+   ShapeFix_Root::SetPrecision ( prec );
+   myAnalyzer->SetPrecision ( prec );
+diff --git a/src/ShapeFix/ShapeFix_Wire.hxx b/src/ShapeFix/ShapeFix_Wire.hxx
+index c3fa62a6..f0117905 100644
+--- a/src/ShapeFix/ShapeFix_Wire.hxx
++++ b/src/ShapeFix/ShapeFix_Wire.hxx
+@@ -266,6 +266,10 @@ public:
+   //! FixSelfIntersection (if wire is ordered and ClosedMode is True)
+   //! FixLacking (if wire is ordered)
+   Standard_EXPORT Standard_Boolean Perform();
++
++  //! A new tool with this one's modes, precision and tolerances, and its own edge tool, analyzer
++  //! and projector (the projector's modes copied), for use on another thread.
++  Standard_EXPORT Handle(ShapeFix_Wire) CopyForThread() const;
+   
+   //! Performs an analysis and reorders edges in the wire using
+   //! class WireOrder
 diff --git a/src/StepFile/lex.step.cxx b/src/StepFile/lex.step.cxx
 index 24d51f0a..0644aa6e 100644
 --- a/src/StepFile/lex.step.cxx
