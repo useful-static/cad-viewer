@@ -398,7 +398,7 @@ index 71b46ebe..1ef185f7 100644
            continue;
          TopAbs_State stb = TopAbs_UNKNOWN;
 diff --git a/src/ShapeFix/ShapeFix_IntersectionTool.cxx b/src/ShapeFix/ShapeFix_IntersectionTool.cxx
-index e5f26872..2701bf16 100644
+index e5f26872..aec7c6dd 100644
 --- a/src/ShapeFix/ShapeFix_IntersectionTool.cxx
 +++ b/src/ShapeFix/ShapeFix_IntersectionTool.cxx
 @@ -855,13 +855,27 @@ Standard_Boolean ShapeFix_IntersectionTool::FixSelfIntersectWire
@@ -459,16 +459,193 @@ index e5f26872..2701bf16 100644
            IntRes2d_IntersectionSegment IS = Inter.Segment(1);
            if ( IS.HasFirstPoint() && IS.HasLastPoint() ) {
              Standard_Boolean IsModified1 = Standard_False;
-@@ -1508,15 +1524,18 @@ Standard_Boolean ShapeFix_IntersectionTool::FixIntersectingWires
+@@ -1454,6 +1470,150 @@ Standard_Boolean ShapeFix_IntersectionTool::FixSelfIntersectWire
+ }
+ 
+ 
++
++#include <algorithm>
++#include <cmath>
++#include <vector>
++
++namespace
++{
++  // The wires of a face, by their 2D boxes, for FixIntersectingWires: which wires after a given
++  // one the pair loop would test, in increasing order. A grid over the boxes' bounds (Get, gap
++  // included) finds the ones that meet the first wire's box by the same comparison
++  // Bnd_Box2d::IsOut makes; a box that is void, whole, open or not a number, and a wire whose box
++  // was recomputed in the loop, is always returned, for the loop's own test to decide.
++  class ShapeFix_WireBoxIndex
++  {
++  public:
++    ShapeFix_WireBoxIndex (const std::vector<Bnd_Box2d>& theBoxes)
++    : myN ((int) theBoxes.size()), myG (0), myX0 (0.), myY0 (0.), myCW (1.), myCH (1.),
++      myBounds (theBoxes.size() * 4, 0.), myDirty (theBoxes.size(), 0), myStamp (theBoxes.size(), 0)
++    {
++      std::vector<int> aFinite;
++      double aX0 = 0., aY0 = 0., aX1 = 0., aY1 = 0.;
++      for (int i = 0; i < myN; i++)
++      {
++        const Bnd_Box2d& aB = theBoxes[i];
++        if (!isPlain (aB))
++        {
++          myAlways.push_back (i);
++          continue;
++        }
++        double* aC = &myBounds[4 * i];
++        aB.Get (aC[0], aC[1], aC[2], aC[3]);
++        if (std::isnan (aC[0]) || std::isnan (aC[1]) || std::isnan (aC[2]) || std::isnan (aC[3]))
++        {
++          myAlways.push_back (i);
++          continue;
++        }
++        if (aFinite.empty()) { aX0 = aC[0]; aY0 = aC[1]; aX1 = aC[2]; aY1 = aC[3]; }
++        else
++        {
++          aX0 = std::min (aX0, aC[0]); aY0 = std::min (aY0, aC[1]);
++          aX1 = std::max (aX1, aC[2]); aY1 = std::max (aY1, aC[3]);
++        }
++        aFinite.push_back (i);
++      }
++      if (aFinite.empty())
++        return;
++      myG = std::max (1, (int) std::sqrt ((double) aFinite.size()));
++      myX0 = aX0; myY0 = aY0;
++      myCW = (aX1 - aX0) / myG; if (!(myCW > 0.)) myCW = 1.;
++      myCH = (aY1 - aY0) / myG; if (!(myCH > 0.)) myCH = 1.;
++      myCells.resize ((size_t) myG * myG);
++      for (int i : aFinite)
++      {
++        const double* aC = &myBounds[4 * i];
++        int cx0, cy0, cx1, cy1;
++        cellRange (aC, cx0, cy0, cx1, cy1);
++        if (myG > 2 && (long long) (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > (long long) myG * myG / 4)
++        {
++          myAlways.push_back (i); // a box over a quarter of the grid: tested against every wire
++          continue;
++        }
++        for (int cy = cy0; cy <= cy1; cy++)
++          for (int cx = cx0; cx <= cx1; cx++)
++            myCells[(size_t) cy * myG + cx].push_back (i);
++      }
++    }
++
++    // (theN 1-based, as the loop counts)
++    void MarkDirty (int theN)
++    {
++      if (!myDirty[theN - 1]) { myDirty[theN - 1] = 1; myDirtyList.push_back (theN - 1); }
++    }
++
++    // the 1-based numbers n2 > theN1 the loop is to test against theBox1, in increasing order
++    const std::vector<int>& Candidates (int theN1, const Bnd_Box2d& theBox1)
++    {
++      myOut.clear();
++      double aQ[4] = { 0., 0., 0., 0. };
++      bool anAll = myG == 0 || !isPlain (theBox1);
++      if (!anAll)
++      {
++        theBox1.Get (aQ[0], aQ[1], aQ[2], aQ[3]);
++        anAll = std::isnan (aQ[0]) || std::isnan (aQ[1]) || std::isnan (aQ[2]) || std::isnan (aQ[3]);
++      }
++      if (anAll)
++      {
++        for (int n2 = theN1 + 1; n2 <= myN; n2++) myOut.push_back (n2);
++        return myOut;
++      }
++      auto add = [&] (int i)
++      {
++        if (i + 1 > theN1 && myStamp[i] != theN1) { myStamp[i] = theN1; myOut.push_back (i + 1); }
++      };
++      int cx0, cy0, cx1, cy1;
++      cellRange (aQ, cx0, cy0, cx1, cy1);
++      for (int cy = cy0; cy <= cy1; cy++)
++        for (int cx = cx0; cx <= cx1; cx++)
++          for (int i : myCells[(size_t) cy * myG + cx])
++          {
++            if (myDirty[i]) continue; // (below, whatever its stored bounds)
++            const double* aC = &myBounds[4 * i];
++            // not out by Bnd_Box2d::IsOut: neither interval strictly past the other's
++            if (!(aC[2] < aQ[0]) && !(aC[0] > aQ[2]) && !(aC[3] < aQ[1]) && !(aC[1] > aQ[3]))
++              add (i);
++          }
++      for (int i : myAlways) add (i);
++      for (int i : myDirtyList) add (i);
++      std::sort (myOut.begin(), myOut.end());
++      return myOut;
++    }
++
++  private:
++    static bool isPlain (const Bnd_Box2d& theB)
++    {
++      return !theB.IsVoid() && !theB.IsWhole() && !theB.IsOpenXmin() && !theB.IsOpenXmax()
++          && !theB.IsOpenYmin() && !theB.IsOpenYmax();
++    }
++
++    // the cells a box's bounds cover, one more on every side, within the grid
++    void cellRange (const double* theC, int& theCX0, int& theCY0, int& theCX1, int& theCY1) const
++    {
++      auto cell = [&] (double theV, double theO, double theS)
++      {
++        double aF = std::floor ((theV - theO) / theS);
++        if (!(aF > -1.)) return -1; // (also not a number)
++        if (aF > (double) myG) return myG;
++        return (int) aF;
++      };
++      theCX0 = std::max (0, cell (theC[0], myX0, myCW) - 1);
++      theCY0 = std::max (0, cell (theC[1], myY0, myCH) - 1);
++      theCX1 = std::min (myG - 1, cell (theC[2], myX0, myCW) + 1);
++      theCY1 = std::min (myG - 1, cell (theC[3], myY0, myCH) + 1);
++    }
++
++    int myN, myG;
++    double myX0, myY0, myCW, myCH;
++    std::vector<double> myBounds;
++    std::vector<char> myDirty;
++    std::vector<int> myStamp;
++    std::vector<int> myAlways, myDirtyList, myOut;
++    std::vector<std::vector<int>> myCells;
++  };
++}
++
+ //=======================================================================
+ //function : FixIntersectingWires
+ //purpose  : 
+@@ -1502,21 +1662,39 @@ Standard_Boolean ShapeFix_IntersectionTool::FixIntersectingWires
+     aSeqWirEdgeBoxes.Append (aBoxes);
+     aSeqWirBoxes.Append (aTotalBox);
+   }
++  // the loop below reads these by number: vectors (a sequence is walked node by node to a number)
++  std::vector<TopoDS_Wire> aWires;
++  std::vector<ShapeFix_DataMapOfShapeBox2d*> aWirEdgeBoxes;
++  std::vector<Bnd_Box2d> aWirBoxes;
++  for (Standard_Integer n = 1; n <= SeqWir.Length(); n++)
++  {
++    aWires.push_back (TopoDS::Wire (SeqWir.Value (n)));
++    aWirEdgeBoxes.push_back (&aSeqWirEdgeBoxes.ChangeValue (n));
++    aWirBoxes.push_back (aSeqWirBoxes (n));
++  }
++  ShapeFix_WireBoxIndex aWirIndex (aWirBoxes);
+ 
+   for(Standard_Integer n1=1; n1<=SeqWir.Length()-1; n1++) { 
+-    TopoDS_Wire wire1 = TopoDS::Wire(SeqWir.Value(n1));
++    TopoDS_Wire wire1 = aWires[n1 - 1];
      Handle(ShapeExtend_WireData) sewd1 = new ShapeExtend_WireData(wire1);
-     ShapeFix_DataMapOfShapeBox2d& boxes1 = aSeqWirEdgeBoxes.ChangeValue (n1);
-     Bnd_Box2d aBox1 = aSeqWirBoxes (n1);
+-    ShapeFix_DataMapOfShapeBox2d& boxes1 = aSeqWirEdgeBoxes.ChangeValue (n1);
+-    Bnd_Box2d aBox1 = aSeqWirBoxes (n1);
 -    for(Standard_Integer n2=n1+1; n2<=SeqWir.Length(); n2++) { 
 -      TopoDS_Wire wire2 = TopoDS::Wire(SeqWir.Value(n2));
 -      Handle(ShapeExtend_WireData) sewd2 = new ShapeExtend_WireData(wire2);
-+    for(Standard_Integer n2=n1+1; n2<=SeqWir.Length(); n2++) {
-       ShapeFix_DataMapOfShapeBox2d& boxes2 = aSeqWirEdgeBoxes.ChangeValue (n2);
-       Bnd_Box2d aBox2 = aSeqWirBoxes (n2);
+-      ShapeFix_DataMapOfShapeBox2d& boxes2 = aSeqWirEdgeBoxes.ChangeValue (n2);
+-      Bnd_Box2d aBox2 = aSeqWirBoxes (n2);
++    ShapeFix_DataMapOfShapeBox2d& boxes1 = *aWirEdgeBoxes[n1 - 1];
++    Bnd_Box2d aBox1 = aWirBoxes[n1 - 1];
++    // the wires after n1 whose boxes can meet aBox1, in order (a copy: the index is asked again
++    // for the next n1)
++    const std::vector<int> aCands = aWirIndex.Candidates (n1, aBox1);
++    for (size_t aCand = 0; aCand < aCands.size(); aCand++) {
++      Standard_Integer n2 = aCands[aCand];
++      ShapeFix_DataMapOfShapeBox2d& boxes2 = *aWirEdgeBoxes[n2 - 1];
++      Bnd_Box2d aBox2 = aWirBoxes[n2 - 1];
        if (!aBox1.IsVoid() && !aBox2.IsVoid() && aBox1.IsOut (aBox2))
        {
          continue;
@@ -476,11 +653,46 @@ index e5f26872..2701bf16 100644
 +      // built only for a pair whose boxes meet: they were built for every pair
 +      // of the face's wires before this test, which skips most of them (a face
 +      // with thousands of wires built millions of these to throw away)
-+      TopoDS_Wire wire2 = TopoDS::Wire(SeqWir.Value(n2));
++      TopoDS_Wire wire2 = aWires[n2 - 1];
 +      Handle(ShapeExtend_WireData) sewd2 = new ShapeExtend_WireData(wire2);
        // detect possible intersections:
        Standard_Integer NbModif=0;
        Standard_Integer nbReplaced =0;//gka 06.09.04
+@@ -1948,26 +2126,30 @@ Standard_Boolean ShapeFix_IntersectionTool::FixIntersectingWires
+       }
+       if(hasModifWire) {
+         isDone = Standard_True;
+-        SeqWir.SetValue(n1,sewd1->Wire());
++        aWires[n1 - 1] = sewd1->Wire();
+         myContext->Replace( wire1, sewd1->Wire() );
+         wire1 = sewd1->Wire();
+         //recompute boxes for wire1
+         boxes1.Clear();
+         Bnd_Box2d aNewBox1 = CreateBoxes2d (sewd1, face, boxes1);
+-        aSeqWirBoxes.SetValue (n1, aNewBox1);
+-        SeqWir.SetValue(n2,sewd2->Wire());
++        aWirBoxes[n1 - 1] = aNewBox1;
++        aWirIndex.MarkDirty (n1);
++        aWires[n2 - 1] = sewd2->Wire();
+         myContext->Replace( wire2, sewd2->Wire() );
+         wire2 = sewd2->Wire();
+         //recompute boxes for wire2
+         boxes2.Clear();
+         Bnd_Box2d aNewBox2 = CreateBoxes2d (sewd2, face, boxes2);
+-        aSeqWirBoxes.SetValue (n2, aNewBox2);
++        aWirBoxes[n2 - 1] = aNewBox2;
++        aWirIndex.MarkDirty (n2);
+       }
+ 
+     }
+   }
+ 
+   if(isDone) {
++    for (Standard_Integer n = 1; n <= SeqWir.Length(); n++)
++      SeqWir.SetValue (n, aWires[n - 1]);
+     // update face
+     TopoDS_Shape emptyCopied = face.EmptyCopied();
+     TopoDS_Face newface = TopoDS::Face (emptyCopied);
 diff --git a/src/StepFile/lex.step.cxx b/src/StepFile/lex.step.cxx
 index 24d51f0a..0644aa6e 100644
 --- a/src/StepFile/lex.step.cxx
