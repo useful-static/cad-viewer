@@ -65,13 +65,17 @@ serve::stamp() {
 
 # The converter's WASM sent brotli 11 compressed: X.wasm.br beside each X.wasm, which worker.js
 # serves to a browser that accepts br (2,800,863 bytes where Cloudflare's own compression sends
-# 3,925,269). Before the stamp, so the build's name covers them.
+# 3,925,269), and the side tables the converter reads on first use (occt-tables.bin, which
+# Cloudflare sends uncompressed) the same way. Before the stamp, so the build's name covers them.
 serve::brotli() {
-	local w
+	local w files=()
 	for w in "${HERE}"/vendor/occt-import-js/occt-import-js.wasm "${HERE}"/vendor/occt-import-js/mt/occt-import-js.wasm; do
 		[ -f "${w}" ] || die "${w} is missing (fetch-deps.sh stages it)"
+		files+=("${w}")
+		# a converter built with side tables has them beside it (the stock one has none)
+		[ -f "${w%/*}/occt-tables.bin" ] && files+=("${w%/*}/occt-tables.bin")
 	done
-	node "${HERE}/brotli-wasm.mjs" "${HERE}"/vendor/occt-import-js/occt-import-js.wasm "${HERE}"/vendor/occt-import-js/mt/occt-import-js.wasm
+	node "${HERE}/brotli-wasm.mjs" "${files[@]}"
 }
 
 # --- Sample ----------------------------------------------------------------

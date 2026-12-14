@@ -870,18 +870,27 @@ index 2ef8616..a05d0d7 100644
  
  class Node
 diff --git a/occt-import-js/src/js-interface.cpp b/occt-import-js/src/js-interface.cpp
-index bb382e8..4571243 100644
+index bb382e8..0582a4b 100644
 --- a/occt-import-js/src/js-interface.cpp
 +++ b/occt-import-js/src/js-interface.cpp
-@@ -4,6 +4,7 @@
+@@ -4,7 +4,16 @@
  #include "importer-step.hpp"
  #include "importer-iges.hpp"
  #include "importer-brep.hpp"
 +#include "importer-utils.hpp"
  #include <emscripten/bind.h>
++#include <AdvApp2Var_Data.hxx>
++#include <AppCont_ContMatrices.hxx>
++#include <PLib_JacobiPolynomial.hxx>
++#include <TColStd_Array2OfReal.hxx>
++#include <Resource_Unicode.hxx>
++#include <TCollection_ExtendedString.hxx>
++#include <math_Matrix.hxx>
++#include <cstring>
  
  class HierarchyWriter
-@@ -51,30 +52,34 @@ private:
+ {
+@@ -51,30 +60,34 @@ private:
              int triangleCount = 0;
              int brepFaceCount = 0;
  
@@ -928,7 +937,7 @@ index bb382e8..4571243 100644
                      triangleCount += 1;
                  });
                  emscripten::val brepFaceObj (emscripten::val::object ());
-@@ -97,17 +102,17 @@ private:
+@@ -97,17 +110,17 @@ private:
              emscripten::val attributesObj (emscripten::val::object ());
  
              emscripten::val positionObj (emscripten::val::object ());
@@ -949,7 +958,7 @@ index bb382e8..4571243 100644
  
              meshObj.set ("attributes", attributesObj);
              meshObj.set ("index", indexObj);
-@@ -122,6 +127,10 @@ private:
+@@ -122,6 +135,10 @@ private:
              }
  
              meshObj.set ("brep_faces", brepFaceArr);
@@ -960,7 +969,7 @@ index bb382e8..4571243 100644
  
              mMeshesArr.set (mMeshCount, meshObj);
              nodeMeshesArr.set (nodeMeshCount, mMeshCount);
-@@ -130,6 +139,14 @@ private:
+@@ -130,6 +147,14 @@ private:
          });
      }
  
@@ -975,7 +984,7 @@ index bb382e8..4571243 100644
      emscripten::val& mMeshesArr;
      int mMeshCount;
  };
-@@ -149,10 +166,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -149,10 +174,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  {
      emscripten::val resultObj (emscripten::val::object ());
  
@@ -992,7 +1001,7 @@ index bb382e8..4571243 100644
          return resultObj;
      }
  
-@@ -166,6 +188,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -166,6 +196,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  
      resultObj.set ("root", rootNodeObj);
      resultObj.set ("meshes", meshesArr);
@@ -1002,6 +1011,52 @@ index bb382e8..4571243 100644
      return resultObj;
  }
  
+@@ -251,8 +284,45 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
+     }
+ }
+ 
++// OpenCascade's side tables (occt-tables.bin) read through the code that uses them: a value of each,
++// for tests to compare with the sources' own
++static emscripten::val SideTablesCheck ()
++{
++    emscripten::val result (emscripten::val::object ());
++    math_Matrix vb (1, 26, 1, 24);
++    VBernstein (26, 24, vb);
++    result.set ("vbernsteinFirst", vb (1, 1));
++    result.set ("vbernsteinLast", vb (26, 24));
++    TCollection_ExtendedString text;
++    Resource_Unicode::ConvertSJISToUnicode ("\x82\xa0", text);
++    result.set ("fromSjis", (int) text.Value (1));
++    Resource_Unicode::ConvertGBToUnicode ("\xb0\xa1", text);
++    result.set ("fromGb", (int) text.Value (1));
++    Resource_Unicode::ConvertBig5ToUnicode ("\xa4\x40", text);
++    result.set ("fromBig5", (int) text.Value (1));
++    Resource_Unicode::ConvertGBKToUnicode ("\x81\x40", text);
++    result.set ("fromGbk", (int) text.Value (1));
++    char bytes[8] = {0};
++    Standard_PCharacter out = bytes;
++    Resource_Unicode::ConvertUnicodeToSJIS (TCollection_ExtendedString ((Standard_ExtCharacter) 0x3042), out, 8);
++    result.set ("toSjis", ((int) (unsigned char) bytes[0] << 8) | (unsigned char) bytes[1]);
++    memset (bytes, 0, sizeof (bytes));
++    Resource_Unicode::ConvertUnicodeToGB (TCollection_ExtendedString ((Standard_ExtCharacter) 0x554a), out, 8);
++    result.set ("toGb", ((int) (unsigned char) bytes[0] << 8) | (unsigned char) bytes[1]);
++    result.set ("advMmjcobiFirst", ((const double*) &AdvApp2Var_Data::Getmmjcobi ())[0]);
++    PLib_JacobiPolynomial jacobi (10, GeomAbs_C0);
++    TColStd_Array2OfReal weights (0, 4, 0, 8);
++    jacobi.Weights (8, weights);
++    result.set ("jacobiWeight", weights (1, 0));
++    TColStd_Array2OfReal weightsOdd (0, 7, 0, 8);
++    jacobi.Weights (15, weightsOdd);
++    result.set ("jacobiWeight0", weightsOdd (0, 0));
++    return result;
++}
++
+ EMSCRIPTEN_BINDINGS (occtimportjs)
+ {
++    emscripten::function<emscripten::val> ("SideTablesCheck", &SideTablesCheck);
+     emscripten::function<emscripten::val, const std::string&, const emscripten::val&, const emscripten::val&> ("ReadFile", &ReadFile);
+ 
+     emscripten::function<emscripten::val, const emscripten::val&, const emscripten::val&> ("ReadStepFile", &ReadStepFile);
 diff --git a/occt-import-js/src/progress.hpp b/occt-import-js/src/progress.hpp
 new file mode 100644
 index 0000000..3655be2

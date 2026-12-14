@@ -32,7 +32,8 @@ export function useThreads(env) {
 
 // The environment of this page or worker.
 // The converter's files for a build, as js/step-worker.js loads them (its vendorDir): the script and
-// its WebAssembly (12 MB; 3.9 MB as served, compressed)
+// its WebAssembly (10.6 MB; 2.0 MB as served, brotli). Not the side tables beside them
+// (occt-tables.bin), which the converter reads only if a conversion needs one
 export const converterFiles = (threads) => ['occt-import-js.js', 'occt-import-js.wasm']
   .map((f) => new URL(`../vendor/occt-import-js/${threads ? 'mt/' : ''}${f}`, import.meta.url).href);
 

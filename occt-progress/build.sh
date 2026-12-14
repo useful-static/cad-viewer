@@ -41,7 +41,9 @@
 # Everything else is the upstream build (emscripten 3.1.69, the same OCCT
 # commit as the published 0.0.23).
 #
-# Output: <out>/occt-import-js.js, <out>/occt-import-js.wasm, and their sha256.
+# Output: <out>/occt-import-js.js, <out>/occt-import-js.wasm, and (patched builds)
+# <out>/occt-tables.bin, OpenCascade's large tables the module reads on first use
+# (side-tables.py); and their sha256.
 # The work tree (sources, emsdk, objects) lives under the cache directory:
 # it is large and machine-local, never in git. Re-running reuses what is there.
 #
@@ -129,6 +131,8 @@ main() {
 	git -C "${src}" checkout -q -- occt-import-js CMakeLists.txt
 	rm -f "${src}/occt-import-js/src/progress.hpp"
 	git -C "${src}/occt" checkout -q -- .
+	# the files occt.patch adds (save-occt-patch.py OCCT_NEW_FILES)
+	rm -f "${src}/occt/src/Resource/Resource_SideTables.hxx" "${src}/occt/src/Resource/Resource_SideTables.cxx"
 	if ((patch)); then
 		log "applying progress.patch and occt.patch"
 		git -C "${src}" apply "${HERE}/progress.patch"
@@ -159,7 +163,20 @@ main() {
 	emmake make -C "${bdir}" -j "${jobs}" > "${work}/make.log" 2>&1
 	mkdir -p "${out}"
 	cp "${bdir}/Release/occt-import-js.js" "${bdir}/Release/occt-import-js.wasm" "${out}/"
-	(cd "${out}" && sha256sum occt-import-js.js occt-import-js.wasm | tee SHA256SUMS)
+	local files=(occt-import-js.js occt-import-js.wasm)
+	if ((patch)); then
+		# the tables the patched module reads on first use (Resource_SideTables.cxx), from the same
+		# sources, with the hash that file was made for
+		local fnv want
+		fnv="$(python3 "${HERE}/side-tables.py" "${src}/occt" "${out}/occt-tables.bin")"
+		want="$(sed -n 's/^#define RESOURCE_SIDE_TABLES_FNV \(0x[0-9a-f]*\)ULL$/\1/p' "${src}/occt/src/Resource/Resource_SideTables.cxx")"
+		if [[ "${fnv}" != "${want}" ]]; then
+			log "FAIL: occt-tables.bin hashes to ${fnv}, Resource_SideTables.cxx expects ${want:-nothing}"
+			return 1
+		fi
+		files+=(occt-tables.bin)
+	fi
+	(cd "${out}" && sha256sum "${files[@]}" | tee SHA256SUMS)
 	log "built into ${out}"
 }
 

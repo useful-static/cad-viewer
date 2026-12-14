@@ -1,3 +1,189 @@
+diff --git a/src/AdvApp2Var/AdvApp2Var_Data_1.cxx b/src/AdvApp2Var/AdvApp2Var_Data_1.cxx
+index 118d5a3b..59f20bf5 100644
+--- a/src/AdvApp2Var/AdvApp2Var_Data_1.cxx
++++ b/src/AdvApp2Var/AdvApp2Var_Data_1.cxx
+@@ -12,6 +12,7 @@
+ // commercial license or contractual agreement.
+ 
+ #include <AdvApp2Var_Data.hxx>
++#include <Resource_SideTables.hxx>
+ 
+ //=======================================================================
+ //function : Getmlgdrtl
+@@ -19,6 +20,7 @@
+ //=======================================================================
+ mlgdrtl_1_& AdvApp2Var_Data::Getmlgdrtl()
+ {
++#ifndef OCCT_SIDE_TABLES
+   static doublereal s_e_1[1891]={
+             .577350269189625764509148780501958, 
+ 	    .339981043584856264802665759103245, 
+@@ -1912,4 +1914,7 @@ mlgdrtl_1_& AdvApp2Var_Data::Getmlgdrtl()
+ 	    };
+ 
+   return *((mlgdrtl_1_*)&s_e_1);
++#else
++  return *((mlgdrtl_1_*) Resource_SideTable (Resource_SideTable_AdvApp2Var_mlgdrtl));
++#endif
+ }
+diff --git a/src/AdvApp2Var/AdvApp2Var_Data_2.cxx b/src/AdvApp2Var/AdvApp2Var_Data_2.cxx
+index 06f8ef74..564c05b0 100644
+--- a/src/AdvApp2Var/AdvApp2Var_Data_2.cxx
++++ b/src/AdvApp2Var/AdvApp2Var_Data_2.cxx
+@@ -12,12 +12,14 @@
+ // commercial license or contractual agreement.
+ 
+ #include <AdvApp2Var_Data.hxx>
++#include <Resource_SideTables.hxx>
+ //=======================================================================
+ //function : Getmmjcobi
+ //purpose  : 
+ //=======================================================================
+ mmjcobi_1_& AdvApp2Var_Data::Getmmjcobi()
+ {
++#ifndef OCCT_SIDE_TABLES
+   static doublereal s_e_1[7936]={
+             .70710678118654752440084436210485, 
+ 	    -.79056941504209483299972338610818, 
+@@ -7784,4 +7786,7 @@ mmjcobi_1_& AdvApp2Var_Data::Getmmjcobi()
+ 	    -1.0284250949746758839876395691897e-18 
+ 	    };
+   return *((mmjcobi_1_*)&s_e_1);
++#else
++  return *((mmjcobi_1_*) Resource_SideTable (Resource_SideTable_AdvApp2Var_mmjcobi));
++#endif
+ }
+diff --git a/src/AdvApp2Var/AdvApp2Var_Data_4.cxx b/src/AdvApp2Var/AdvApp2Var_Data_4.cxx
+index 714afc5a..380352dc 100644
+--- a/src/AdvApp2Var/AdvApp2Var_Data_4.cxx
++++ b/src/AdvApp2Var/AdvApp2Var_Data_4.cxx
+@@ -12,12 +12,14 @@
+ // commercial license or contractual agreement.
+ 
+ #include <AdvApp2Var_Data.hxx>
++#include <Resource_SideTables.hxx>
+ //=======================================================================
+ //function : Getmmapgss
+ //purpose  : 
+ //=======================================================================
+ mmapgss_1_& AdvApp2Var_Data::Getmmapgss()
+ {
++#ifndef OCCT_SIDE_TABLES
+   static doublereal e_1[5069]={
+      .256456162653232608756829902261057, 
+ 	    .221824096603540997006980731905364, 
+@@ -5090,4 +5092,7 @@ mmapgss_1_& AdvApp2Var_Data::Getmmapgss()
+ 	    .0407561407383435779483091365130057
+   };
+   return *((mmapgss_1_*)&e_1);
++#else
++  return *((mmapgss_1_*) Resource_SideTable (Resource_SideTable_AdvApp2Var_mmapgss));
++#endif
+ }
+diff --git a/src/AdvApp2Var/AdvApp2Var_Data_5.cxx b/src/AdvApp2Var/AdvApp2Var_Data_5.cxx
+index 41062240..3f798084 100644
+--- a/src/AdvApp2Var/AdvApp2Var_Data_5.cxx
++++ b/src/AdvApp2Var/AdvApp2Var_Data_5.cxx
+@@ -12,12 +12,14 @@
+ // commercial license or contractual agreement.
+ 
+ #include <AdvApp2Var_Data.hxx>
++#include <Resource_SideTables.hxx>
+ //=======================================================================
+ //function : Getmmapgs0
+ //purpose  : 
+ //=======================================================================
+ mmapgs0_1_& AdvApp2Var_Data::Getmmapgs0()
+ {
++#ifndef OCCT_SIDE_TABLES
+   static doublereal e_1[4810]={
+      .339350899760562168358542462460598, 
+ 	    .219855506883882118158113854613575, 
+@@ -4832,4 +4834,7 @@ mmapgs0_1_& AdvApp2Var_Data::Getmmapgs0()
+   };
+   
+     return *((mmapgs0_1_ *)&e_1);
++#else
++  return *((mmapgs0_1_*) Resource_SideTable (Resource_SideTable_AdvApp2Var_mmapgs0));
++#endif
+ }
+diff --git a/src/AdvApp2Var/AdvApp2Var_Data_6.cxx b/src/AdvApp2Var/AdvApp2Var_Data_6.cxx
+index d85f31a8..58ad6ac4 100644
+--- a/src/AdvApp2Var/AdvApp2Var_Data_6.cxx
++++ b/src/AdvApp2Var/AdvApp2Var_Data_6.cxx
+@@ -12,12 +12,14 @@
+ // commercial license or contractual agreement.
+ 
+ #include <AdvApp2Var_Data.hxx>
++#include <Resource_SideTables.hxx>
+ //=======================================================================
+ //function : Getmmapgs1
+ //purpose  : 
+ //=======================================================================
+ mmapgs1_1_& AdvApp2Var_Data::Getmmapgs1()
+ {
++#ifndef OCCT_SIDE_TABLES
+   static doublereal e_1[4551]={
+      .375693680937234041301644955593695, 
+ 	    .182311890642854011583827835693142, 
+@@ -4572,4 +4574,7 @@ mmapgs1_1_& AdvApp2Var_Data::Getmmapgs1()
+ 	    .0408007928122239588413962075706306
+   };
+   return *((mmapgs1_1_ *)&e_1);
++#else
++  return *((mmapgs1_1_*) Resource_SideTable (Resource_SideTable_AdvApp2Var_mmapgs1));
++#endif
+ }
+diff --git a/src/AdvApp2Var/AdvApp2Var_Data_7.cxx b/src/AdvApp2Var/AdvApp2Var_Data_7.cxx
+index b7d2a96f..150294b9 100644
+--- a/src/AdvApp2Var/AdvApp2Var_Data_7.cxx
++++ b/src/AdvApp2Var/AdvApp2Var_Data_7.cxx
+@@ -12,12 +12,14 @@
+ // commercial license or contractual agreement.
+ 
+ #include <AdvApp2Var_Data.hxx>
++#include <Resource_SideTables.hxx>
+ //=======================================================================
+ //function : Getmmapgs2
+ //purpose  : 
+ //=======================================================================
+ mmapgs2_1_& AdvApp2Var_Data::Getmmapgs2()
+ {
++#ifndef OCCT_SIDE_TABLES
+   static doublereal e_1[4292]={
+      .39632048021637914764176155847957, 
+ 	    .144052361182505130848899984065313, 
+@@ -4313,4 +4315,7 @@ mmapgs2_1_& AdvApp2Var_Data::Getmmapgs2()
+ 	    -.0408569535997322120997291328426552
+   };
+   return *((mmapgs2_1_ *)&e_1);
++#else
++  return *((mmapgs2_1_*) Resource_SideTable (Resource_SideTable_AdvApp2Var_mmapgs2));
++#endif
+ }
+diff --git a/src/AppCont/AppCont_ContMatrices_4.cxx b/src/AppCont/AppCont_ContMatrices_4.cxx
+index 7cc15f2d..df3ba52c 100644
+--- a/src/AppCont/AppCont_ContMatrices_4.cxx
++++ b/src/AppCont/AppCont_ContMatrices_4.cxx
+@@ -23,6 +23,8 @@
+ #include <math_Matrix.hxx>
+ #include <Standard_DimensionError.hxx>
+ 
++#include <Resource_SideTables.hxx>
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real VBMatrix[] = {
+ 0.5, 0.5, 
+ 
+@@ -1225,6 +1227,9 @@ static const Standard_Real VBMatrix[] = {
+ 0.941545833904841, 0.72767133788108, 0.456701517689971, 0.231837758395814, 0.0946338819467574, 0.0308145781244347, 0.007921314803502, 0.00158644001082932, 0.000243453120993604, 2.80379534475121e-05, 2.3611724532203e-06, 1.40725027755838e-07, 5.69490343030105e-09, 1.48377395818281e-10, 2.32186996928205e-12, 1.98893793051092e-14, 8.21245632127042e-17, 1.3643557883751e-19, 6.9726271401353e-23, 7.17699996313968e-27, 7.19820634668371e-32, 1.72129923388695e-38, 3.46738105276226e-48, 3.42097862573799e-66, 0.0567797963505424, 0.232808015954112, 0.363597945287441, 0.348984214120711, 0.233982036026205, 0.115048733877851, 0.0422846262571576, 0.0116660985239931, 0.0024034970336055, 0.000365098444269673, 4.00864242059629e-05, 3.09453894367098e-06, 1.61860833286451e-07, 5.46233273836407e-09, 1.11443370842299e-10, 1.25913705081392e-12, 6.97993060215049e-15, 1.59743219053963e-17, 1.16721495154812e-20, 1.8142080979231e-24, 2.98870256225336e-29, 1.35128646679592e-35, 6.77359035315697e-45, 3.54550427701386e-62, 0.00164356707406849, 0.0357521223470904, 0.138947783474102, 0.252155609263654, 0.277689598981154, 0.206181026865086, 0.108345020718047, 0.0411783426063345, 0.0113897206334728, 0.00228199606806831, 0.00032666918235719, 3.26634308393629e-05, 2.20820005869416e-06, 9.65227743378779e-08, 2.56750810041983e-09, 3.82618543513849e-11, 2.84754354438797e-13, 8.97756303784544e-16, 9.37878282537416e-19, 2.20126584777403e-22, 5.95637918142318e-27, 5.09189824820165e-33, 6.3515178388595e-42, 1.76379011321465e-58, 3.03952954676934e-05, 0.00350776961042644, 0.0339240083418522, 0.116401029070777, 0.21055329691998, 0.236070047918017, 0.177362071651385, 0.0928618690761138, 0.034483226001057, 0.00911265936454865, 0.0017007651501038, 0.000220268797829744, 1.9246882612545e-05, 1.08969956141768e-06, 3.77915531113967e-08, 7.42821320045834e-10, 7.42189794988831e-12, 3.22344177536128e-14, 4.81468027062562e-17, 1.70640936298629e-20, 7.58415697595537e-25, 1.22585002712448e-30, 3.80505949226195e-39, 5.60584556678195e-55, 4.0325653557702e-07, 0.00024689733537837, 0.00594181064715591, 0.0385479346656975, 0.11453034980937, 0.193905079672057, 0.208290113644373, 0.150231874764373, 0.0748960326907062, 0.026105468358972, 0.00635238247910896, 0.00106561486924219, 0.000120347891603675, 8.82551107213513e-06, 3.99055927868545e-07, 1.03456745938808e-08, 1.38776423666372e-10, 8.30304334130815e-13, 1.77314614834196e-15, 9.48964712459593e-19, 6.92768923933768e-23, 2.11714729350988e-28, 1.63531525757087e-36, 1.27817836756689e-51, 4.08547973763286e-09, 1.32705323607727e-05, 0.000794725329119665, 0.00974837011350556, 0.047573568498911, 0.121625345040787, 0.186794103117334, 0.185598026525379, 0.124221376994182, 0.0571089852061622, 0.0181182200969847, 0.00393671670506093, 0.000574649688670667, 5.45832703813909e-05, 3.21780256512983e-06, 1.10032218476698e-07, 1.98154073653592e-09, 1.63320755681539e-11, 4.98664227810984e-14, 4.02998567328074e-17, 4.83232442351411e-21, 2.79223140390008e-26, 5.36695713968419e-34, 2.2255040948317e-48, 3.28499083307159e-11, 5.66095552343298e-07, 8.4361590095687e-05, 0.00195655634731212, 0.01568340385694, 0.0605464158247601, 0.132949626558889, 0.181975983840018, 0.163517154019835, 0.0991532266747982, 0.041013220962841, 0.0115424369052986, 0.00217769633484646, 0.000267922197651902, 2.05927560863912e-05, 9.28774705615018e-07, 2.24553471544314e-08, 2.549616795774e-10, 1.11301585625277e-12, 1.35827089880261e-15, 2.67518132353437e-19, 2.9226795155444e-24, 1.39792612172275e-31, 3.07535168538135e-45, 2.15081015688628e-13, 1.96638229760617e-08, 7.29204390307682e-06, 0.000319763968820529, 0.00421009347511772, 0.0245431108453515, 0.0770527063686323, 0.145288625017543, 0.17526981005623, 0.140180006575742, 0.0755977796544351, 0.0275573638882043, 0.00671998463852021, 0.00107086483226306, 0.000107311526577855, 6.38377695794853e-06, 2.07211262948342e-07, 3.24104646847913e-09, 2.02288551091109e-11, 3.72774421881796e-14, 1.20594410750385e-17, 2.49108071621828e-22, 2.96494832794741e-29, 3.46049313766248e-42, 1.16733888536457e-15, 5.66204251470761e-10, 5.2249332872022e-07, 4.33205187634657e-05, 0.000936850101267771, 0.00824703306045965, 0.0370182283440337, 0.0961559379535373, 0.155732003002596, 0.164282860990168, 0.115510419161089, 0.0545387010307984, 0.0171896168902196, 0.0035480323666803, 0.000463559224644708, 3.63724024350941e-05, 1.58501690712881e-06, 3.41525048195416e-08, 3.0476719169637e-10, 8.48072092120553e-13, 4.50638292846722e-16, 1.76003523032348e-20, 5.21287120670363e-27, 3.2278114265509e-39, 5.31882523180755e-18, 1.36868084764753e-11, 3.14294020408661e-08, 4.92698982656071e-06, 0.000175013831025994, 0.00232642874946244, 0.0149302560743457, 0.0534249958649127, 0.116164256407536, 0.161630133931676, 0.148168939749575, 0.0906141044770137, 0.0369137365733955, 0.00986880081292429, 0.00168107843241194, 0.000173976329582181, 1.01783723487228e-05, 3.02122979250024e-07, 3.85468608895182e-09, 1.61973263392903e-11, 1.41368581408812e-14, 1.0439478788781e-18, 7.69415187968475e-25, 2.52756428943322e-36, 2.05280671074241e-20, 2.80249486076452e-13, 1.6014192988329e-09, 4.74660675672668e-07, 2.76941605598706e-05, 0.000555898301904989, 0.00510073139068891, 0.0251435419641262, 0.073397409944913, 0.134699498506035, 0.160992912546605, 0.127526484064629, 0.0671465016071239, 0.0232517028768346, 0.00516397695683062, 0.000704890912259737, 5.53651320736683e-05, 2.26390671016631e-06, 4.12974646932799e-08, 2.62039923180057e-10, 3.75656819939467e-13, 5.24505252961145e-17, 9.61962373882175e-23, 1.67652424249656e-33, 6.75241286205324e-23, 4.8906440008733e-15, 6.95428666062776e-11, 3.89729636056689e-08, 3.7349314146458e-06, 0.000113208628734254, 0.00148517025388544, 0.0100852578715987, 0.0395246055115681, 0.0956727408935933, 0.149085337460476, 0.152962002662178, 0.104096796232715, 0.0466899852892305, 0.013519455673107, 0.00243406543981334, 0.000256668715647253, 1.44581220316388e-05, 3.77082480982064e-07, 3.6130185039633e-09, 8.5076231964745e-12, 2.24594677028072e-15, 1.02502393645918e-20, 9.47754937868245e-31, 1.90028234677627e-25, 7.30189347045655e-17, 2.5837371820347e-12, 2.73773763715719e-09, 4.30948399725809e-07, 1.97247691079417e-05, 0.000369971479652351, 0.00346095357390412, 0.018209690692439, 0.058137810110997, 0.118116705128852, 0.156969383097416, 0.138070072312013, 0.0802122918408284, 0.0302818450205453, 0.00719102509485603, 0.00101802337572222, 7.89975206438761e-05, 2.94576119489646e-06, 4.26207535465197e-08, 1.64844108980868e-10, 8.22805700583016e-14, 9.34454467598167e-19, 4.58385097243645e-28, 4.58385097243782e-28, 9.34454467598167e-19, 8.22805700583035e-14, 1.64844108980868e-10, 4.26207535465197e-08, 2.94576119489648e-06, 7.89975206438761e-05, 0.00101802337572222, 0.00719102509485603, 0.0302818450205453, 0.0802122918408284, 0.138070072312013, 0.156969383097417, 0.118116705128852, 0.058137810110997, 0.018209690692439, 0.00346095357390411, 0.000369971479652351, 1.97247691079416e-05, 4.30948399725809e-07, 2.73773763715719e-09, 2.58373718203464e-12, 7.30189347045655e-17, 1.90028234677574e-25, 9.4775493786855e-31, 1.02502393645918e-20, 2.24594677028078e-15, 8.5076231964745e-12, 3.6130185039633e-09, 3.77082480982067e-07, 1.44581220316388e-05, 0.000256668715647254, 0.00243406543981334, 0.013519455673107, 0.0466899852892305, 0.104096796232715, 0.152962002662178, 0.149085337460476, 0.0956727408935933, 0.0395246055115681, 0.0100852578715987, 0.00148517025388544, 0.000113208628734254, 3.7349314146458e-06, 3.89729636056689e-08, 6.95428666062762e-11, 4.8906440008733e-15, 6.75241286205152e-23, 1.67652424249714e-33, 9.61962373882175e-23, 5.24505252961159e-17, 3.75656819939467e-13, 2.62039923180057e-10, 4.12974646932801e-08, 2.26390671016631e-06, 5.53651320736685e-05, 0.000704890912259738, 0.00516397695683062, 0.0232517028768346, 0.0671465016071238, 0.127526484064629, 0.160992912546605, 0.134699498506035, 0.073397409944913, 0.0251435419641261, 0.00510073139068891, 0.000555898301904987, 2.76941605598706e-05, 4.74660675672668e-07, 1.60141929883288e-09, 2.80249486076452e-13, 2.05280671074194e-20, 2.52756428943415e-36, 7.69415187968475e-25, 1.04394787887813e-18, 1.41368581408812e-14, 1.61973263392903e-11, 3.85468608895185e-09, 3.02122979250024e-07, 1.01783723487228e-05, 0.000173976329582181, 0.00168107843241194, 0.00986880081292429, 0.0369137365733955, 0.0906141044770139, 0.148168939749575, 0.161630133931675, 0.116164256407536, 0.0534249958649126, 0.0149302560743457, 0.00232642874946243, 0.000175013831025994, 4.92698982656071e-06, 3.14294020408655e-08, 1.36868084764753e-11, 5.31882523180645e-18, 3.22781142655217e-39, 5.21287120670363e-27, 1.76003523032353e-20, 4.50638292846722e-16, 8.48072092120553e-13, 3.04767191696372e-10, 3.41525048195416e-08, 1.58501690712882e-06, 3.63724024350941e-05, 0.000463559224644708, 0.0035480323666803, 0.0171896168902196, 0.0545387010307985, 0.115510419161089, 0.164282860990168, 0.155732003002596, 0.0961559379535371, 0.0370182283440337, 0.00824703306045962, 0.000936850101267771, 4.33205187634657e-05, 5.22493328720213e-07, 5.66204251470761e-10, 1.16733888536435e-15, 3.46049313766391e-42, 2.96494832794741e-29, 2.49108071621837e-22, 1.20594410750385e-17, 3.72774421881796e-14, 2.02288551091111e-11, 3.24104646847913e-09, 2.07211262948343e-07, 6.38377695794853e-06, 0.000107311526577855, 0.00107086483226306, 0.0067199846385202, 0.0275573638882043, 0.0755977796544351, 0.140180006575742, 0.17526981005623, 0.145288625017542, 0.0770527063686323, 0.0245431108453514, 0.00421009347511772, 0.000319763968820529, 7.29204390307673e-06, 1.96638229760617e-08, 2.15081015688593e-13, 3.07535168538269e-45, 1.39792612172275e-31, 2.9226795155445e-24, 2.67518132353437e-19, 1.35827089880261e-15, 1.11301585625278e-12, 2.549616795774e-10, 2.24553471544315e-08, 9.28774705615018e-07, 2.05927560863912e-05, 0.000267922197651902, 0.00217769633484646, 0.0115424369052986, 0.041013220962841, 0.0991532266747982, 0.163517154019835, 0.181975983840017, 0.132949626558889, 0.0605464158247599, 0.01568340385694, 0.00195655634731212, 8.4361590095686e-05, 5.66095552343298e-07, 3.28499083307114e-11, 2.22550409483273e-48, 5.36695713968419e-34, 2.79223140390018e-26, 4.83232442351411e-21, 4.02998567328075e-17, 4.98664227810988e-14, 1.63320755681539e-11, 1.98154073653593e-09, 1.10032218476698e-07, 3.21780256512983e-06, 5.45832703813909e-05, 0.000574649688670666, 0.00393671670506093, 0.0181182200969847, 0.0571089852061622, 0.124221376994182, 0.185598026525378, 0.186794103117334, 0.121625345040787, 0.047573568498911, 0.00974837011350557, 0.000794725329119657, 1.32705323607727e-05, 4.08547973763239e-09, 1.27817836756751e-51, 1.63531525757087e-36, 2.11714729350996e-28, 6.92768923933768e-23, 9.48964712459593e-19, 1.77314614834197e-15, 8.30304334130815e-13, 1.38776423666372e-10, 1.03456745938808e-08, 3.99055927868545e-07, 8.82551107213513e-06, 0.000120347891603674, 0.00106561486924219, 0.00635238247910896, 0.026105468358972, 0.0748960326907062, 0.150231874764373, 0.208290113644373, 0.193905079672056, 0.11453034980937, 0.0385479346656975, 0.00594181064715586, 0.00024689733537837, 4.03256535576983e-07, 5.6058455667848e-55, 3.80505949226195e-39, 1.22585002712453e-30, 7.58415697595537e-25, 1.70640936298629e-20, 4.81468027062567e-17, 3.22344177536128e-14, 7.42189794988835e-12, 7.42821320045834e-10, 3.77915531113967e-08, 1.08969956141768e-06, 1.92468826125449e-05, 0.000220268797829744, 0.0017007651501038, 0.00911265936454865, 0.034483226001057, 0.0928618690761137, 0.177362071651385, 0.236070047918017, 0.21055329691998, 0.116401029070777, 0.0339240083418521, 0.00350776961042644, 3.03952954676913e-05, 1.76379011321559e-58, 6.3515178388595e-42, 5.09189824820187e-33, 5.95637918142318e-27, 2.20126584777403e-22, 9.37878282537425e-19, 8.97756303784544e-16, 2.84754354438798e-13, 3.82618543513849e-11, 2.56750810041983e-09, 9.65227743378779e-08, 2.20820005869416e-06, 3.26634308393629e-05, 0.00032666918235719, 0.00228199606806831, 0.0113897206334728, 0.0411783426063345, 0.108345020718047, 0.206181026865086, 0.277689598981154, 0.252155609263654, 0.138947783474101, 0.0357521223470904, 0.00164356707406841, 3.54550427701582e-62, 6.77359035315697e-45, 1.35128646679598e-35, 2.98870256225336e-29, 1.8142080979231e-24, 1.16721495154813e-20, 1.59743219053963e-17, 6.97993060215053e-15, 1.25913705081392e-12, 1.11443370842299e-10, 5.46233273836407e-09, 1.6186083328645e-07, 3.09453894367098e-06, 4.00864242059629e-05, 0.000365098444269673, 0.0024034970336055, 0.0116660985239931, 0.0422846262571576, 0.115048733877851, 0.233982036026205, 0.348984214120711, 0.363597945287441, 0.232808015954112, 0.0567797963505411, 3.42097862573996e-66, 3.46738105276226e-48, 1.72129923388703e-38, 7.19820634668371e-32, 7.17699996313968e-27, 6.97262714013538e-23, 1.3643557883751e-19, 8.21245632127047e-17, 1.98893793051092e-14, 2.32186996928205e-12, 1.48377395818281e-10, 5.69490343030104e-09, 1.40725027755838e-07, 2.3611724532203e-06, 2.80379534475121e-05, 0.000243453120993604, 0.00158644001082932, 0.007921314803502, 0.0308145781244347, 0.0946338819467574, 0.231837758395814, 0.456701517689971, 0.72767133788108, 0.941545833904841
+ 
+ };
++#else
++#define VBMatrix ((const Standard_Real*) Resource_SideTable (Resource_SideTable_VBMatrix))
++#endif
+ 
+ 
+ 
 diff --git a/src/BRep/BRep_Tool.cxx b/src/BRep/BRep_Tool.cxx
 index 5d308fc2..57d4d5c5 100644
 --- a/src/BRep/BRep_Tool.cxx
@@ -61,20 +247,21 @@ index 5d308fc2..57d4d5c5 100644
  }
  
 diff --git a/src/BRepMesh/BRepMesh_CircleTool.cxx b/src/BRepMesh/BRepMesh_CircleTool.cxx
-index 67aa20ee..860343c4 100644
+index 67aa20ee..43ce4658 100644
 --- a/src/BRepMesh/BRepMesh_CircleTool.cxx
 +++ b/src/BRepMesh/BRepMesh_CircleTool.cxx
-@@ -21,6 +21,9 @@
+@@ -21,6 +21,10 @@
  #include <BRepMesh_Circle.hxx>
  #include <BRepMesh_CircleInspector.hxx>
  
++#include <algorithm>
 +#include <climits>
 +#include <cmath>
 +
  //=======================================================================
  //function : BRepMesh_CircleTool
  //purpose  : 
-@@ -30,7 +33,10 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
+@@ -30,7 +34,10 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
  : myTolerance (Precision::PConfusion()),
    myAllocator (theAllocator),
    myCellFilter(10.0, theAllocator),
@@ -86,7 +273,7 @@ index 67aa20ee..860343c4 100644
  {
  }
  
-@@ -44,7 +50,10 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
+@@ -44,7 +51,10 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
  : myTolerance (Precision::PConfusion()),
    myAllocator (theAllocator),
    myCellFilter(10.0, theAllocator),
@@ -98,7 +285,7 @@ index 67aa20ee..860343c4 100644
  {
  }
  
-@@ -52,6 +61,21 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
+@@ -52,6 +62,33 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
  //function : bind
  //purpose  : 
  //=======================================================================
@@ -115,12 +302,24 @@ index 67aa20ee..860343c4 100644
 +
 +  //! Circles covering more cells than this are kept out of the cell filter.
 +  const Standard_Integer THE_BIG_CIRCLE_CELLS = 64;
++
++  //! A fine cell index's cell at a coarse level (floor division by 8^theLevel).
++  long long coarseIndex (const int theCell, const int theLevel)
++  {
++    const long long aSize = 1LL << (3 * theLevel);
++    return theCell >= 0 ? theCell / aSize : -((-(long long) theCell - 1) / aSize) - 1;
++  }
++
++  unsigned long long cellKey (const long long theX, const long long theY)
++  {
++    return ((unsigned long long) (unsigned int) theX << 32) | (unsigned long long) (unsigned int) theY;
++  }
 +}
 +
  void BRepMesh_CircleTool::bind(const Standard_Integer theIndex,
                                 const gp_XY&           theLocation,
                                 const Standard_Real    theRadius)
-@@ -67,7 +91,25 @@ void BRepMesh_CircleTool::bind(const Standard_Integer theIndex,
+@@ -67,7 +104,40 @@ void BRepMesh_CircleTool::bind(const Standard_Integer theIndex,
    gp_XY aMinPnt(aMinX, aMinY);
    gp_XY aMaxPnt(aMaxX, aMaxY);
  
@@ -138,7 +337,22 @@ index 67aa20ee..860343c4 100644
 +    // the edge of the growing triangulation made that quadratic in time and
 +    // memory on a face with many holes. Select checks this list too.
 +    BigCircle aBig = { theIndex, aMinCX, aMaxCX, aMinCY, aMaxCY };
++    const Standard_Integer aBigIndex = myBigCircles.Length();
 +    myBigCircles.Append (aBig);
++    Standard_Boolean isPlaced = Standard_False;
++    for (int aLevel = 1; aLevel < THE_BIG_LEVELS && !isPlaced; ++aLevel)
++    {
++      const long long aX0 = coarseIndex (aMinCX, aLevel), aX1 = coarseIndex (aMaxCX, aLevel);
++      const long long aY0 = coarseIndex (aMinCY, aLevel), aY1 = coarseIndex (aMaxCY, aLevel);
++      if ((aX1 - aX0 + 1) * (aY1 - aY0 + 1) > 4)
++        continue;
++      for (long long aX = aX0; aX <= aX1; ++aX)
++        for (long long aY = aY0; aY <= aY1; ++aY)
++          myBigGrid[aLevel][cellKey (aX, aY)].push_back (aBigIndex);
++      isPlaced = Standard_True;
++    }
++    if (!isPlaced)
++      myBigAlways.push_back (aBigIndex);
 +  }
 +  else
 +  {
@@ -147,7 +361,7 @@ index 67aa20ee..860343c4 100644
    mySelector.Bind(theIndex, aCirle);
  }
  
-@@ -174,7 +216,67 @@ IMeshData::ListOfInteger& BRepMesh_CircleTool::Select(const gp_XY& thePoint)
+@@ -174,7 +244,76 @@ IMeshData::ListOfInteger& BRepMesh_CircleTool::Select(const gp_XY& thePoint)
  {
    mySelector.SetPoint(thePoint);
    myCellFilter.Inspect(thePoint, mySelector);
@@ -158,88 +372,107 @@ index 67aa20ee..860343c4 100644
 +    return aShot;
 +  }
 +
-+  // The big circles the point's cell would hold, newest first; deleted ones
-+  // are dropped from the list, as the cell filter purges them.
++  // The big circles whose cells include the point's: looked up in the
++  // point's cell at each level; deleted ones are dropped from the cell's
++  // list, as the cell filter purges them.
 +  const int aCX = cellIndex (thePoint.X(), myCellSizeX);
 +  const int aCY = cellIndex (thePoint.Y(), myCellSizeY);
 +  const Standard_Integer aCellShot = aShot.Extent();
-+  Standard_Integer aDead = 0;
-+  for (Standard_Integer i = myBigCircles.Upper(); i >= myBigCircles.Lower(); --i)
++  auto anInspect = [&] (std::vector<Standard_Integer>& theList)
 +  {
-+    const BigCircle& aBig = myBigCircles (i);
-+    if (mySelector.Circle (aBig.Index).Radius() < 0.)
++    for (size_t k = 0; k < theList.size(); )
 +    {
-+      ++aDead;
++      const BigCircle& aBig = myBigCircles (theList[k]);
++      if (mySelector.Circle (aBig.Index).Radius() < 0.)
++      {
++        theList[k] = theList.back();
++        theList.pop_back();
++        continue;
++      }
++      ++k;
++      if (aCX < aBig.MinX || aCX > aBig.MaxX || aCY < aBig.MinY || aCY > aBig.MaxY)
++      {
++        continue;
++      }
++      mySelector.Inspect (aBig.Index); // appends it to the shot list if the point is in it
++    }
++  };
++  for (int aLevel = 1; aLevel < THE_BIG_LEVELS; ++aLevel)
++  {
++    if (myBigGrid[aLevel].empty())
++    {
 +      continue;
 +    }
-+    if (aCX < aBig.MinX || aCX > aBig.MaxX || aCY < aBig.MinY || aCY > aBig.MaxY)
++    auto aCell = myBigGrid[aLevel].find (cellKey (coarseIndex (aCX, aLevel), coarseIndex (aCY, aLevel)));
++    if (aCell != myBigGrid[aLevel].end())
 +    {
-+      continue;
++      anInspect (aCell->second);
 +    }
-+    mySelector.Inspect (aBig.Index); // appends it to the shot list if the point is in it
 +  }
-+  if (aDead > myBigCircles.Length() / 2)
++  anInspect (myBigAlways);
++  if (aShot.Extent() == aCellShot)
 +  {
-+    NCollection_Vector<BigCircle> aLive;
-+    for (Standard_Integer i = myBigCircles.Lower(); i <= myBigCircles.Upper(); ++i)
-+    {
-+      if (mySelector.Circle (myBigCircles (i).Index).Radius() >= 0.)
-+        aLive.Append (myBigCircles (i));
-+    }
-+    myBigCircles = aLive;
-+  }
-+  if (aShot.Extent() == aCellShot || aCellShot == 0)
-+  {
-+    return aShot; // one source only: already newest first
++    return aShot; // the cell filter's list only: already newest first
 +  }
 +
-+  // Both lists are newest first: merge them into the order a single cell's
-+  // list has (every circle added at the front), so the result is the same as
-+  // with all circles in the cell filter.
-+  NCollection_Vector<Standard_Integer> aAll;
++  // Both lists newest first (the big hits sorted by when they were bound),
++  // merged into the order a single cell's list has (every circle added at
++  // the front), so the result is the same as with all circles in the cell
++  // filter.
++  std::vector<Standard_Integer> aAll;
++  aAll.reserve (aShot.Extent());
 +  for (IMeshData::ListOfInteger::Iterator it (aShot); it.More(); it.Next())
-+    aAll.Append (it.Value());
-+  NCollection_Vector<Standard_Integer> aMerged;
++    aAll.push_back (it.Value());
++  std::sort (aAll.begin() + aCellShot, aAll.end(),
++             [this] (Standard_Integer theA, Standard_Integer theB) { return myBindOrder (theA) > myBindOrder (theB); });
++  aShot.Clear();
 +  Standard_Integer a = 0, b = aCellShot;
-+  const Standard_Integer aEnd = aAll.Length();
++  const Standard_Integer aEnd = (Standard_Integer) aAll.size();
 +  while (a < aCellShot || b < aEnd)
 +  {
-+    if (b >= aEnd || (a < aCellShot && myBindOrder (aAll (a)) > myBindOrder (aAll (b))))
-+      aMerged.Append (aAll (a++));
++    if (b >= aEnd || (a < aCellShot && myBindOrder (aAll[a]) > myBindOrder (aAll[b])))
++      aShot.Append (aAll[a++]);
 +    else
-+      aMerged.Append (aAll (b++));
++      aShot.Append (aAll[b++]);
 +  }
-+  aShot.Clear();
-+  for (Standard_Integer i = 0; i < aMerged.Length(); ++i)
-+    aShot.Append (aMerged (i));
 +  return aShot;
  }
  
  //=======================================================================
 diff --git a/src/BRepMesh/BRepMesh_CircleTool.hxx b/src/BRepMesh/BRepMesh_CircleTool.hxx
-index 7a307bef..aac54bf5 100644
+index 7a307bef..bda10077 100644
 --- a/src/BRepMesh/BRepMesh_CircleTool.hxx
 +++ b/src/BRepMesh/BRepMesh_CircleTool.hxx
-@@ -60,6 +60,8 @@ public:
+@@ -14,6 +14,9 @@
+ #ifndef _BRepMesh_CircleTool_HeaderFile
+ #define _BRepMesh_CircleTool_HeaderFile
+ 
++#include <unordered_map>
++#include <vector>
++
+ #include <Standard.hxx>
+ #include <Standard_DefineAlloc.hxx>
+ #include <Standard_Macro.hxx>
+@@ -60,6 +63,8 @@ public:
    void SetCellSize(const Standard_Real theSize)
    {
      myCellFilter.Reset(theSize, myAllocator);
 +    myCellSizeX = myCellSizeY = theSize;
-+    myBigCircles.Clear();
++    clearBig();
    }
  
    //! Sets new size for cell filter.
-@@ -71,6 +73,9 @@ public:
+@@ -71,6 +76,9 @@ public:
      Standard_Real aCellSizeC[2] = { theSizeX, theSizeY };
      NCollection_Array1<Standard_Real> aCellSize(aCellSizeC[0], 1, 2);
      myCellFilter.Reset(aCellSize, myAllocator);
 +    myCellSizeX = theSizeX;
 +    myCellSizeY = theSizeY;
-+    myBigCircles.Clear();
++    clearBig();
    }
  
    //! Sets limits of inspection area.
-@@ -151,6 +156,20 @@ private:
+@@ -151,6 +159,35 @@ private:
    BRepMesh_CircleInspector          mySelector;
    gp_XY                             myFaceMax;
    gp_XY                             myFaceMin;
@@ -257,6 +490,21 @@ index 7a307bef..aac54bf5 100644
 +  NCollection_Vector<BigCircle>        myBigCircles; //!< oldest first
 +  NCollection_Vector<Standard_Integer> myBindOrder;  //!< per circle index: when it was bound
 +  Standard_Integer                     myBindCount;
++
++  //! Coarse grids over the big circles: level L (1..7) has cells 8^L fine
++  //! cells wide, keyed by the packed cell coordinates; each holds indices
++  //! into myBigCircles. A circle is in the cells of one level only.
++  static const int THE_BIG_LEVELS = 8;
++  std::unordered_map<unsigned long long, std::vector<Standard_Integer>> myBigGrid[THE_BIG_LEVELS];
++  //! the big circles too large for the coarsest level
++  std::vector<Standard_Integer>        myBigAlways;
++  void clearBig()
++  {
++    myBigCircles.Clear();
++    for (int aLevel = 0; aLevel < THE_BIG_LEVELS; ++aLevel)
++      myBigGrid[aLevel].clear();
++    myBigAlways.clear();
++  }
  };
  
  #endif
@@ -297,6 +545,21 @@ index b78238d6..a0852a44 100644
      aSelector.SetSegments(aSegments2);
      for (Standard_Integer aSegmentIt = 0; aSegmentIt < aSegments1->Size(); ++aSegmentIt)
      {
+diff --git a/src/IGESControl/IGESControl_Controller.cxx b/src/IGESControl/IGESControl_Controller.cxx
+index 633bd376..21a4ffb3 100644
+--- a/src/IGESControl/IGESControl_Controller.cxx
++++ b/src/IGESControl/IGESControl_Controller.cxx
+@@ -143,7 +143,10 @@ IGESControl_Controller::IGESControl_Controller (const Standard_Boolean mod)
+   anactiges->SetContinuity(0);
+   myAdaptorRead     = anactiges;
+ 
++  // the converter (an emscripten build) only reads: no write actor, so the writers are not linked
++#ifndef __EMSCRIPTEN__
+   myAdaptorWrite    = new IGESControl_ActorWrite;
++#endif
+ 
+   SetModeWrite (0,1);
+   SetModeWriteHelp (0,"Faces");
 diff --git a/src/IMeshData/IMeshData_Types.hxx b/src/IMeshData/IMeshData_Types.hxx
 index 0b52effc..2eefbea1 100644
 --- a/src/IMeshData/IMeshData_Types.hxx
@@ -330,6 +593,245 @@ index 0b52effc..2eefbea1 100644
    }
  
    // Lists
+diff --git a/src/PLib/PLib_JacobiPolynomial_Data.pxx b/src/PLib/PLib_JacobiPolynomial_Data.pxx
+index f2cf9935..b0e9b5f8 100644
+--- a/src/PLib/PLib_JacobiPolynomial_Data.pxx
++++ b/src/PLib/PLib_JacobiPolynomial_Data.pxx
+@@ -12,6 +12,8 @@
+ // commercial license or contractual agreement.
+ 
+ //   Table de la matrice de passage de canonique a Legendre.
++#include <Resource_SideTables.hxx>
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real TransMatrix_C0[2][496] = {
+  {0.10000000000000000000000000000000e+01,	
+   0.96824583655185422129481634994560e+00,
+@@ -1006,6 +1008,10 @@ static const Standard_Real TransMatrix_C0[2][496] = {
+   0.19105219164130619270955783772737e+20,
+  -0.12618621827837363164768830985268e+19}
+ };
++#else
++#define TransMatrix_C0 ((const Standard_Real (*)[496]) Resource_SideTable (Resource_SideTable_PLib_TransMatrix_C0))
++#endif
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real TransMatrix_C1[2][496] = {
+  {0.10000000000000000000000000000000e+01,	
+   0.00000000000000000000000000000000e+00,
+@@ -2000,6 +2006,10 @@ static const Standard_Real TransMatrix_C1[2][496] = {
+  -0.17384627881743174449497147253921e+20,
+   0.11444722381343439109843062120372e+19}
+ };
++#else
++#define TransMatrix_C1 ((const Standard_Real (*)[496]) Resource_SideTable (Resource_SideTable_PLib_TransMatrix_C1))
++#endif
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real TransMatrix_C2[2][496] = {
+  {0.10000000000000000000000000000000e+01,	
+   0.00000000000000000000000000000000e+00,
+@@ -2994,8 +3004,12 @@ static const Standard_Real TransMatrix_C2[2][496] = {
+   0.14850597624811314998469901472303e+20,
+  -0.97236055876740752966171973925795e+18}
+ };
++#else
++#define TransMatrix_C2 ((const Standard_Real (*)[496]) Resource_SideTable (Resource_SideTable_PLib_TransMatrix_C2))
++#endif
+ 
+ // Coefficients de Jqcobi pour C0
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real WeightsDB_C0[] = {
+  0.339350899760562168358542462460598e+00,
+  0.219855506883882118158113854613575e+00,
+@@ -7759,6 +7773,10 @@ static const Standard_Real WeightsDB_C0[] = {
+ -0.340175226747328156548532228607137e-02,
+  0.648900832329699140908819604998360e-02
+ };
++#else
++#define WeightsDB_C0 ((const Standard_Real*) Resource_SideTable (Resource_SideTable_PLib_WeightsDB_C0))
++#endif
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real WeightsDB0_C0[] = {
+  0.196145539320418982378623767812232e+00,
+ -0.169867019890482336776547667013587e+00,
+@@ -7810,8 +7828,12 @@ static const Standard_Real WeightsDB0_C0[] = {
+  0.407680076017751906152705824117712e-01,
+ -0.407672808617546723713899270255496e-01
+ };
++#else
++#define WeightsDB0_C0 ((const Standard_Real*) Resource_SideTable (Resource_SideTable_PLib_WeightsDB0_C0))
++#endif
+ 
+ // Coeficients de Jqcobi pour C1
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real WeightsDB_C1[] = {
+  0.375693680937234041301644955593695e+00,
+  0.182311890642854011583827835693142e+00,
+@@ -12319,7 +12341,11 @@ static const Standard_Real WeightsDB_C1[] = {
+  0.141506122887467200425613653445967e-01,
+  0.932027794866696068097791608666759e-03
+ };
++#else
++#define WeightsDB_C1 ((const Standard_Real*) Resource_SideTable (Resource_SideTable_PLib_WeightsDB_C1))
++#endif
+ 
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real WeightsDB0_C1[] = {
+  0.224712945290939265035185233386492e+00,
+ -0.181169368431486317542623533557901e+00,
+@@ -12368,9 +12394,13 @@ static const Standard_Real WeightsDB0_C1[] = {
+ -0.408038581210305247052197303800108e-01,
+  0.408007928122239588413962075706306e-01
+ };
++#else
++#define WeightsDB0_C1 ((const Standard_Real*) Resource_SideTable (Resource_SideTable_PLib_WeightsDB0_C1))
++#endif
+ 
+ // Coefficients de Jacobi Pour C2
+ 
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real WeightsDB_C2[] = {
+  0.396320480216379147641761558479570e+00,
+  0.144052361182505130848899984065313e+00,
+@@ -16622,7 +16652,11 @@ static const Standard_Real WeightsDB_C2[] = {
+  0.630549718085729344152712137497775e-02,
+  0.469749156882345934031014312986152e-04
+ };
++#else
++#define WeightsDB_C2 ((const Standard_Real*) Resource_SideTable (Resource_SideTable_PLib_WeightsDB_C2))
++#endif
+ 
++#ifndef OCCT_SIDE_TABLES
+ static const Standard_Real WeightsDB0_C2[] = {
+  0.245304484480172770561464997165472e+00,
+ -0.191139714401666377930496301274007e+00,
+@@ -16668,6 +16702,9 @@ static const Standard_Real WeightsDB0_C2[] = {
+  0.408639610525922021174682189163711e-01,
+ -0.408569535997322120997291328426552e-01
+ };
++#else
++#define WeightsDB0_C2 ((const Standard_Real*) Resource_SideTable (Resource_SideTable_PLib_WeightsDB0_C2))
++#endif
+ 
+ 
+ //
+diff --git a/src/Resource/Resource_Big5.pxx b/src/Resource/Resource_Big5.pxx
+index dd2a9ac1..6a902c88 100644
+--- a/src/Resource/Resource_Big5.pxx
++++ b/src/Resource/Resource_Big5.pxx
+@@ -13,6 +13,8 @@
+ // Alternatively, this file may be used under the terms of Open CASCADE
+ // commercial license or contractual agreement.
+ 
++#include <Resource_SideTables.hxx>
++#ifndef OCCT_SIDE_TABLES
+ static const unsigned int big5uni [19782] = {
+ 0x0000, 0x0000, 0x0000, 0x0000,
+ 0x0000, 0x0000, 0x0000, 0x0000,
+@@ -4961,3 +4963,6 @@ static const unsigned int big5uni [19782] = {
+ 0x6E2A, 0x27126, 0x3EA8, 0x79C6,
+ 0x2910D, 0x79D4
+ } ;
++#else
++#define big5uni ((const unsigned int*) Resource_SideTable (Resource_SideTable_big5uni))
++#endif
+diff --git a/src/Resource/Resource_GB2312.pxx b/src/Resource/Resource_GB2312.pxx
+index fa1779f7..5f032494 100644
+--- a/src/Resource/Resource_GB2312.pxx
++++ b/src/Resource/Resource_GB2312.pxx
+@@ -14,6 +14,8 @@
+  commercial license or contractual agreement.
+ */
+ 
++#include <Resource_SideTables.hxx>
++#ifndef OCCT_SIDE_TABLES
+ static const char16 unigb [65536] = {
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+@@ -16400,6 +16402,10 @@ static const char16 unigb [65536] = {
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ } ;
++#else
++#define unigb ((const char16*) Resource_SideTable (Resource_SideTable_unigb))
++#endif
++#ifndef OCCT_SIDE_TABLES
+ static  char16 gbuni [65536] = {
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+@@ -32786,3 +32792,6 @@ static  char16 gbuni [65536] = {
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ } ;
++#else
++#define gbuni ((const char16*) Resource_SideTable (Resource_SideTable_gbuni))
++#endif
+diff --git a/src/Resource/Resource_GBK.pxx b/src/Resource/Resource_GBK.pxx
+index 78734560..44418c01 100644
+--- a/src/Resource/Resource_GBK.pxx
++++ b/src/Resource/Resource_GBK.pxx
+@@ -13,6 +13,8 @@
+ // Alternatively, this file may be used under the terms of Open CASCADE
+ // commercial license or contractual agreement.
+ 
++#include <Resource_SideTables.hxx>
++#ifndef OCCT_SIDE_TABLES
+ static const unsigned short gbkuni [23940] = {
+ 0x4E02, 0x4E04, 0x4E05, 0x4E06,
+ 0x4E0F, 0x4E12, 0x4E17, 0x4E1F,
+@@ -6000,3 +6002,6 @@ static const unsigned short gbkuni [23940] = {
+ 0xE4BE, 0xE4BF, 0xE4C0, 0xE4C1,
+ 0xE4C2, 0xE4C3, 0xE4C4, 0xE4C5
+ } ;
++#else
++#define gbkuni ((const unsigned short*) Resource_SideTable (Resource_SideTable_gbkuni))
++#endif
+diff --git a/src/Resource/Resource_Shiftjis.pxx b/src/Resource/Resource_Shiftjis.pxx
+index deef59fa..350ab885 100644
+--- a/src/Resource/Resource_Shiftjis.pxx
++++ b/src/Resource/Resource_Shiftjis.pxx
+@@ -14,6 +14,8 @@
+  commercial license or contractual agreement.
+ */
+ 
++#include <Resource_SideTables.hxx>
++#ifndef OCCT_SIDE_TABLES
+ static const char16 unisjis [65536] = {
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+@@ -16400,6 +16402,10 @@ static const char16 unisjis [65536] = {
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ } ;
++#else
++#define unisjis ((const char16*) Resource_SideTable (Resource_SideTable_unisjis))
++#endif
++#ifndef OCCT_SIDE_TABLES
+ static  char16 sjisuni   [65536] = {
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+@@ -32786,3 +32792,6 @@ static  char16 sjisuni   [65536] = {
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ 0x0 , 0x0 , 0x0 , 0x0 ,
+ } ;
++#else
++#define sjisuni ((const char16*) Resource_SideTable (Resource_SideTable_sjisuni))
++#endif
+diff --git a/src/STEPControl/STEPControl_Controller.cxx b/src/STEPControl/STEPControl_Controller.cxx
+index ceb1d99b..568591ef 100644
+--- a/src/STEPControl/STEPControl_Controller.cxx
++++ b/src/STEPControl/STEPControl_Controller.cxx
+@@ -253,9 +253,12 @@ STEPControl_Controller::STEPControl_Controller ()
+     init = Standard_True;
+   }
+ 
++  // the converter (an emscripten build) only reads: no write actor, so the writers are not linked
++#ifndef __EMSCRIPTEN__
+   Handle(STEPControl_ActorWrite) ActWrite = new STEPControl_ActorWrite;
+   ActWrite->SetGroupMode (Interface_Static::IVal("write.step.assembly"));
+   myAdaptorWrite = ActWrite;
++#endif
+ 
+   Handle(StepSelect_WorkLibrary) swl = new StepSelect_WorkLibrary;
+   swl->SetDumpLabel(1);
 diff --git a/src/ShapeFix/ShapeFix_Face.cxx b/src/ShapeFix/ShapeFix_Face.cxx
 index 71b46ebe..80a66f10 100644
 --- a/src/ShapeFix/ShapeFix_Face.cxx
@@ -1265,3 +1767,165 @@ index 24d51f0a..0644aa6e 100644
  
  #include <FlexLexer.h>
  
+diff --git a/src/Resource/Resource_SideTables.hxx b/src/Resource/Resource_SideTables.hxx
+new file mode 100644
+index 00000000..3be94854
+--- /dev/null
++++ b/src/Resource/Resource_SideTables.hxx
+@@ -0,0 +1,55 @@
++// A change to Open CASCADE Technology made for this converter, under the library's own license:
++// the GNU Lesser General Public License version 2.1, with the special exception defined in the
++// file OCCT_LGPL_EXCEPTION.txt (see LICENSE_LGPL_21.txt in the OCCT distribution).
++
++#ifndef _Resource_SideTables_HeaderFile
++#define _Resource_SideTables_HeaderFile
++
++// In an emscripten build, OpenCascade's largest constant tables are not in the module: they are
++// read from occt-tables.bin, beside it, the first time one is used (the converter's
++// side-tables.py writes the file from these same sources). Each table's name is then
++// a pointer to its values, so the code that reads it is unchanged.
++#if defined(__EMSCRIPTEN__)
++  #define OCCT_SIDE_TABLES 1
++#endif
++
++enum
++{
++  Resource_SideTable_VBMatrix,
++  Resource_SideTable_AdvApp2Var_mlgdrtl,
++  Resource_SideTable_AdvApp2Var_mmjcobi,
++  Resource_SideTable_AdvApp2Var_mmapgss,
++  Resource_SideTable_AdvApp2Var_mmapgs0,
++  Resource_SideTable_AdvApp2Var_mmapgs1,
++  Resource_SideTable_AdvApp2Var_mmapgs2,
++  Resource_SideTable_PLib_TransMatrix_C0,
++  Resource_SideTable_PLib_TransMatrix_C1,
++  Resource_SideTable_PLib_TransMatrix_C2,
++  Resource_SideTable_PLib_WeightsDB_C0,
++  Resource_SideTable_PLib_WeightsDB_C1,
++  Resource_SideTable_PLib_WeightsDB_C2,
++  Resource_SideTable_PLib_WeightsDB0_C0,
++  Resource_SideTable_PLib_WeightsDB0_C1,
++  Resource_SideTable_PLib_WeightsDB0_C2,
++  Resource_SideTable_unisjis,
++  Resource_SideTable_sjisuni,
++  Resource_SideTable_unigb,
++  Resource_SideTable_gbuni,
++  Resource_SideTable_big5uni,
++  Resource_SideTable_gbkuni,
++  Resource_SideTable_NB
++};
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++//! The values of table theId (Resource_SideTable_*), read with the others on the first call;
++//! aborts the module if the file cannot be read or is not the one this build was made with.
++const void* Resource_SideTable (int theId);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif // _Resource_SideTables_HeaderFile
+diff --git a/src/Resource/Resource_SideTables.cxx b/src/Resource/Resource_SideTables.cxx
+new file mode 100644
+index 00000000..d6c89bf5
+--- /dev/null
++++ b/src/Resource/Resource_SideTables.cxx
+@@ -0,0 +1,95 @@
++// A change to Open CASCADE Technology made for this converter, under the library's own license:
++// the GNU Lesser General Public License version 2.1, with the special exception defined in the
++// file OCCT_LGPL_EXCEPTION.txt (see LICENSE_LGPL_21.txt in the OCCT distribution).
++
++#include <Resource_SideTables.hxx>
++
++#ifdef OCCT_SIDE_TABLES
++
++#include <emscripten.h>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++
++// the payload's FNV-1a 64, as side-tables.py prints it (build.sh checks the two agree)
++#define RESOURCE_SIDE_TABLES_FNV 0xe3bca9c1da8e30c9ULL
++
++// occt-tables.bin read with the module's own synchronous reader (an XMLHttpRequest in a worker,
++// the file system in node), from where the module finds its .wasm
++EM_JS (int, Resource_SideTablesRead, (unsigned char* theDst, int theLen), {
++  var aBytes;
++  try
++  {
++    aBytes = readBinary (locateFile ('occt-tables.bin'));
++  }
++  catch (e)
++  {
++    err ('occt-tables.bin could not be read: ' + e);
++    return -1;
++  }
++  if (aBytes.length !== theLen)
++  {
++    err ('occt-tables.bin has ' + aBytes.length + ' bytes, this build expects ' + theLen);
++    return -2;
++  }
++  HEAPU8.set (aBytes, theDst);
++  return 0;
++});
++
++EM_JS (void, Resource_SideTablesRefused, (), {
++  err ('occt-tables.bin is not the one this build was made with');
++});
++
++namespace
++{
++  // each table's size in bytes, in the file's order
++  const size_t THE_SIZES[Resource_SideTable_NB] =
++  {
++    105000 * 8,
++    1891 * 8, 7936 * 8, 5069 * 8, 4810 * 8, 4551 * 8, 4292 * 8,
++    992 * 8, 992 * 8, 992 * 8, 4761 * 8, 4505 * 8, 4249 * 8, 49 * 8, 46 * 8, 43 * 8,
++    65536 * 2, 65536 * 2, 65536 * 2, 65536 * 2, 19782 * 4, 23940 * 2
++  };
++  const size_t THE_HEADER = 16;
++  size_t THE_OFFSETS[Resource_SideTable_NB];
++  unsigned char* THE_DATA = nullptr;
++  std::once_flag THE_ONCE;
++
++  void readTables()
++  {
++    size_t aTotal = THE_HEADER;
++    for (int i = 0; i < Resource_SideTable_NB; i++)
++    {
++      THE_OFFSETS[i] = aTotal;
++      aTotal += THE_SIZES[i];
++    }
++    // malloc's alignment (at least 8) and the sizes (multiples of 8, then of 4 before the one
++    // 4-byte table) keep every table aligned for its type
++    unsigned char* aData = (unsigned char*) malloc (aTotal);
++    if (aData == nullptr || Resource_SideTablesRead (aData, (int) aTotal) != 0)
++    {
++      abort();
++    }
++    uint64_t aHash = 0xcbf29ce484222325ULL, aStored = 0;
++    for (size_t i = THE_HEADER; i < aTotal; i++)
++    {
++      aHash = (aHash ^ aData[i]) * 0x100000001b3ULL;
++    }
++    memcpy (&aStored, aData + 8, 8);
++    if (memcmp (aData, "OCCTSIDE", 8) != 0 || aStored != aHash || aHash != RESOURCE_SIDE_TABLES_FNV)
++    {
++      Resource_SideTablesRefused();
++      abort();
++    }
++    THE_DATA = aData;
++  }
++}
++
++const void* Resource_SideTable (int theId)
++{
++  std::call_once (THE_ONCE, readTables);
++  return THE_DATA + THE_OFFSETS[theId];
++}
++
++#endif
