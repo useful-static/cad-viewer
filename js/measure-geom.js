@@ -120,13 +120,17 @@ export function circleOf(pts, angularDeflection) {
 
 // A face's plane, or null when its triangles do not all lie in one:
 // { normal, d } with normal · p = d
-function planeOf(P, I, t0, nt) {
+// (a generator, as faceLoops: one face of the rack's panel, 5,720 wires, held the page 0.3 s as one
+// step -- lever 42. It yields nothing, every FACE_STEP triangles)
+const FACE_STEP = 8192;
+function* planeOf(P, I, t0, nt) {
   // (the normal summed over the face's triangles, by area: one triangle's, tilted by float32
   // rounding, spread a flat 45-degree face 1.4 m out 1.38 um about it -- past the tolerance -- for
   // 0.094 um about the sum)
   const sum = [0, 0, 0];
   let p0 = null;
   for (let t = t0; t < t0 + nt; t++) {
+    if (t > t0 && !((t - t0) % FACE_STEP)) yield;
     const a = I[3 * t] * 3, b = I[3 * t + 1] * 3, c = I[3 * t + 2] * 3;
     const pa = [P[a], P[a + 1], P[a + 2]], pb = [P[b], P[b + 1], P[b + 2]], pc = [P[c], P[c + 1], P[c + 2]];
     const cr = cross(sub(pb, pa), sub(pc, pa));
@@ -141,6 +145,7 @@ function planeOf(P, I, t0, nt) {
   // finer than the positions are stored)
   let lo = Infinity, hi = -Infinity, ext = 0, far = 0;
   for (let t = t0; t < t0 + nt; t++) {
+    if (t > t0 && !((t - t0) % FACE_STEP)) yield;
     for (let j = 0; j < 3; j++) {
       const v = I[3 * t + j] * 3;
       const p = [P[v], P[v + 1], P[v + 2]];
@@ -159,10 +164,11 @@ function planeOf(P, I, t0, nt) {
 // The loops of one face: its edges used by one of its triangles, chained by
 // vertex index. -> [[vertex index, ...], ...]
 // (an edge's key a number, a * span + b: a string a triangle edge was 0.75 s of a 6,400-hole plate)
-function faceLoops(I, t0, nt, span = 2 ** 26) {
+function* faceLoops(I, t0, nt, span = 2 ** 26) {
   const use = new Map();
   const key = (a, b) => (a < b ? a * span + b : b * span + a);
   for (let t = t0; t < t0 + nt; t++) {
+    if (t > t0 && !((t - t0) % FACE_STEP)) yield;
     for (let j = 0; j < 3; j++) {
       const a = I[3 * t + j], b = I[3 * t + (j + 1) % 3];
       const k = key(a, b);
@@ -171,7 +177,9 @@ function faceLoops(I, t0, nt, span = 2 ** 26) {
     }
   }
   const next = new Map();
+  let work = 0;
   for (const e of use.values()) {
+    if (!(++work % (4 * FACE_STEP))) yield;
     if (e.n !== 1) continue;
     if (!next.has(e.a)) next.set(e.a, []);
     if (!next.has(e.b)) next.set(e.b, []);
@@ -194,6 +202,7 @@ function faceLoops(I, t0, nt, span = 2 ** 26) {
       cur = nb;
     }
     if (loop.length >= 3) loops.push(loop);
+    if ((work += loop.length) >= FACE_STEP) { work = 0; yield; }
   }
   return loops;
 }
@@ -252,11 +261,11 @@ export function* bodyGeometrySteps(model, meshIndex) {
   const circles = [];
   const span = P.length / 3 + 1;
   for (const [fi, f] of faces.entries()) {
-    f.plane = f.whole ? null : planeOf(P, I, f.tri0, f.ntri);
+    f.plane = f.whole ? null : yield* planeOf(P, I, f.tri0, f.ntri);
     if (f.plane) facingNormals(f.plane, model.normal, I, f.tri0, f.ntri);
     f.circles = [];
     if (!f.ntri) continue;
-    const loops = faceLoops(I, f.tri0, f.ntri, span);
+    const loops = yield* faceLoops(I, f.tri0, f.ntri, span);
     // the outer loop: the one with the largest extent (a face's holes lie
     // inside it); the others are inner, a hole's or a boss's foot
     const ext = loops.map((loop) => {
@@ -269,7 +278,9 @@ export function* bodyGeometrySteps(model, meshIndex) {
     for (let i = 1; i < ext.length; i++) if (ext[i] > ext[outer]) outer = i;
     // (the face's boundary nodes: which faces adjoin which, for a hole's wall -- holeWall)
     f.bnodes = [];
-    loops.forEach((loop, li) => {
+    let work = 0;
+    for (const [li, loop] of loops.entries()) {
+      if ((work += loop.length) >= FACE_STEP) { work = 0; yield; }
       const ids = loop.map(idOf);
       for (const k of ids) f.bnodes.push(k);
       const pts = loop.map((v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]]);
@@ -286,7 +297,7 @@ export function* bodyGeometrySteps(model, meshIndex) {
         nodeNb[ka].add(kb);
         nodeNb[kb].add(ka);
       }
-    });
+    }
     yield 0.1 + 0.7 * (fi + 1) / faces.length;
   }
   // corners: welded points where other than two boundary segments meet

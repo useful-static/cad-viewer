@@ -660,6 +660,35 @@ await test('snapAt passes over a hidden body: the board\'s edge under a hidden c
   assert.ok(s && s.kind === 'edge' && s.mesh === 1, `${s && s.kind} of ${s && s.mesh}`);
   assert.ok(Math.hypot(...s.p.map((x, k) => x - [25, 70, 1.6][k])) < 1e-3);
 });
+// (lever 42) a huge body is readied in slices, the view live between them, and the pointer resting on
+// it gets its snap at the end without a move; its big faces are many steps each, with bodyGeometry's result
+await test('a body over 200,000 triangles is readied for snapping in slices, not in one task, and the resting pointer then snaps (lever 42)', async () => {
+  const big = { name: 'panel', faces: washer(10, 20, 1.6, 26000) };
+  const { meas, toScreen, told } = await measureAt([big]);
+  // (each slice is asked for by a message: nextTask, where there is no scheduler)
+  const real = globalThis.MessageChannel, sched = globalThis.scheduler, slices = [];
+  globalThis.MessageChannel = class extends real { constructor() { super(); slices.push(1); } };
+  globalThis.scheduler = undefined;
+  try {
+    meas.setOn(true);
+    meas.hover(...toScreen([0, 0, 1.6]));
+    assert.ok(told.includes('preparing snapping on this part…'), told.join(' | '));
+    assert.ok(!meas.snap || !meas.snap.p, 'snapped before it was ready');
+    for (let i = 0; i < 3000 && !told.includes('snapping ready'); i++) await new Promise((r) => setTimeout(r, 20));
+  } finally { globalThis.MessageChannel = real; if (sched === undefined) delete globalThis.scheduler; else globalThis.scheduler = sched; }
+  assert.ok(told.includes('snapping ready'), told.join(' | '));
+  assert.ok(slices.length >= 5, `${slices.length} slices: built whole`);
+  assert.ok(meas.snap && meas.snap.kind === 'centre' && Math.hypot(...meas.snap.p.map((x, k) => x - [0, 0, 1.6][k])) < 1e-3, JSON.stringify(meas.snap));
+  meas.setOn(false);
+  // (inside a face: the top is 52,000 triangles)
+  const { bodyGeometrySteps } = await import('../js/measure-geom.js');
+  const m = model([big]), steps = bodyGeometrySteps(m, 0);
+  let r, inFace = 0;
+  while (!(r = steps.next()).done) if (r.value === undefined) inFace++;
+  assert.ok(inFace >= 20, `${inFace} stops inside the faces`);
+  const g = bodyGeometry(m, 0);
+  assert.deepEqual([r.value.corners.length, r.value.edges, r.value.circles.map((c) => [c.centre, c.radius])], [g.corners.length, g.edges, g.circles.map((c) => [c.centre, c.radius])]);
+});
 // (r112 M measure-ui-C64, measure-ui-B75, measure-ui-O237) the chip counts results in the singular
 // and the plural; a saved picture's labels carry their second line; its end dots are whole circles
 await test('the results chip says "1 result", "2 results"; the picture has each label\'s two lines and whole dots (r112 M measure-ui-C64, measure-ui-B75, measure-ui-O237)', async () => {

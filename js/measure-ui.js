@@ -105,7 +105,7 @@ export function createMeasure(deps) {
   // ---- the model's caches ----
   function model() {
     const m = scene.mesh;
-    if (m !== st.model) { st.model = m; st.geom = new Map(); st.geomJobs = new Map(); st.geomAt = new Map(); st.holeJobs = new Map(); st.caster = m ? makeCaster(m) : null; st.prepared = new Set(); }
+    if (m !== st.model) { st.model = m; st.geom = new Map(); st.geomJobs = new Map(); st.geomAt = new Map(); st.holeJobs = new Map(); st.caster = m ? makeCaster(m) : null; st.prepared = new Set(); st.preparing = new Set(); }
     return m;
   }
   // a body's geometry, built in steps until `deadline` and taken up again at the next call (one body
@@ -209,16 +209,30 @@ export function createMeasure(deps) {
     return out;
   }
   // A huge body (the rack's frame, 846k triangles) readied for snapping only after that is said: it
-  // froze the page 2.3 s on the first aim, unsaid (R151-1)
+  // froze the page 2.3 s on the first aim, unsaid (R151-1). In 12 ms slices, the view live meanwhile:
+  // built whole after the words, it still froze 1.8 s (lever 42)
   function prepare(i) {
     if (st.preparing.has(i)) return;
-    st.preparing.add(i);
+    const m = st.model, under = st.preparing;
+    under.add(i);
     deps.tell('preparing snapping on this part…', 8000, 'preparing snapping');
-    setTimeout(() => {
-      if (st.model === scene.mesh) { st.caster?.warm?.(i); if (scene.mesh.faces) geomOf(i, Infinity); st.prepared.add(i); }      st.preparing.delete(i);
+    let said = performance.now();
+    const slice = () => {
+      if (st.model !== m || scene.mesh !== m) { under.delete(i); return; } // (another model came)
+      const now = performance.now(), end = now + 12;
+      if (!st.caster.warm(i, end) || (m.faces && !geomOf(i, end))) {
+        if (now - said > 5000) { said = now; deps.tell('preparing snapping on this part…', 8000, ''); } // (still so, on a slow device)
+        nextTask(slice); // (no timer's 4 ms floor between slices: ready in 91-96% of the time, lever 43)
+        return;
+      }
+      st.prepared.add(i);
+      under.delete(i);
       deps.tell('snapping ready', 1500, '');
+      // (a pointer resting where it aimed meanwhile gets its snap without a move, as a pending one does)
+      if (st.on && st.hoverAt && st.hoverAt[0] !== null) hover(...st.hoverAt);
       deps.queueFrame();
-    }, 80);
+    };
+    setTimeout(slice, 80);
   }
 
   // the cut side of a section is not there to hit: a hit point past the plane, as the view cuts
