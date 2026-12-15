@@ -508,6 +508,59 @@ index 7a307bef..bda10077 100644
  };
  
  #endif
+diff --git a/src/BRepMesh/BRepMesh_Delaun.cxx b/src/BRepMesh/BRepMesh_Delaun.cxx
+index e2bb8fed..080c1489 100644
+--- a/src/BRepMesh/BRepMesh_Delaun.cxx
++++ b/src/BRepMesh/BRepMesh_Delaun.cxx
+@@ -15,6 +15,8 @@
+ // commercial license or contractual agreement.
+ 
+ #include <BRepMesh_Delaun.hxx>
++#include <algorithm>
++#include <vector>
+ 
+ #include <gp.hxx>
+ #include <gp_XY.hxx>
+@@ -278,6 +280,39 @@ void BRepMesh_Delaun::perform(IMeshData::VectorOfInteger& theVertexIndices,
+   ComparatorOfIndexedVertexOfDelaun aCmp(myMeshData);
+   std::make_heap(theVertexIndices.begin(), theVertexIndices.end(), aCmp);
+   std::sort_heap(theVertexIndices.begin(), theVertexIndices.end(), aCmp);
++  // Insert the vertices along a Hilbert curve (65536 x 65536 cells over their box; those of one
++  // cell in the order above). Sorted along one direction, they advance as a front whose edge keeps
++  // a band of huge circumcircles, each tested against most of the vertices after it.
++  {
++    Standard_Real aHX0, aHY0, aHX1, aHY1;
++    aBox.Get (aHX0, aHY0, aHX1, aHY1);
++    const Standard_Real aSX = 65535.0 / Max (aHX1 - aHX0, 1e-300), aSY = 65535.0 / Max (aHY1 - aHY0, 1e-300);
++    std::vector<std::pair<unsigned long long, Standard_Integer>> aKeys;
++    aKeys.reserve (theVertexIndices.Size());
++    Standard_Integer aRank = 0;
++    for (IMeshData::VectorOfInteger::Iterator anIt (theVertexIndices); anIt.More(); anIt.Next(), ++aRank)
++    {
++      const gp_XY& aP = GetVertex (anIt.Value()).Coord();
++      unsigned int aX = (unsigned int) Min (65535.0, Max (0.0, (aP.X() - aHX0) * aSX));
++      unsigned int aY = (unsigned int) Min (65535.0, Max (0.0, (aP.Y() - aHY0) * aSY));
++      unsigned long long aD = 0;
++      for (unsigned int aS = 1u << 15; aS > 0; aS >>= 1)
++      {
++        const unsigned int aRX = (aX & aS) ? 1 : 0, aRY = (aY & aS) ? 1 : 0;
++        aD += (unsigned long long) aS * aS * ((3 * aRX) ^ aRY);
++        if (aRY == 0)
++        {
++          if (aRX == 1) { aX = 65535 - aX; aY = 65535 - aY; }
++          const unsigned int aT = aX; aX = aY; aY = aT;
++        }
++      }
++      aKeys.push_back (std::make_pair ((aD << 20) | (unsigned long long) Min (aRank, (1 << 20) - 1), anIt.Value()));
++    }
++    std::sort (aKeys.begin(), aKeys.end());
++    Standard_Integer aK = 0;
++    for (IMeshData::VectorOfInteger::Iterator anIt (theVertexIndices); anIt.More(); anIt.Next(), ++aK)
++      anIt.ChangeValue() = aKeys[aK].second;
++  }
+ 
+   compute( theVertexIndices );
+ }
 diff --git a/src/BRepMesh/BRepMesh_FaceChecker.cxx b/src/BRepMesh/BRepMesh_FaceChecker.cxx
 index b78238d6..a0852a44 100644
 --- a/src/BRepMesh/BRepMesh_FaceChecker.cxx

@@ -31,6 +31,11 @@
 # freed, about 32 KB an edge (now std::vectors). The first four were quadratic
 # in a face's wires; the last two together ran a 25.7 MB assembly into WASM's
 # 2 GB ceiling, so a face with thousands of holes was silently left unmeshed.
+# Two changes since progress19 do alter the mesh (gate: tests/cadmesh-geom-equiv.mjs):
+# progress.patch takes each normal from the face's surface instead of averaging
+# the triangles around the point, and occt.patch inserts a face's points in
+# BRepMesh_Delaun along a Hilbert curve instead of sorted along one direction,
+# which may turn the triangles of points that allow more than one triangulation.
 # --threads N builds the multi-core variant: emscripten pthreads, faces meshed
 # in parallel on at most N threads (progress.patch caps OCCT's pool at 4, the
 # measured best), and mimalloc, without which the threads queue on the default

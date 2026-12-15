@@ -141,9 +141,9 @@ async function main() {
     const name = { 1: 'read', 2: 'transfer', 3: 'mesh' }[phase] || phase;
     process.stderr.write(`progress ${name} ${(fraction * 100).toFixed(1)}% at ${((Date.now() - tp) / 1000).toFixed(1)} s\n`);
   };
-  // The multi-core build sizes its thread pool from navigator.hardwareConcurrency,
-  // which Node has only from 21 (Node 20 threw "navigator is not defined")
-  if (args.threads && typeof globalThis.navigator === 'undefined') {
+  // The multi-core build (--threads, or an --occt directory holding one) sizes its thread pool from
+  // navigator.hardwareConcurrency, which Node has only from 21 (Node 20 threw "navigator is not defined")
+  if (typeof globalThis.navigator === 'undefined') {
     globalThis.navigator = { hardwareConcurrency: availableParallelism() };
   }
   const occt = await createRequire(import.meta.url)(occtJs)({ locateFile: (p) => join(occtDir, p), onProgress });

@@ -125,10 +125,10 @@ index a580b47..6c98f8c 100644
      return true;
  }
 diff --git a/occt-import-js/src/importer-utils.cpp b/occt-import-js/src/importer-utils.cpp
-index a1a7c77..8da6225 100644
+index a1a7c77..01a1cc4 100644
 --- a/occt-import-js/src/importer-utils.cpp
 +++ b/occt-import-js/src/importer-utils.cpp
-@@ -1,4 +1,7 @@
+@@ -1,16 +1,495 @@
  #include "importer-utils.hpp"
 +#include <algorithm>
 +#include <OSD_Parallel.hxx>
@@ -136,7 +136,13 @@ index a1a7c77..8da6225 100644
  
  #include <TopExp_Explorer.hxx>
  #include <TopoDS.hxx>
-@@ -11,6 +14,481 @@
+ #include <TopoDS_Face.hxx>
+ #include <BRepTools.hxx>
+ #include <BRep_Tool.hxx>
++#include <StdPrs_ToolTriangulatedShape.hxx>
+ 
+ #include <Bnd_Box.hxx>
+ #include <BRepBndLib.hxx>
  #include <BRepMesh_IncrementalMesh.hxx>
  #include <UnitsMethods.hxx>
  
@@ -618,7 +624,20 @@ index a1a7c77..8da6225 100644
  VectorBuffer::VectorBuffer (const std::vector<uint8_t>& v)
  {
      setg ((char*) v.data (), (char*) v.data (), (char*) (v.data () + v.size ()));
-@@ -115,7 +593,7 @@ UnitsMethods_LengthUnit LinearUnitToLengthUnit (ImportParams::LinearUnit linearU
+@@ -24,7 +503,11 @@ OcctFace::OcctFace (const TopoDS_Face& face) :
+ {
+     triangulation = BRep_Tool::Triangulation (face, location);
+     if (HasTriangulation ()) {
+-        triangulation->ComputeNormals ();
++        // the surface's normal at each node (averaging the triangles around
++        // a node only where it is undefined), so the normals do not depend
++        // on which way the mesher turned the triangles
++        triangulation->RemoveNormals ();
++        StdPrs_ToolTriangulatedShape::ComputeNormals (face, triangulation);
+     }
+ }
+ 
+@@ -115,7 +598,7 @@ UnitsMethods_LengthUnit LinearUnitToLengthUnit (ImportParams::LinearUnit linearU
      }
  }
  
@@ -627,7 +646,7 @@ index a1a7c77..8da6225 100644
  {
      Standard_Real linDeflection = params.linearDeflection;
      Standard_Real angDeflection = params.angularDeflection;
-@@ -141,6 +619,26 @@ bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params)
+@@ -141,6 +624,26 @@ bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params)
          }
      }
  
