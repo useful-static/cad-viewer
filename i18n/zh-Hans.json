@@ -648,6 +648,7 @@
  "starting GPU, then opening {f}": "正在启动 GPU，然后打开 {f}",
  "steel (7.85)": "钢 (7.85)",
  "step by step": "逐步",
+ "still reading the parts here: try again": "仍在读取零件：请重试",
  "still {statusMsg}{leftOf}": "剩余 {statusMsg}{leftOf}",
  "that face is that colour already": "该面已是此颜色",
  "the check stopped: {message}": "检查已停止：{message}",

@@ -8008,7 +8008,7 @@ function wireInput() {
     if (!d.moved && e.button === 0 && app.mesh && !d.dismiss && app.paintFaces) {
       const hit = app.measure.faceAt(...stageXY(e));
       if (hit && hit.face >= 0) paintFace(hit.face);
-      else tell('no face there to paint');
+      else tell(hit?.pending ? 'still reading the parts here: try again' : 'no face there to paint');
       return;
     }
     if (!d.moved && e.button === 0 && app.mesh && !d.dismiss) {

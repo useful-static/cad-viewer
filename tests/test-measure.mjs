@@ -664,7 +664,7 @@ await test('snapAt passes over a hidden body: the board\'s edge under a hidden c
 // it gets its snap at the end without a move; its big faces are many steps each, with bodyGeometry's result
 await test('a body over 200,000 triangles is readied for snapping in slices, not in one task, and the resting pointer then snaps (lever 42)', async () => {
   const big = { name: 'panel', faces: washer(10, 20, 1.6, 26000) };
-  const { meas, toScreen, told } = await measureAt([big]);
+  const { meas, toScreen, told } = await measureAt([big, { name: 'behind', faces: box([-40, -40, -10], [40, 40, -8]) }]);
   // (each slice is asked for by a message: nextTask, where there is no scheduler)
   const real = globalThis.MessageChannel, sched = globalThis.scheduler, slices = [];
   globalThis.MessageChannel = class extends real { constructor() { super(); slices.push(1); } };
@@ -673,11 +673,19 @@ await test('a body over 200,000 triangles is readied for snapping in slices, not
     meas.setOn(true);
     meas.hover(...toScreen([0, 0, 1.6]));
     assert.ok(told.includes('preparing snapping on this part…'), told.join(' | '));
+    // (what is behind it is not taken meanwhile, by the pointer, a click, nor a face's pick)
+    const on = toScreen([15, 0, 1.6]);
     assert.ok(!meas.snap || !meas.snap.p, 'snapped before it was ready');
+    meas.place(...on);
+    assert.equal(meas.pending.length, 0, 'a point placed on the body behind');
+    assert.equal(told.at(-1), 'still reading the parts here: try again');
+    assert.deepEqual(meas.faceAt(...on), { pending: true });
     for (let i = 0; i < 3000 && !told.includes('snapping ready'); i++) await new Promise((r) => setTimeout(r, 20));
   } finally { globalThis.MessageChannel = real; if (sched === undefined) delete globalThis.scheduler; else globalThis.scheduler = sched; }
   assert.ok(told.includes('snapping ready'), told.join(' | '));
   assert.ok(slices.length >= 5, `${slices.length} slices: built whole`);
+  await new Promise((r) => setTimeout(r, 120)); // (hover's own retry, 50 ms)
+  assert.equal(meas.faceAt(...toScreen([15, 0, 1.6])).mesh, 0, 'the face of the body itself, once ready');
   assert.ok(meas.snap && meas.snap.kind === 'centre' && Math.hypot(...meas.snap.p.map((x, k) => x - [0, 0, 1.6][k])) < 1e-3, JSON.stringify(meas.snap));
   meas.setOn(false);
   // (inside a face: the top is 52,000 triangles)

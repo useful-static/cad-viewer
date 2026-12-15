@@ -1969,6 +1969,10 @@
  "step by step": [
   "index.html"
  ],
+ "still reading the parts here: try again": [
+  "js/main.js",
+  "js/measure-ui.js"
+ ],
  "still {statusMsg}{leftOf}": [
   "js/main.js"
  ],

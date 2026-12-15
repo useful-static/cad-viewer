@@ -188,7 +188,8 @@ export function createMeasure(deps) {
     return s;
   }
 
-  // the bodies whose projected box covers (x, y) +- r, not hidden
+  // the bodies whose projected box covers (x, y) +- r, not hidden; .waits: a huge one among them is
+  // not readied yet and left out, so a pick here would take what is behind it (snapAt, faceAt: pending)
   function bodiesNear(v, x, y, r) {
     const out = [];
     const ms = scene.header.meshes;
@@ -203,7 +204,7 @@ export function createMeasure(deps) {
         x0 = Math.min(x0, s[0]); y0 = Math.min(y0, s[1]); x1 = Math.max(x1, s[0]); y1 = Math.max(y1, s[1]);
       }
       if (!(behind || (x >= x0 - r && x <= x1 + r && y >= y0 - r && y <= y1 + r))) continue;
-      if (ms[i].idxCount / 3 > HUGE_BODY && !st.prepared.has(i)) { prepare(i); continue; }
+      if (ms[i].idxCount / 3 > HUGE_BODY && !st.prepared.has(i)) { prepare(i); out.waits = true; continue; }
       out.push(i);
     }
     return out;
@@ -228,9 +229,7 @@ export function createMeasure(deps) {
       st.prepared.add(i);
       under.delete(i);
       deps.tell('snapping ready', 1500, '');
-      // (a pointer resting where it aimed meanwhile gets its snap without a move, as a pending one does)
-      if (st.on && st.hoverAt && st.hoverAt[0] !== null) hover(...st.hoverAt);
-      deps.queueFrame();
+      deps.queueFrame(); // (a pointer resting there snaps by hover's own retry: its snap was pending)
     };
     setTimeout(slice, 80);
   }
@@ -309,6 +308,7 @@ export function createMeasure(deps) {
     const v = projector();
     const r = deps.coarse() ? 24 : 12;
     const near = bodiesNear(v, x, y, r);
+    if (near.waits) return { pending: true };
     const skip = skipCut();
     const deadline = performance.now() + 40;
     const pts = [];
@@ -390,13 +390,15 @@ export function createMeasure(deps) {
     return seesInside(st.model.position, st.model.normal, st.model.index, hit.tri, ray.o, ray.d) || insideClosed(q, [hit.mesh], pl, skipCut()) ? q : null;
   }
 
-  // the b-rep face under (x, y): { plane, points, mesh, face, p } | null
+  // the b-rep face under (x, y): { plane, points, mesh, face, p } | { pending } (bodiesNear's waits) | null
   function faceAt(x, y) {
     if (!model() || !st.model.faces) return null;
     const v = projector();
     const ray = v.rayAt(x, y);
     const skip = skipCut();
-    const hit = st.caster.cast(bodiesNear(v, x, y, 0), ray.o, ray.d, Infinity, skip);
+    const near = bodiesNear(v, x, y, 0);
+    if (near.waits) return { pending: true };
+    const hit = st.caster.cast(near, ray.o, ray.d, Infinity, skip);
     if (!hit || cutAt(hit, ray)) return null; // (a cut face is no b-rep face: Face to face and Paint took the far wall)
     const m = scene.header.meshes[hit.mesh];
     const f = faceOfTri(st.model.faces, m, hit.tri);
@@ -496,6 +498,7 @@ export function createMeasure(deps) {
     if (st.mode === 'note' && st.pending.length) return true; // its text is being typed
     if (st.mode === 'face') {
       const f = faceAt(x, y);
+      if (f && f.pending) { deps.tell('still reading the parts here: try again'); return true; }
       if (!f) { deps.tell('no face here'); return true; }
       st.pending.push({ p: f.p, kind: 'face', face: f });
     } else {

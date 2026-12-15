@@ -648,6 +648,7 @@
  "starting GPU, then opening {f}": "GPU を起動中、その後 {f} を開きます",
  "steel (7.85)": "鋼 (7.85)",
  "step by step": "ステップバイステップ",
+ "still reading the parts here: try again": "部品をまだ読み込んでいます。もう一度お試しください",
  "still {statusMsg}{leftOf}": "まだ {statusMsg}{leftOf}",
  "that face is that colour already": "その面は既にその色です",
  "the check stopped: {message}": "チェックが停止しました: {message}",
