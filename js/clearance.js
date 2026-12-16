@@ -59,6 +59,15 @@ export function clearance(pos, index, trisA, trisB, opts = {}) {
     }
     return { P: Pa, I };
   };
+  // a range of triangles' box
+  const boxOf = ([t0, c]) => {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let k = 3 * t0; k < 3 * (t0 + c); k++) {
+      const i = 3 * index[k], x = pos[i], y = pos[i + 1], z = pos[i + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    return { lo: [x0, y0, z0], hi: [x1, y1, z1] };
+  };
   const within = (parts, solids, aFirst) => {
     if (!solids || !solids.length) return null;
     const idx = solids.map(() => null); // (each solid's index, built when a part's point is in its box)
@@ -67,13 +76,14 @@ export function clearance(pos, index, trisA, trisB, opts = {}) {
       const { P, I } = localOf(solids[s], true);
       return (idx[s] = solidIndex(P, I, Uint32Array.from({ length: I.length / 3 }, (_, t) => t)));
     };
-    const boxes = solids.map(([t0, c]) => {
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      for (let t = t0; t < t0 + c; t++) for (let j = 0; j < 3; j++) { const i = index[t * 3 + j] * 3; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i + k]); hi[k] = Math.max(hi[k], pos[i + k]); } }
-      return { lo, hi };
-    });
+    const boxes = solids.map(boxOf);
     for (const part of parts) {
       if (!(part[1] > 0)) continue;
+      // (only the solids whose box meets the part's can hold a point of it: the shells of a rack's
+      // 70 parts, the other rack beside it, were found for nothing -- lever 48)
+      const own = boxOf(part), near = [];
+      for (let s = 0; s < solids.length; s++) if ([0, 1, 2].every((k) => own.lo[k] <= boxes[s].hi[k] && own.hi[k] >= boxes[s].lo[k])) near.push(s);
+      if (!near.length) continue;
       // a point of each of the part's shells: the corners of its first triangles, the next asked
       // while one lies on the solid's surface
       const { P, I } = localOf(part, false), b = bodyShells(P, I);
@@ -85,7 +95,7 @@ export function clearance(pos, index, trisA, trisB, opts = {}) {
         if (l.length < 3) { l.push(t); ofShell.set(sh, l); }
       }
       for (const ts of ofShell.values()) {
-        for (let s = 0; s < solids.length; s++) {
+        for (const s of near) {
           const bx = boxes[s];
           for (const t of ts) {
             let answered = false;

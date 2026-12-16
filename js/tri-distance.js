@@ -6,7 +6,7 @@
 //
 //   surfaceTree(pos, index, tris) -> a set's tree: a bounding-volume tree over its triangles
 //     (tris: [[first, count], ...] ranges or a Uint32Array of triangle ids), boxes split at the
-//     median of their longest axis, 2 to 4 triangles a leaf; built once, asked many times
+//     median of their longest axis, 2 to 4 triangles a leaf; built as searches reach it, asked many times
 //   treeDistance(pos, index, TA, TB, maxWork) -> { distance, pa, pb, triA, triB, pairs, work,
 //     stopped } or null
 //     when a set is empty: the two trees walked together, nearest box pair first, a pair skipped
@@ -40,10 +40,17 @@ function nth(order, cen, a, lo, hi, k) {
 // (typed throughout: the tree of 9.6 M triangles in JS arrays held 873 MB of script heap; boxes in
 // the positions' own precision. A leaf holds 2 to 4 triangles -- a split of 5 or more leaves 2 at
 // least each side -- so there are at most n nodes)
+// (a node split when a search first reaches it, split(id): two racks of 770,245 triangles, 104 mm
+// apart, are 193 steps, and their trees whole were most of the time. Each range is ordered within
+// itself alone, so the tree is the same whenever its nodes are split -- lever 48)
 function buildIter(n, ids, box, cen, order) {
   const cap = Math.max(1, n);
   const F = box.constructor, nb = new F(6 * cap), first = new Uint32Array(cap), count = new Uint32Array(cap);
   const left = new Int32Array(cap).fill(-1), right = new Int32Array(cap).fill(-1);
+  // (each triangle's own box, in the tree's order: a pair pruned by them before it is measured -- a
+  // leaf's box can be far looser than its triangles', a case's floor and wall together spanning the
+  // cavity, and unpruned it was paired with every triangle of a board inside, 7.1 M pairs and 9.4 s)
+  const tbox = new F(6 * n), tri = new Uint32Array(n);
   let nn = 0;
   const node = (lo, hi) => {
     const id = nn++, o6 = 6 * id;
@@ -55,28 +62,24 @@ function buildIter(n, ids, box, cen, order) {
     }
     nb[o6] = x0; nb[o6 + 1] = y0; nb[o6 + 2] = z0; nb[o6 + 3] = x1; nb[o6 + 4] = y1; nb[o6 + 5] = z1;
     first[id] = lo; count[id] = hi - lo;
+    if (hi - lo <= LEAF) for (let i = lo; i < hi; i++) { const o = order[i]; for (let k = 0; k < 6; k++) tbox[6 * i + k] = box[6 * o + k]; tri[i] = ids[o]; }
     return id;
   };
   const root = n ? node(0, n) : -1;
-  const stack = root < 0 ? [] : [root];
-  while (stack.length) {
-    const id = stack.pop();
+  // node id's two halves made, if they are not: false for a leaf
+  const split = (id) => {
+    if (left[id] >= 0) return true;
     const lo = first[id], hi = lo + count[id];
-    if (hi - lo <= LEAF) continue;
+    if (hi - lo <= LEAF) return false;
     const o6 = 6 * id, ex = nb[o6 + 3] - nb[o6], ey = nb[o6 + 4] - nb[o6 + 1], ez = nb[o6 + 5] - nb[o6 + 2];
     const a = ex >= ey ? (ex >= ez ? 0 : 2) : (ey >= ez ? 1 : 2);
     const mid = (lo + hi) >> 1;
     nth(order, cen, a, lo, hi - 1, mid);
     left[id] = node(lo, mid);
     right[id] = node(mid, hi);
-    stack.push(left[id], right[id]);
-  }
-  // (each triangle's own box, in the tree's order: a pair pruned by them before it is measured -- a
-  // leaf's box can be far looser than its triangles', a case's floor and wall together spanning the
-  // cavity, and unpruned it was paired with every triangle of a board inside, 7.1 M pairs and 9.4 s)
-  const tbox = new F(6 * n), tri = new Uint32Array(n);
-  for (let i = 0; i < n; i++) { tbox.set(box.subarray(order[i] * 6, order[i] * 6 + 6), 6 * i); tri[i] = ids[order[i]]; }
-  return { box: nb.subarray(0, 6 * nn), first, count, left, right, tri, tbox, root };
+    return true;
+  };
+  return { box: nb, first, count, left, right, tri, tbox, root, split };
 }
 
 // squared distance between two boxes (0 when they overlap)
@@ -227,7 +230,7 @@ export function treeDistance(pos, index, TA, TB, maxWork = Infinity) {
     if (d2 >= best.d2) break; // every pair left is at least as far
     // (the limit tested once the search is known to go on: the pop that ends it is no step)
     if (++work > maxWork) return done(best, true);
-    const la = TA.left[a] < 0, lb = TB.left[b] < 0;
+    const la = TA.count[a] <= LEAF, lb = TB.count[b] <= LEAF;
     if (la && lb) {
       for (let i = TA.first[a]; i < TA.first[a] + TA.count[a]; i++) {
         if (boxDist2(TA.tbox, i, TB.box, b) >= best.d2) continue;
@@ -256,8 +259,10 @@ export function treeDistance(pos, index, TA, TB, maxWork = Infinity) {
     // split the bigger box (or the one that is not a leaf)
     const sizeA = la ? -1 : boxSize(TA.box, a), sizeB = lb ? -1 : boxSize(TB.box, b);
     if (sizeA >= sizeB) {
+      TA.split(a);
       for (const c of [TA.left[a], TA.right[a]]) { const d = boxDist2(TA.box, c, TB.box, b); if (d < best.d2) push([d, c, b]); }
     } else {
+      TB.split(b);
       for (const c of [TB.left[b], TB.right[b]]) { const d = boxDist2(TA.box, a, TB.box, c); if (d < best.d2) push([d, a, c]); }
     }
   }

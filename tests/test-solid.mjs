@@ -10,7 +10,7 @@ import { crossingsAt, nesting, solidIndex, windingAt } from '../js/solid.js';
 import { buildEdges, shellTurns, FACTS_RULE, factsCurrent, BODY_FACTS, flagCounts, flagsSaid } from '../js/edges.js';
 import { encodeCadmesh, decodeCadmesh } from '../js/cadmesh.js';
 import { mergeModels } from '../js/scene.js';
-import { surfaceTree, treeDistance } from '../js/tri-distance.js';
+import { surfaceTree, treeDistance, triangleDistance } from '../js/tri-distance.js';
 import { box } from './brep-model.mjs';
 
 import { test, done } from './harness.mjs';
@@ -369,6 +369,26 @@ test('at the budget\'s edge: given the steps the meeting pair takes, the body is
   };
   assert.deepEqual(at(steps), [true, false], `${steps} steps`);
   assert.deepEqual(at(steps - 1), [false, true]);
+});
+test('a surface tree is split only where a search goes, and answers as one split whole, steps and all (lever 48)', () => {
+  // (two pairs of bumpy sheets, 400 triangles a pair, nearest at one corner)
+  const W = 11, tris = [];
+  for (const z0 of [0, 30]) {
+    const p = (i, j) => [i, j, z0 + ((i * 7 + j * 13) % 5) * 0.3 + (z0 ? 0.4 : -0.4) * (i + j)];
+    for (const s of [0, 1]) for (let i = 0; i + 1 < W; i++) for (let j = 0; j + 1 < W; j++) tris.push([p(i, j), p(i + 1, j), p(i, j + 1)].map(([x, y, z]) => [x, y, z + s * 40 * (z0 ? 1 : -1)]), [p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)].map(([x, y, z]) => [x, y, z + s * 40 * (z0 ? 1 : -1)]));
+  }
+  const { P, I } = meshOf(tris), n = tris.length / 2;
+  const ids = (from) => Uint32Array.from({ length: n }, (_, t) => from + t);
+  const nodes = (T) => { let k = 0; const st = [T.root]; while (st.length) { const i = st.pop(); k++; if (T.left[i] >= 0) st.push(T.left[i], T.right[i]); } return k; };
+  const A = surfaceTree(P, I, ids(0)), B = surfaceTree(P, I, ids(n)), wA = surfaceTree(P, I, ids(0)), wB = surfaceTree(P, I, ids(n));
+  for (const T of [wA, wB]) { const st = [T.root]; while (st.length) { const i = st.pop(); if (T.split(i)) st.push(T.left[i], T.right[i]); } }
+  const r = treeDistance(P, I, A, B);
+  assert.ok(nodes(A) < nodes(wA) / 2 && nodes(B) < nodes(wB) / 2, `${nodes(A)} and ${nodes(B)} nodes of ${nodes(wA)}`);
+  assert.deepEqual(r, treeDistance(P, I, wA, wB));
+  assert.deepEqual(treeDistance(P, I, A, B), r, 'asked again');
+  let least = Infinity;
+  for (let a = 0; a < n; a++) for (let b = n; b < 2 * n; b++) least = Math.min(least, triangleDistance(tris[a], tris[b]).d2);
+  assert.ok(Math.abs(r.distance - Math.sqrt(least)) < 1e-5, `${r.distance} against every pair's least ${Math.sqrt(least)}`);
 });
 test('two cavities crossing each other in a cube: no region below 0, the volume a valid fact (net) and the file read back; an optional number fact carried by build and merge (r36 A1 high, A4)', () => {
   // (two large cavities overlapping each other: their volumes together past the cube's)
