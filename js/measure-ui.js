@@ -517,7 +517,13 @@ export function createMeasure(deps) {
   }
 
   function hover(x, y) {
-    if (!st.on || st.mode === 'face') { if (st.snap) { st.snap = null; deps.queueFrame(); } return; }
+    if (!st.on || st.mode === 'face') {
+      if (st.snap) { st.snap = null; deps.queueFrame(); }
+      // (Face to face snaps to nothing, but a huge body pointed at is readied before the click, which
+      // else could only ask for another 2 s later: lever 44)
+      if (st.on && x !== null && model()?.faces) bodiesNear(projector(), x, y, 0);
+      return;
+    }
     st.snap = x === null ? null : snapAt(x, y);
     deps.queueFrame();
     // (the parts here still being read in steps: tried again at the same point, so a corner or an edge
@@ -651,7 +657,18 @@ export function createMeasure(deps) {
     if (st.holes) {
       // (rings first, then the numbers where they clear those before, the picked one first -- R24-2, R25-1)
       const at = st.holes.list.map((h) => v.toScreen(h.centre));
-      at.forEach((s, i) => { if (s) el('circle', { cx: s[0], cy: s[1], r: i === st.holes.pick ? 9 : 6, class: i === st.holes.pick ? 'mhole pick' : 'mhole' }, layer); });
+      // (a body's rings one path: 5,719 circles, each with a light background's two halo filters, took
+      // the browser 1.6 s to paint, at every move of the view; one path over every body's holes is
+      // painted by the area it spans -- lever 45)
+      const r2 = (x) => Math.round(x * 100) / 100, pk = at[st.holes.pick], rings = new Map();
+      at.forEach((s, i) => {
+        if (!s || i === st.holes.pick) return;
+        const of = st.holes.list[i].mesh;
+        if (!rings.has(of)) rings.set(of, []);
+        rings.get(of).push(`M${r2(s[0] - 6)} ${r2(s[1])}a6 6 0 1 0 12 0a6 6 0 1 0 -12 0`);
+      });
+      for (const d of rings.values()) el('path', { d: d.join(''), class: 'mhole' }, layer);
+      if (pk) el('circle', { cx: pk[0], cy: pk[1], r: 9, class: 'mhole pick' }, layer);
       for (const [i, s] of holeNumbers(at, st.holes.pick, 1)) {
         el('text', { x: s[0] + 8, y: s[1] - 6, class: 'mholetext' }, layer).textContent = String(i + 1);
       }
@@ -1089,13 +1106,18 @@ export function createMeasure(deps) {
       nextTask(slice);
     });
   }
+  // The table's rows made as they are scrolled to or reached by key, this many at a time: 5,719 at
+  // once froze the page 0.8 s, most of it their layout (lever 44)
+  const HOLE_ROWS = 200;
   function showHoles(ids, ref = null, name = '') {
     const box = $('holes');
     if (!ids || !ids.length) { const was = !box.hidden; st.holes = null; box.hidden = true; if (was) onNote(); deps.queueFrame(); return null; }
     const t = holeRows(ids, ref);
     // (the same holes shown again keep their pick: a picture's redraw un-picked it, R26-1)
-    const key = ids.join(','), keep = st.holes && st.holes.key === key && st.holes.pick < t.list.length ? st.holes.pick : -1;
-    st.holes = { list: t.list, pick: keep, key };
+    // (and its rows made, so the table stays where it was scrolled to)
+    const key = ids.join(','), again = st.holes && st.holes.key === key, keep = again && st.holes.pick < t.list.length ? st.holes.pick : -1;
+    const had = again ? st.holes.made : 0;
+    st.holes = { list: t.list, pick: keep, key, made: 0 };
     $('holestitle').textContent = t.list.length ? `Holes of ${name} (${t.list.length})` : `Holes of ${name}`;
     const sum = $('holessum');
     sum.replaceChildren();
@@ -1134,9 +1156,13 @@ export function createMeasure(deps) {
     // (one Tab stop, ↑ ↓ Home End between rows, each named and the picked one current, as the parts
     // list: 46 unnamed "row" stops -- R127-2)
     const stop = st.holes.pick >= 0 && st.holes.pick < t.rows.length ? st.holes.pick : 0;
-    for (const r of t.rows) {
+    const rowsTo = (n) => {
+      const shown = st.holes;
+      for (const end = Math.min(n, t.rows.length); shown.made < end; shown.made++) addRow(t.rows[shown.made]);
+    };
+    const addRow = (r) => {
       const tr = document.createElement('tr');
-      tr.tabIndex = r.n - 1 === stop ? 0 : -1;
+      tr.tabIndex = r.n - 1 === stop && st.holes.pick < 0 || r.n - 1 === st.holes.pick ? 0 : -1;
       const said = `hole ${r.n}: Ø ${holeDia(r, deps.lenText)} at ${r.said} ${deps.unit()}`;
       tr.setAttribute?.('aria-label', said);
       // depth: through holes' (rim to rim); "–" for one rim (blind, or a
@@ -1171,16 +1197,24 @@ export function createMeasure(deps) {
       tr.onclick = () => pick(true);
       tr.onkeydown = (e) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(true); return; }
-        const rows = [...tb.children], i = rows.indexOf(tr);
-        const j = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: rows.length - 1 }[e.key];
-        if (j === undefined || !rows[j]) return;
+        const i = r.n - 1, j = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: t.rows.length - 1 }[e.key];
+        if (j === undefined || !t.rows[j]) return;
+        if (j >= st.holes.made) rowsTo(Math.max(j + 1, st.holes.made + HOLE_ROWS));
+        const rows = [...tb.children];
         e.preventDefault();
         for (const x of rows) x.tabIndex = x === rows[j] ? 0 : -1;
         rows[j].focus();
       };
       if (st.holes.pick === r.n - 1) { tr.classList.add('pick'); tr.setAttribute?.('aria-current', 'true'); } // (a kept pick: R26-1)
       tb.append(tr);
-    }
+    };
+    rowsTo(Math.max(HOLE_ROWS, had, stop + 1));
+    const scroll = box.querySelector('.holesscroll');
+    scroll.onscroll = () => {
+      if (st.holes && st.holes.made < t.rows.length && scroll.scrollTop + 3 * scroll.clientHeight > scroll.scrollHeight) rowsTo(st.holes.made + HOLE_ROWS);
+    };
+    // (a screen reader told how many there are, made or not)
+    box.querySelector('table').setAttribute?.('aria-rowcount', String(t.rows.length + 1));
     // (a spreadsheet's paste: tab-separated, X / Y / Z each a column, the corner they are from named,
     // and an HTML table where the clipboard takes one -- commas put every line in column A: R163-1)
     $('holescsv').onclick = () => {

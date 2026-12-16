@@ -697,6 +697,56 @@ await test('a body over 200,000 triangles is readied for snapping in slices, not
   const g = bodyGeometry(m, 0);
   assert.deepEqual([r.value.corners.length, r.value.edges, r.value.circles.map((c) => [c.centre, c.radius])], [g.corners.length, g.edges, g.circles.map((c) => [c.centre, c.radius])]);
 });
+// (lever 44) Face to face snaps to nothing, but a huge body under the pointer is readied before a click
+await test('Face to face readies a huge body the pointer is on, so a later click takes its face (lever 44)', async () => {
+  const { meas, toScreen, told } = await measureAt([{ name: 'panel', faces: washer(10, 20, 1.6, 26000) }]);
+  const on = toScreen([15, 0, 1.6]);
+  meas.setOn(true);
+  meas.setMode('face');
+  meas.hover(...on);
+  assert.ok(told.includes('preparing snapping on this part…'), told.join(' | '));
+  for (let i = 0; i < 3000 && !told.includes('snapping ready'); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(!meas.snap, 'Face to face shows a snap');
+  meas.place(...on);
+  assert.equal(meas.pending.length, 1, told.join(' | '));
+  meas.setOn(false);
+});
+// (lever 44) a long hole table makes its rows as they are scrolled to or reached by key, 200 at a time;
+// the count, the sizes and Copy have every hole from the start
+await test('a table of 450 holes makes 200 rows, more on a scroll near their end or by key, all for End; the same table again keeps them (lever 44)', async () => {
+  const had = globalThis.document;
+  globalThis.document = { createElement: (tag) => ({ tag, kids: [], textContent: '', classList: { toggle() {}, add() {} }, append(...c) { this.kids.push(...c); }, focus() { this.focused = true; } }) };
+  try {
+    const bodies = Array.from({ length: 450 }, (_, i) => ({ name: `w${i}`, faces: washer(1.6, 4, 1.6, 12, 20 + 10 * (i % 25), 30 + 10 * Math.floor(i / 25)) }));
+    const { meas, $, els } = await measureAt(bodies);
+    const rows = [], scroll = { scrollTop: 0, clientHeight: 300, scrollHeight: 3600 }, table = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+    els.set('holesrows', { get children() { return rows; }, replaceChildren() { rows.length = 0; }, append(tr) { rows.push(tr); } });
+    $('holes').querySelector = (q) => (q === 'table' ? table : scroll);
+    const ids = bodies.map((_, i) => i + 1), show = () => meas.showHoles(ids, { min: [0, 0, 0], name: 'all' }, 'all');
+    show();
+    assert.equal($('holestitle').textContent, 'Holes of all (450)');
+    assert.equal(rows.length, 200);
+    assert.equal(table.attrs['aria-rowcount'], '451');
+    scroll.onscroll();
+    assert.equal(rows.length, 200, 'made more far from the end');
+    scroll.scrollTop = 2800;
+    scroll.onscroll();
+    assert.equal(rows.length, 400);
+    show();
+    assert.equal(rows.length, 400, 'the same table again lost its rows');
+    const key = (tr, k) => tr.onkeydown({ key: k, preventDefault() {} });
+    key(rows[399], 'ArrowDown');
+    assert.equal(rows.length, 450);
+    assert.ok(rows[400].focused && rows[400].tabIndex === 0 && rows[399].tabIndex === -1);
+    meas.showHoles(null);
+    show();
+    assert.equal(rows.length, 200);
+    key(rows[0], 'End');
+    assert.ok(rows.length === 450 && rows[449].focused, `${rows.length} rows`);
+    assert.deepEqual(rows.map((tr) => tr.kids[0].textContent), ids.map(String), 'the rows out of order');
+    assert.equal(rows.filter((tr) => tr.tabIndex === 0).length, 1, 'one Tab stop');
+  } finally { if (had === undefined) delete globalThis.document; else globalThis.document = had; }
+});
 // (r112 M measure-ui-C64, measure-ui-B75, measure-ui-O237) the chip counts results in the singular
 // and the plural; a saved picture's labels carry their second line; its end dots are whole circles
 await test('the results chip says "1 result", "2 results"; the picture has each label\'s two lines and whole dots (r112 M measure-ui-C64, measure-ui-B75, measure-ui-O237)', async () => {
@@ -1029,11 +1079,28 @@ await test('with the hole table shown and the eye past the washer\'s hole, draw(
     meas.showHoles([2], { min: [0, 0, 0], name: 'board' }, 'washer');
     svg.length = 0;
     meas.draw();
-    assert.equal(drawn(svg), 'circle.mhole text.mholetext');
+    assert.equal(drawn(svg), 'path.mhole text.mholetext');
     v = mk([80, 35, 12], [100, 35, 0]);
     svg.length = 0;
     assert.doesNotThrow(() => meas.draw());
     assert.equal(drawn(svg), '');
+  });
+});
+// (lever 45) the table's rings: one path a body, however many holes it has, and the picked hole its own circle
+await test('two bodies of three holes each draw two ring paths of three rings; a picked hole leaves its path for a circle (lever 45)', async () => {
+  const { perspective, lookAt, multiply } = await import('../js/mat4.js');
+  const W = 1280, H = 800, fov = Math.PI / 4, eye = [45, 40, 300], centre = [45, 40.01, 0];
+  const view = lookAt(eye, centre, [0, 1, 0]), vp = multiply(perspective(fov, W / H, 1, 5000, false), view);
+  const v = { vp, eye, dir: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0], ortho: false, tanV: Math.tan(fov / 2), w: W, h: H, target: centre, dist: 300 };
+  const body = (y) => ({ name: `b${y}`, faces: [20, 45, 70].flatMap((x) => washer(1.6, 4, 1.6, 12, x, y)) });
+  await withRecordingDocument(async ({ svg }) => {
+    const { meas } = await measureAt([body(20), body(60)], new Set(), { view: () => ({ ...v }) });
+    meas.showHoles([1, 2], { min: [0, 0, 0], name: 'all' }, 'all');
+    assert.equal(meas.holes.list.length, 6);
+    const shapes = () => { svg.length = 0; meas.draw(); return svg.filter((e) => /mhole( |$)/.test(e.a.class)).map((e) => `${e.tag}.${e.a.class}${e.a.d ? ` ${e.a.d.match(/M/g).length}` : ''}`); };
+    assert.deepEqual(shapes(), ['path.mhole 3', 'path.mhole 3']);
+    meas.holes.pick = 0;
+    assert.deepEqual(shapes().sort(), ['circle.mhole pick', 'path.mhole 2', 'path.mhole 3']);
   });
 });
 // (r115 M4 measure-ui-B63) the hole table opened from the info panel's Holes button with Measure
@@ -1050,7 +1117,7 @@ await test('with Measure off and no results, the hole table\'s markers are drawn
     meas.showHoles([2], { min: [0, 0, 0], name: 'board' }, 'washer');
     svg.length = 0;
     meas.draw();
-    assert.equal(drawn(svg), 'circle.mhole text.mholetext');
+    assert.equal(drawn(svg), 'path.mhole text.mholetext');
   });
 });
 
