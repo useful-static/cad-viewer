@@ -52,7 +52,8 @@ const RAYS = [[0.3141592, 0.5772156, 0.7536422], [-0.6180339, 0.2718281, 0.41421
 // read as crossing it in 29 of 200)
 const TOUCH = 1e-6;
 
-export function solidIndex(P, I, tris) {
+// (boxes: each triangle's own box kept beside the trees, for a solid asked of many points)
+export function solidIndex(P, I, tris, boxes = false) {
   const n = tris.length;
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let k = 0; k < n; k++) for (let c = 0; c < 3; c++) {
@@ -72,7 +73,16 @@ export function solidIndex(P, I, tris) {
       B[4 * k] = u0; B[4 * k + 1] = w0; B[4 * k + 2] = u1; B[4 * k + 3] = w1;
       if (Number.isFinite(u0 + w0 + u1 + w1)) ids.push(k);
     }
-    return boxTree(B, Uint32Array.from(ids), 2);
+    const tree = boxTree(B, Uint32Array.from(ids), 2);
+    if (boxes) {
+      // (float32 and widened as the tree's own boxes are, in the leaves' order)
+      const own = tree.own = new Float32Array(4 * tree.m);
+      for (let j = 0; j < tree.m; j++) for (let a = 0; a < 4; a++) {
+        const v = B[4 * tree.order[j] + a], e = Math.abs(v) * 4e-7 + 1e-30;
+        own[4 * j + a] = a < 2 ? v - e : v + e;
+      }
+    }
+    return tree;
   });
   return { P, I, tris, lo, hi, trees };
 }
@@ -90,10 +100,10 @@ const epsFor = (lo, hi, p) => {
 // The one walk of the three rays from p against an index (solidIndex): every hit beyond p visited,
 // visit(ray, k: the triangle's place in the index's list, facing: +1 where the surface faces along
 // the ray -- leaving it, for an outward winding -- or -1); a hit at p itself (within epsOfK(k))
-// reported, touchedK(k), the walk going on.
-function walkRays(index, p, visit, touchedK, epsOfK) {
+// reported, touchedK(k), the walk going on. (r0, r1: those rays of the three alone)
+function walkRays(index, p, visit, touchedK, epsOfK, r0 = 0, r1 = 3) {
   const { P, I, tris } = index;
-  for (let r = 0; r < 3; r++) {
+  for (let r = r0; r < r1; r++) {
     const { d: [dx, dy, dz], U, W } = RAYS[r];
     const pu = p[0] * U[0] + p[1] * U[1] + p[2] * U[2], pw = p[0] * W[0] + p[1] * W[1] + p[2] * W[2];
     itemsAt(index.trees[r], [pu, pw], (k) => {
@@ -141,6 +151,19 @@ export function windingAt(index, p) {
   let touch = false;
   walkRays(index, p, (r, k, s) => { w[r] += s; }, () => { touch = true; }, () => eps);
   return { inside: !touch && (w[0] > 0) + (w[1] > 0) + (w[2] > 0) >= 2, touch };
+}
+
+// windingAt's `inside` alone, for many points asked of one solid: a touch ends it, and the third ray
+// is not cast where the first two both say outside (two of the three decide)
+export function insideAt(index, p) {
+  const w = [0, 0, 0], eps = epsFor(index.lo, index.hi, p);
+  let touch = false;
+  for (let r = 0; r < 3; r++) {
+    if (r === 2 && w[0] <= 0 && w[1] <= 0) return false;
+    walkRays(index, p, (q, k, s) => { w[q] += s; }, () => { touch = true; }, () => eps, r, r + 1);
+    if (touch) return false;
+  }
+  return (w[0] > 0) + (w[1] > 0) + (w[2] > 0) >= 2;
 }
 
 // How many candidates nesting asks of, point by point, before it stops asking (stopped). Measured

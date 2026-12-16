@@ -12,7 +12,7 @@
 // Pure ES module, no DOM.
 
 import { boxTree, itemsIn, nearestItem } from './box-tree.js';
-import { solidIndex, windingAt } from './solid.js';
+import { solidIndex, insideAt } from './solid.js';
 import { windsAgainstNormals } from './raycast.js';
 import { closestOnTriangle } from './tri-distance.js';
 
@@ -88,7 +88,7 @@ export function findOverlaps(pos, index, normal, bodies, opts = {}) {
       if (normal && windsAgainstNormals(pos, normal, a, b, c)) { const s = b; b = c; c = s; }
       I[3 * k] = a; I[3 * k + 1] = b; I[3 * k + 2] = c;
     }
-    const s = solidIndex(pos, I, Uint32Array.from({ length: nt }, (_, k) => k));
+    const s = solidIndex(pos, I, Uint32Array.from({ length: nt }, (_, k) => k), true);
     solids.set(i, s);
     return s;
   };
@@ -104,6 +104,24 @@ export function findOverlaps(pos, index, normal, bodies, opts = {}) {
     if (k < 0) return 0;
     const [a, b, c] = tri(i, k), r = closestOnTriangle(p, a, b, c);
     return Math.hypot(r[0] - p[0], r[1] - p[1], r[2] - p[2]);
+  };
+  // whether p lies nearer than d to body i's surface (by a margin past rounding): the triangle that
+  // last said so asked first, then the tree to its first yes
+  let near = -1, nearOf = -1;
+  const within = (i, p, d) => {
+    const r2 = d * d * (1 - 1e-9);
+    const d2 = (q) => {
+      const [a, b, c] = tri(i, q), r = closestOnTriangle(p, a, b, c);
+      return (r[0] - p[0]) ** 2 + (r[1] - p[1]) ** 2 + (r[2] - p[2]) ** 2;
+    };
+    if (nearOf === i && d2(near) < r2) return true;
+    let yes = false;
+    nearestItem([treeOf(i).tree], p, d, (q) => {
+      if (yes || d2(q) >= r2) return Infinity;
+      yes = true; near = q; nearOf = i;
+      return 0; // (nothing is nearer: the walk ends)
+    });
+    return yes;
   };
   const pairs = [];
   let spent = 0, checked = 0, stopped = false;
@@ -143,16 +161,17 @@ export function findOverlaps(pos, index, normal, bodies, opts = {}) {
     let depth = null, inner = 0, deepAt = null;
     const deepest = (from, fromSet, into) => {
       if (!bodies[into].closed) return;
-      const S = solidOf(into), seen = new Set();
+      const S = solidOf(into), seen = pointSet(POINTS);
       let asked = 0, any = false;
       const ask = (p) => {
-        const key = `${p[0]},${p[1]},${p[2]}`;
-        if (seen.has(key) || asked >= POINTS) return;
-        seen.add(key);
-        if ([0, 1, 2].some((a) => p[a] < lo[3 * into + a] - eps || p[a] > hi[3 * into + a] + eps)) return;
+        if (asked >= POINTS) return;
+        for (let a = 0; a < 3; a++) if (p[a] < lo[3 * into + a] - eps || p[a] > hi[3 * into + a] + eps) return;
+        if (!seen(p)) return;
         asked++;
-        const w = windingAt(S, p);
-        if (!w.inside) return;
+        // (a point nearer the surface than the depth found cannot deepen it, inside or not: its rays
+        // not cast -- lever 46. Asked all the same while "inside" is not settled)
+        if (depth !== null && (any || crossS.size) && within(into, p, depth)) return;
+        if (!insideAt(S, p)) return;
         any = true;
         const d = depthIn(into, p);
         if (depth === null || d > depth) { depth = d; deepAt = p; }
@@ -160,6 +179,7 @@ export function findOverlaps(pos, index, normal, bodies, opts = {}) {
       // (a crossing triangle sampled on a grid of GRID steps a side: a pin's side crosses a plate
       // with every corner outside it, the band inside between them)
       for (const k of fromSet) {
+        if (asked >= POINTS) break;
         const [A, B, C] = tri(from, k);
         for (let u = 0; u <= GRID; u++) for (let v = 0; u + v <= GRID; v++) {
           const w = GRID - u - v;
@@ -185,6 +205,25 @@ export function findOverlaps(pos, index, normal, bodies, opts = {}) {
   // deepest first; a crossing of parts not closed (no depth) after them
   pairs.sort((p, q) => (q.depth ?? -1) - (p.depth ?? -1));
   return { pairs, candidates: cands.length, checked, stopped };
+}
+
+// The points seen, at most `max` of them: called with p, whether p is new (by its three numbers: a
+// string of them a point was a fifth of the check)
+function pointSet(max) {
+  let size = 64;
+  while (size < 2 * max) size *= 2;
+  const slot = new Int32Array(size), at = new Float64Array(3 * max), f = new Float64Array(3), u = new Uint32Array(f.buffer);
+  let n = 0;
+  return (p) => {
+    f[0] = p[0] + 0; f[1] = p[1] + 0; f[2] = p[2] + 0; // (+ 0: -0 is 0)
+    let h = 0;
+    for (let k = 0; k < 6; k++) { h = Math.imul(h ^ u[k], 0x9e3779b1); h ^= h >>> 15; }
+    for (let i = h & (size - 1); ; i = (i + 1) & (size - 1)) {
+      const s = slot[i];
+      if (!s) { slot[i] = n + 1; at.set(f, 3 * n++); return true; }
+      if (at[3 * s - 3] === f[0] && at[3 * s - 2] === f[1] && at[3 * s - 1] === f[2]) return false;
+    }
+  };
 }
 
 // Whether triangles A and B ([[x, y, z] x 3]) cross through each other: each has corners past eps

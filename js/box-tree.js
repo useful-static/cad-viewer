@@ -122,11 +122,13 @@ export function nearestItem(trees, q, r, dist, accept = () => true) {
 // Every item of the tree whose leaf's box holds q, visited (visit(id)); the caller tests the item
 // itself. Its own walk, not nearestItem's: a containment test and no closure or stack made a call
 // (2.4 M calls by way of nearestItem were 12.9 s). The stacks are kept, one a depth of calls, as a
-// visit may ask another tree (a shell's holders, then a ray against each).
+// visit may ask another tree (a shell's holders, then a ray against each). (tree.own, where a 2-d
+// tree carries it: the items' own boxes in the leaves' order, so only those holding q are visited --
+// js/solid.js solidIndex)
 const STACKS = [];
 let depthAt = 0;
 export function itemsAt(tree, q, visit) {
-  const { order, m, P, box, D } = tree;
+  const { order, m, P, box, D, own } = tree;
   if (!m) return;
   const S = 2 * D;
   const stack = STACKS[depthAt] || (STACKS[depthAt] = new Int32Array(128));
@@ -141,7 +143,10 @@ export function itemsAt(tree, q, visit) {
       if (!inBox) continue;
       if (i >= P - 1) {
         const j = i - (P - 1);
-        for (let k = j * LEAF, e = Math.min(m, (j + 1) * LEAF); k < e; k++) visit(order[k]);
+        for (let k = j * LEAF, e = Math.min(m, (j + 1) * LEAF); k < e; k++) {
+          if (own && (q[0] < own[4 * k] || q[1] < own[4 * k + 1] || q[0] > own[4 * k + 2] || q[1] > own[4 * k + 3])) continue;
+          visit(order[k]);
+        }
       } else { stack[sp++] = 2 * i + 2; stack[sp++] = 2 * i + 1; }
     }
   } finally { depthAt--; }
