@@ -19,6 +19,7 @@ const vendorDir = (threads, format) => new URL(`../vendor/occt-import-js/${forma
 // list equal to the import graph of the three it uses.
 const MODULES = ['step-features.js', 'cadmesh.js', 'source-units.js', 'step-text.js', 'edges.js', 'units.js',
   'solid.js', 'box-tree.js', 'tri-distance.js', 'vec3.js'];
+const STEP_TEXT = MODULES.indexOf('step-text.js');
 
 const post = (stage, converting = false) => postMessage({ type: 'progress', stage, converting });
 // A converter that cannot be loaded (offline, a dropped connection, or not
@@ -164,12 +165,14 @@ onmessage = async (ev) => {
     const { starting } = await loaded.p;
     if (primed) { mark('script'); mark('wasm'); at.primed = true; }
     // what the file holds, for the page's time forecast (js/import-progress.js)
+    // (one pass over its bytes for this and the unit below: each made text of the whole file)
     const { stepFeatures } = await mods[0];
-    postMessage({ type: 'features', features: stepFeatures(buffer) });
+    const scan = (await mods[STEP_TEXT]).stepScan(buffer);
+    postMessage({ type: 'features', features: stepFeatures(buffer, scan) });
     const fmt = await mods[1];
     // the unit the file declares, read before the converter sees the bytes
     const { sourceUnits } = await mods[2];
-    const declared = sourceUnits(buffer, format);
+    const declared = sourceUnits(buffer, format, scan);
     mark('features');
     const occt = await starting;
     mark('module');

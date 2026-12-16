@@ -10,6 +10,23 @@ import { decodeCadmesh, encodeCadmesh } from '../js/cadmesh.js';
 
 import { test, done } from './harness.mjs';
 
+// (lever 55) an edge's slot is in its lower vertex's own table: one vertex on every edge of a fan
+// has a table as large as the fan, and no long probe run in it
+test('a 300,000-triangle fan about one corner: its rim and no more, at once', () => {
+  const n = 300000, positions = new Float32Array((n + 2) * 3), indices = new Uint32Array(n * 3);
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI;
+    positions.set([1000 * Math.cos(a), 1000 * Math.sin(a), 0], (i + 1) * 3);
+  }
+  for (let i = 0; i < n; i++) indices.set([0, i + 1, i + 2], i * 3);
+  const mesh = { vtxStart: 0, vtxCount: n + 2, idxStart: 0, idxCount: n * 3, bbox: { min: [-1000, 0, 0], max: [1000, 1000, 0] } };
+  const t0 = Date.now();
+  const { edges, facts } = buildEdges({ position: positions, index: indices, meshes: [mesh] });
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  assert.equal(edges.length / 2, n + 2);
+  assert.ok(!facts.closed[0]);
+});
+
 // one body from faces, each a list of quads [p0, p1, p2, p3] (CCW seen from
 // outside) sharing vertices within the face only
 function body(faces, kind = null) {

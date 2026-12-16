@@ -868,6 +868,374 @@ index deef59fa..350ab885 100644
 +#else
 +#define sjisuni ((const char16*) Resource_SideTable (Resource_SideTable_sjisuni))
 +#endif
+diff --git a/src/STEPControl/STEPControl_ActorRead.cxx b/src/STEPControl/STEPControl_ActorRead.cxx
+index 0ce99cd8..3b9d6e2a 100644
+--- a/src/STEPControl/STEPControl_ActorRead.cxx
++++ b/src/STEPControl/STEPControl_ActorRead.cxx
+@@ -310,10 +310,320 @@ Handle(Transfer_Binder)  STEPControl_ActorRead::Transfer
+   }
+   // [END] Get version of preprocessor (to detect I-Deas case) (ssv; 23.11.2010)
+   Standard_Boolean aTrsfUse = (Interface_Static::IVal("read.step.root.transformation") == 1);
++#ifdef __EMSCRIPTEN_PTHREADS__
++  if (myHealedFor != TP)
++  {
++    Message_ProgressScope aPS (theProgress, "Transfer", 100);
++    healAhead (TP, aPS);
++    return TransferShape(start, TP, Standard_True, aTrsfUse, aPS.Next (100. - aPS.Value()));
++  }
++#endif
+   return TransferShape(start, TP, Standard_True, aTrsfUse, theProgress);
+ }
+ 
+ 
++#ifdef __EMSCRIPTEN_PTHREADS__
++#include <OSD_Parallel.hxx>
++#include <OSD_ThreadPool.hxx>
++#include <Resource_Manager.hxx>
++#include <ShapeBuild.hxx>
++#include <ShapeExtend.hxx>
++#include <ShapeProcess_ShapeContext.hxx>
++#include <StepShape_ClosedShell.hxx>
++#include <algorithm>
++#include <atomic>
++#include <BRep_CurveRepresentation.hxx>
++#include <BRep_ListIteratorOfListOfCurveRepresentation.hxx>
++#include <BRep_TEdge.hxx>
++#include <BRep_Tool.hxx>
++#include <TopExp.hxx>
++#include <TopTools_IndexedMapOfShape.hxx>
++#include <cmath>
++#include <numeric>
++#include <unordered_map>
++#include <vector>
++
++namespace
++{
++  // a solid of the model: its shape as built, then healed
++  struct HealAhead_Solid
++  {
++    Handle(StepShape_ManifoldSolidBrep) Entity;
++    Handle(StepRepr_Representation)     Rep;
++    Standard_Integer                    Weight;    // its faces' bounds: what the healing's time follows
++    Standard_Integer                    First, Last; // the items of the process its building bound
++    Standard_Real                       Precision, MaxTol;
++    TopoDS_Shape                        Shape;
++    Handle(Standard_Transient)          Info;
++    Message_ProgressRange               Range;
++  };
++
++  // solids healed one after another, in the file's order
++  struct HealAhead_Group
++  {
++    std::vector<HealAhead_Solid*> Solids;
++    Standard_Real Weight = 0.;
++  };
++
++  // theSolids in groups that share no shape, surface or edge curve: a geometry object holds values
++  // made at first use, and the healing may write to a shared shape, so its users go to one thread
++  static std::vector<HealAhead_Group> HealAhead_Groups (const std::vector<HealAhead_Solid*>& theSolids)
++  {
++    std::vector<int> aParent (theSolids.size());
++    std::iota (aParent.begin(), aParent.end(), 0);
++    auto aRoot = [&aParent] (int i) { while (aParent[i] != i) i = aParent[i] = aParent[aParent[i]]; return i; };
++    std::unordered_map<const void*, int> anOwner;
++    auto aUse = [&] (const void* theKey, int theI)
++    {
++      if (theKey == nullptr)
++        return;
++      const auto aPut = anOwner.emplace (theKey, theI);
++      if (!aPut.second)
++      {
++        const int a = aRoot (aPut.first->second), b = aRoot (theI);
++        aParent[std::max (a, b)] = std::min (a, b);
++      }
++    };
++    for (int i = 0; i < (int) theSolids.size(); i++)
++    {
++      TopTools_IndexedMapOfShape aShapes;
++      TopExp::MapShapes (theSolids[i]->Shape, aShapes);
++      for (int k = 1; k <= aShapes.Extent(); k++)
++      {
++        const TopoDS_Shape& aS = aShapes (k);
++        aUse (aS.TShape().get(), i);
++        if (aS.ShapeType() == TopAbs_FACE)
++        {
++          TopLoc_Location aLoc;
++          aUse (BRep_Tool::Surface (TopoDS::Face (aS), aLoc).get(), i);
++        }
++        else if (aS.ShapeType() == TopAbs_EDGE)
++        {
++          const Handle(BRep_TEdge) aTE = Handle(BRep_TEdge)::DownCast (aS.TShape());
++          for (BRep_ListIteratorOfListOfCurveRepresentation anIt (aTE->Curves()); anIt.More(); anIt.Next())
++          {
++            const Handle(BRep_CurveRepresentation)& aC = anIt.Value();
++            if (aC->IsCurve3D())
++              aUse (aC->Curve3D().get(), i);
++            if (aC->IsCurveOnSurface())
++            {
++              aUse (aC->PCurve().get(), i);
++              aUse (aC->Surface().get(), i);
++            }
++            if (aC->IsCurveOnClosedSurface())
++              aUse (aC->PCurve2().get(), i);
++          }
++        }
++      }
++    }
++    std::vector<HealAhead_Group> aGroups (theSolids.size());
++    for (int i = 0; i < (int) theSolids.size(); i++)
++    {
++      HealAhead_Group& aG = aGroups[aRoot (i)];
++      aG.Solids.push_back (theSolids[i]);
++      aG.Weight += theSolids[i]->Weight;
++    }
++    aGroups.erase (std::remove_if (aGroups.begin(), aGroups.end(), [] (const HealAhead_Group& g) { return g.Solids.empty(); }), aGroups.end());
++    std::stable_sort (aGroups.begin(), aGroups.end(), [] (const HealAhead_Group& a, const HealAhead_Group& b) { return a.Weight > b.Weight; });
++    return aGroups;
++  }
++
++  // The heaviest group on the calling thread, whose progress is the one shown, the rest handed out
++  // heaviest first; a thread left with nothing takes the heaviest if the caller has not
++  struct HealAhead_Functor
++  {
++    const std::vector<HealAhead_Group>* Groups; // heaviest first
++    std::atomic<int>* Next;
++    std::atomic<bool>* Heaviest;
++    int Self;
++
++    void Heal (HealAhead_Solid& theS) const
++    {
++      theS.Shape = XSAlgo::AlgoContainer()->ProcessShape (theS.Shape, theS.Precision, theS.MaxTol,
++                                                          "read.step.resource.name", "read.step.sequence",
++                                                          theS.Info, theS.Range);
++    }
++    void Heal (const HealAhead_Group& theG) const
++    {
++      for (HealAhead_Solid* aS : theG.Solids)
++        Heal (*aS);
++    }
++    void operator() (int theThread, int) const
++    {
++      if (theThread == Self && !Heaviest->exchange (true))
++        Heal ((*Groups)[0]);
++      for (int i = (*Next)++; i < (int) Groups->size(); i = (*Next)++)
++        Heal ((*Groups)[i]);
++      if (!Heaviest->exchange (true))
++        Heal ((*Groups)[0]);
++    }
++  };
++
++  struct HealAhead_Nothing
++  {
++    void operator() (int) const {}
++  };
++
++  static Standard_Integer HealAhead_Bounds (const Handle(StepShape_ConnectedFaceSet)& theShell)
++  {
++    Standard_Integer aNb = 0;
++    if (!theShell.IsNull())
++      for (Standard_Integer i = 1; i <= theShell->NbCfsFaces(); i++)
++        if (!theShell->CfsFacesValue (i).IsNull())
++          aNb += theShell->CfsFacesValue (i)->NbBounds();
++    return aNb;
++  }
++}
++
++void STEPControl_ActorRead::healAhead (const Handle(Transfer_TransientProcess)& theTP,
++                                       Message_ProgressScope& theScope)
++{
++  myHealed.Clear();
++  myHealedFor = theTP;
++  if (myNMTool.IsIDEASCase() || !mySRContext.IsNull())
++    return;
++  const Handle(OSD_ThreadPool)& aPool = OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
++  if (aPool->NbDefaultThreadsToLaunch() < 2)
++    return;
++
++  // the solids whose units are known: each an item of shape representations of one context (a file
++  // may list a solid again for its validation properties)
++  std::vector<HealAhead_Solid> aSolids;
++  const Handle(Interface_InterfaceModel) aModel = theTP->Model();
++  for (Standard_Integer i = 1; i <= aModel->NbEntities(); i++)
++  {
++    Handle(StepShape_ManifoldSolidBrep) aBrep = Handle(StepShape_ManifoldSolidBrep)::DownCast (aModel->Value (i));
++    if (aBrep.IsNull() || aBrep->IsKind (STANDARD_TYPE(StepShape_FacetedBrepAndBrepWithVoids)))
++      continue;
++    HealAhead_Solid aS;
++    Standard_Boolean isOneContext = Standard_True;
++    Interface_EntityIterator aSubs = theTP->Graph().Sharings (aBrep);
++    for (aSubs.Start(); aSubs.More(); aSubs.Next())
++    {
++      Handle(StepRepr_Representation) aRep = Handle(StepRepr_Representation)::DownCast (aSubs.Value());
++      if (aRep.IsNull())
++        continue;
++      // (a representation that styles the solid is none of its geometry)
++      if (aRep->IsKind (STANDARD_TYPE(StepShape_ShapeRepresentation)))
++      {
++        if (aRep->IsKind (STANDARD_TYPE(StepShape_NonManifoldSurfaceShapeRepresentation))
++        || (!aS.Rep.IsNull() && aS.Rep->ContextOfItems() != aRep->ContextOfItems()))
++          isOneContext = Standard_False;
++        aS.Rep = aRep;
++      }
++    }
++    if (aS.Rep.IsNull() || !isOneContext)
++      continue;
++    aS.Entity = aBrep;
++    aS.Weight = HealAhead_Bounds (aBrep->Outer());
++    aSolids.push_back (aS);
++  }
++  if (aSolids.size() < 2)
++    return;
++
++  // (the healing takes most of the time, the transfer after it, which finds the solids made, little)
++  Message_ProgressScope aPS (theScope.Next (95), "Solids", 9);
++  {
++    // each built as TransferEntity builds it, one after another: the building binds in the process
++    Message_ProgressScope aBuildPS (aPS.Next(), "Build", (Standard_Integer) aSolids.size());
++    for (HealAhead_Solid& aS : aSolids)
++    {
++      if (!aBuildPS.More())
++        return;
++      const Handle(StepRepr_Representation) anOld = mySRContext;
++      PrepareUnits (aS.Rep, theTP);
++      aS.Precision = myPrecision;
++      aS.MaxTol    = myMaxTol;
++      aS.First     = theTP->NbMapped();
++      StepToTopoDS_Builder aBuilder;
++      aBuilder.SetPrecision (myPrecision);
++      aBuilder.SetMaxTol (myMaxTol);
++      try
++      {
++        OCC_CATCH_SIGNALS
++        if (aS.Entity->IsKind (STANDARD_TYPE(StepShape_FacetedBrep)))
++          aBuilder.Init (Handle(StepShape_FacetedBrep)::DownCast (aS.Entity), theTP, aBuildPS.Next());
++        else if (aS.Entity->IsKind (STANDARD_TYPE(StepShape_BrepWithVoids)))
++          aBuilder.Init (Handle(StepShape_BrepWithVoids)::DownCast (aS.Entity), theTP, aBuildPS.Next());
++        else
++          aBuilder.Init (aS.Entity, theTP, aBuildPS.Next());
++        if (aBuilder.IsDone())
++          aS.Shape = aBuilder.Value();
++      }
++      catch (Standard_Failure const&)
++      {
++        aS.Shape.Nullify(); // (built again, and said, by the transfer)
++      }
++      aS.Last = theTP->NbMapped();
++      PrepareUnits (anOld, theTP);
++    }
++  }
++
++  // the healing's settings read here: its contexts share one resource manager
++  std::vector<HealAhead_Solid*> aWork;
++  Standard_Real aSum = 0.;
++  const Standard_CString aFile = Interface_Static::CVal ("read.step.resource.name");
++  const Standard_CString aSeq  = Interface_Static::CVal ("read.step.sequence");
++  for (HealAhead_Solid& aS : aSolids)
++  {
++    if (aS.Shape.IsNull())
++      continue;
++    Handle(ShapeProcess_ShapeContext) aCtx = new ShapeProcess_ShapeContext (aS.Shape, aFile != nullptr ? aFile : "read.step.resource.name");
++    aCtx->SetDetalisation (TopAbs_EDGE);
++    TCollection_AsciiString anOp (aSeq != nullptr ? aSeq : "read.step.sequence");
++    anOp += ".exec.op";
++    if (aCtx->ResourceManager()->Find (anOp.ToCString()))
++      return; // (a sequence of its own writes to that manager as it runs: left to the transfer)
++    aS.Info = aCtx;
++    aWork.push_back (&aS);
++    aSum += aS.Weight;
++  }
++  if (aWork.size() < 2)
++    return;
++  const std::vector<HealAhead_Group> aGroups = HealAhead_Groups (aWork);
++  {
++    Message_ProgressScope aHealPS (aPS.Next (8), "Heal", std::max (aSum, 1.));
++    for (HealAhead_Solid* aS : aWork)
++      aS->Range = aHealPS.Next (aS->Weight);
++
++    // the lazily made statics the tools read, made before the threads start
++    ShapeBuild::PlaneXOY();
++    ShapeExtend::Init();
++
++    // the pool starts a thread at its first use, and only the main thread can start one at once (a
++    // worker's request waits until the main thread is idle): all of them started here
++    OSD_Parallel::For (0, aPool->NbDefaultThreadsToLaunch(), HealAhead_Nothing());
++
++    // as many helpers as keep up with the heaviest group and no more: its own faces are healed on
++    // the threads left (ShapeFix_Shell)
++    const Standard_Real aMax = aGroups[0].Weight;
++    const int aHelpers = std::min ((int) aGroups.size() - 1, (int) std::ceil ((aSum - aMax) / std::max (aMax, 1.)));
++    OSD_ThreadPool::Launcher aLauncher (*aPool, std::min (aHelpers + 1, aPool->NbDefaultThreadsToLaunch()));
++    std::atomic<int>  aNext (1);
++    std::atomic<bool> aHeaviest (false);
++    HealAhead_Functor aFunctor;
++    aFunctor.Groups   = &aGroups;
++    aFunctor.Next     = &aNext;
++    aFunctor.Heaviest = &aHeaviest;
++    aFunctor.Self     = aLauncher.UpperThreadIndex();
++    aLauncher.Perform (0, aLauncher.NbThreads(), aFunctor);
++  }
++  for (HealAhead_Solid& aS : aSolids)
++  {
++    if (aS.Info.IsNull())
++      continue;
++    XSAlgo::AlgoContainer()->MergeTransferInfo (theTP, aS.Info, aS.First, aS.Last);
++    if (!aS.Shape.IsNull())
++      myHealed.Bind (aS.Entity, aS.Shape);
++  }
++}
++#else
++void STEPControl_ActorRead::healAhead (const Handle(Transfer_TransientProcess)& theTP, Message_ProgressScope&)
++{
++  myHealedFor = theTP;
++}
++#endif
++
+ // ============================================================================
+ // auxiliary function : ApplyTransformation
+ // ============================================================================
+@@ -1371,6 +1681,13 @@ Handle(TransferBRep_ShapeBinder) STEPControl_ActorRead::TransferEntity
+   Standard_Boolean found = Standard_False;
+   StepToTopoDS_Builder myShapeBuilder;
+   TopoDS_Shape mappedShape;
++  // (built and healed ahead, on several threads: healAhead)
++  if (isManifold && myHealedFor == TP && myHealed.Find (start, mappedShape))
++  {
++    shbinder = new TransferBRep_ShapeBinder (mappedShape);
++    TP->Bind (start, shbinder);
++    return shbinder;
++  }
+   Standard_Integer nbTPitems = TP->NbMapped();
+ #ifdef TRANSLOG
+   OSD_Timer chrono;
+diff --git a/src/STEPControl/STEPControl_ActorRead.hxx b/src/STEPControl/STEPControl_ActorRead.hxx
+index cebac501..a5e03d77 100644
+--- a/src/STEPControl/STEPControl_ActorRead.hxx
++++ b/src/STEPControl/STEPControl_ActorRead.hxx
+@@ -21,6 +21,9 @@
+ #include <Standard_Type.hxx>
+ 
+ #include <StepToTopoDS_NMTool.hxx>
++#include <Message_ProgressScope.hxx>
++#include <NCollection_DataMap.hxx>
++#include <TopoDS_Shape.hxx>
+ #include <Standard_Real.hxx>
+ #include <Transfer_ActorOfTransientProcess.hxx>
+ #include <Standard_Boolean.hxx>
+@@ -181,6 +184,14 @@ private:
+ 
+   Standard_EXPORT void computeIDEASClosings (const TopoDS_Compound& comp, TopTools_IndexedDataMapOfShapeListOfShape& shellClosingMap);
+ 
++  //! The multi-core converter: the model's solids built, then healed on several threads, for the
++  //! transfer to take from myHealed where it would have built and healed each in turn.
++  //! Takes most of theScope's 100 steps when there are solids to heal, none when there are not.
++  void healAhead (const Handle(Transfer_TransientProcess)& theTP, Message_ProgressScope& theScope);
++
++  NCollection_DataMap<Handle(Standard_Transient), TopoDS_Shape> myHealed;
++  Handle(Standard_Transient) myHealedFor; //!< the process myHealed was made for
++
+   StepToTopoDS_NMTool myNMTool;
+   Standard_Real myPrecision;
+   Standard_Real myMaxTol;
 diff --git a/src/STEPControl/STEPControl_Controller.cxx b/src/STEPControl/STEPControl_Controller.cxx
 index ceb1d99b..568591ef 100644
 --- a/src/STEPControl/STEPControl_Controller.cxx
@@ -2668,6 +3036,44 @@ index 1f77493f..9c63765e 100644
  #[0-9]+		{ CreateNewText(YYText(),YYLeng()); return(token::IDENT); }
  [-+0-9][0-9]*	{ CreateNewText(YYText(),YYLeng()); SetTypeArg(Interface_ParamInteger); return(token::QUID); }
  [-+\.0-9][\.0-9]+	{ CreateNewText(YYText(),YYLeng()); SetTypeArg(Interface_ParamReal); return(token::QUID); }
+diff --git a/src/XSAlgo/XSAlgo_AlgoContainer.cxx b/src/XSAlgo/XSAlgo_AlgoContainer.cxx
+index 60da8293..c8a62695 100644
+--- a/src/XSAlgo/XSAlgo_AlgoContainer.cxx
++++ b/src/XSAlgo/XSAlgo_AlgoContainer.cxx
+@@ -419,7 +419,8 @@ Standard_Boolean XSAlgo_AlgoContainer::CheckPCurve (const TopoDS_Edge& E,
+ 
+ void XSAlgo_AlgoContainer::MergeTransferInfo(const Handle(Transfer_TransientProcess)& TP,
+ 						const Handle(Standard_Transient) &info,
+-						const Standard_Integer startTPitem) const
++						const Standard_Integer startTPitem,
++						const Standard_Integer endTPitem) const
+ {
+   Handle(ShapeProcess_ShapeContext) context = Handle(ShapeProcess_ShapeContext)::DownCast ( info );
+   if ( context.IsNull() ) return;
+@@ -430,7 +431,9 @@ void XSAlgo_AlgoContainer::MergeTransferInfo(const Handle(Transfer_TransientProc
+     return;
+ 
+   Standard_Integer i = ( startTPitem >0 ? startTPitem : 1 );
+-  for ( ; i <= TP->NbMapped(); i++ )
++  // (endTPitem: the last item this shape's transfer bound, when others were bound since)
++  const Standard_Integer aLastItem = ( endTPitem >0 ? endTPitem : TP->NbMapped() );
++  for ( ; i <= aLastItem; i++ )
+   {
+     Handle(Transfer_Binder) bnd = TP->MapItem ( i );
+     Handle(TransferBRep_ShapeBinder) sb = Handle(TransferBRep_ShapeBinder)::DownCast ( bnd );
+diff --git a/src/XSAlgo/XSAlgo_AlgoContainer.hxx b/src/XSAlgo/XSAlgo_AlgoContainer.hxx
+index 314b2b2a..69b81cc0 100644
+--- a/src/XSAlgo/XSAlgo_AlgoContainer.hxx
++++ b/src/XSAlgo/XSAlgo_AlgoContainer.hxx
+@@ -74,7 +74,7 @@ public:
+   //! and corrects it if necessary.
+   Standard_EXPORT virtual Standard_Boolean CheckPCurve (const TopoDS_Edge& edge, const TopoDS_Face& face, const Standard_Real preci, const Standard_Boolean isSeam) const;
+   
+-  Standard_EXPORT virtual void MergeTransferInfo (const Handle(Transfer_TransientProcess)& TP, const Handle(Standard_Transient)& info, const Standard_Integer startTPitem = 1) const;
++  Standard_EXPORT virtual void MergeTransferInfo (const Handle(Transfer_TransientProcess)& TP, const Handle(Standard_Transient)& info, const Standard_Integer startTPitem = 1, const Standard_Integer endTPitem = 0) const;
+   
+   //! Updates translation map (TP or FP) with information
+   //! resulting from ShapeProcessing
 diff --git a/src/Resource/Resource_SideTables.hxx b/src/Resource/Resource_SideTables.hxx
 new file mode 100644
 index 00000000..3be94854

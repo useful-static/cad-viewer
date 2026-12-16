@@ -4,7 +4,7 @@
 //   node tests/test-step-text.mjs   -> "RESULT: N passed, 0 failed"
 
 import assert from 'node:assert/strict';
-import { STEP_SLICE, forEachStepSlice, withoutBom } from '../js/step-text.js';
+import { STEP_SLICE, forEachStepSlice, stepScan, withoutBom } from '../js/step-text.js';
 import { stepFeatures } from '../js/step-features.js';
 import { stepUnits } from '../js/source-units.js';
 import { test, done } from './harness.mjs';
@@ -52,6 +52,25 @@ test('a real ADVANCED_FACE is still counted, with its bounds', () => {
   const f = stepFeatures(enc("ISO-10303-21;\nDATA;\n#5=ADVANCED_FACE('',(#6,#7,#8),#9,.T.);\n#6=FACE_OUTER_BOUND('',#10,.T.);\nENDSEC;"));
   assert.equal(f.faces, 1);
   assert.equal(f.bounds2, 9);
+});
+
+// (lever 55) one pass over the bytes for the forecast and the unit
+test('stepScan counts what the regular expressions did, and hands on only the records asked for', () => {
+  const s = "ISO-10303-21;\nDATA;\n#1 =\n FACE_BOUND ('',#2,.T.);\n#3=FACE_OUTER_BOUND('',#4,.T.);#x=FACE_BOUND;\n"
+    + "#5=ADVANCED_FACE('',(#6),#7,.T.);\n#8=(B_SPLINE_SURFACE(3,3)B_SPLINE_SURFACE_WITH_KNOTS());\n=1;#9=POINT('#10=');\n"
+    + "#11=(LENGTH_UN\r\nIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));\n#12=SHAPE_REPRE\nSENTATION('',(#5),#13);\nENDSEC";
+  const scan = stepScan(enc(s));
+  const got = (each) => { const a = []; each((t) => a.push(t.trim().slice(0, 4))); return a; };
+  assert.deepEqual([scan.entities, scan.bounds, scan.bsplines], [8, 2, 2]);
+  assert.deepEqual(got(scan.faces), ['#5=A']);
+  assert.deepEqual(got(scan.units), ['#11=', '#12=']);
+  assert.deepEqual(stepFeatures(enc(s), scan), stepFeatures(enc(s)));
+  assert.equal(stepScan(enc('IGES text')), null);
+});
+test('stepScan makes no text of a ;-less run past two slices', () => {
+  const run = (n) => { let k = 0; stepScan(enc(`ISO-10303-21;UNIT${'x'.repeat(n)}`)).units(() => { k++; }); return k; };
+  assert.equal(run(2 * STEP_SLICE - 4), 1);
+  assert.equal(run(2 * STEP_SLICE - 3), 0);
 });
 
 // (r112 M step-text-B0, step-text-C5) a ;-less run longer than a slice is dropped; one of exactly a

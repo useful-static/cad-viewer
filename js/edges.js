@@ -166,6 +166,25 @@ export const BODY_FACTS = [
   { key: 'unchecked', kind: 'flag', said: 'too large to check how its shells lie in and over one another: the volume may be off there' },
 ];
 
+const spread = (q) => { const x = Math.imul(q, 0x9e3779b1); return x ^ (x >>> 15); };
+// where each vertex's own table starts (and the next one's: nv + 1 of them), for the edges of a
+// body's triangles kept at their lower vertex (welded, given the weld): a power of two, twice the
+// edges or more; none for a vertex that is no edge's lower one
+function edgeRoom(index, t0, nt, v0, nv, weld) {
+  const off = new Uint32Array(nv + 1);
+  for (let i = t0 * 3, end = i + nt * 3; i < end; i += 3) {
+    let a = index[i] - v0, b = index[i + 1] - v0, c = index[i + 2] - v0;
+    if (weld) { a = weld[a]; b = weld[b]; c = weld[c]; }
+    off[(a < b ? a : b) + 1]++; off[(b < c ? b : c) + 1]++; off[(c < a ? c : a) + 1]++;
+  }
+  for (let v = 0, at = 0; v < nv; v++) {
+    const d = off[v + 1];
+    if (d) at += 2 ** (32 - Math.clz32(2 * d - 1));
+    off[v + 1] = at;
+  }
+  return off;
+}
+
 function body(pos, bits, index, m, edges, sil, budget) {
   const nt = m.idxCount / 3;
   const t0 = m.idxStart / 3;
@@ -177,22 +196,24 @@ function body(pos, bits, index, m, edges, sil, budget) {
   const { tn, degenerate, A, V } = triangleFacts(pos, index, t0, nt, m.bbox);
 
   // edges by vertex index: count, first and second triangle, direction.
-  // Every open-addressed table here holds at most 3 entries per triangle
-  // (no triangle shares an edge), so it gets 6 slots per triangle: never more
-  // than half full. A full table never ends its probe loop (a 512-triangle
-  // ribbon of one-triangle faces hung the boundary table at 2 per triangle).
-  const esize = pow2(nt * 6);
-  const eA = new Int32Array(esize).fill(-1);
+  // Each open-addressed table here is one small table per lower vertex, side by side (edgeRoom):
+  // a triangle's edges lie near its neighbours' in memory, where one table hashed over the whole
+  // body missed the cache at every edge. Each has two slots or more per entry it can get: never
+  // more than half full. A full table never ends its probe loop (a 512-triangle ribbon of
+  // one-triangle faces hung the boundary table at 2 per triangle).
+  const eOff = edgeRoom(index, t0, nt, v0, nv, null);
+  const esize = eOff[nv];
   const eB = new Int32Array(esize);
-  const eCount = new Uint8Array(esize);
+  const eCount = new Uint8Array(esize); // (0: an empty slot)
   const eT1 = new Int32Array(esize);
   const eT2 = new Int32Array(esize);
   const eFwd1 = new Uint8Array(esize);
   const eFwd2 = new Uint8Array(esize);
   const slot = (p, q) => {
-    let h = (Math.imul(p, 2654435761) ^ Math.imul(q, 40503)) & (esize - 1);
-    while (eA[h] >= 0 && !(eA[h] === p && eB[h] === q)) h = (h + 1) & (esize - 1);
-    return h;
+    const lo = eOff[p - v0], mask = eOff[p - v0 + 1] - lo - 1;
+    let h = spread(q) & mask;
+    while (eCount[lo + h] && eB[lo + h] !== q) h = (h + 1) & mask;
+    return lo + h;
   };
   for (let t = 0; t < nt; t++) {
     const i = (t0 + t) * 3;
@@ -200,7 +221,7 @@ function body(pos, bits, index, m, edges, sil, budget) {
       const a = index[i + k], b = index[i + (k + 1) % 3];
       const p = Math.min(a, b), q = Math.max(a, b);
       const h = slot(p, q);
-      if (eA[h] < 0) { eA[h] = p; eB[h] = q; }
+      if (!eCount[h]) eB[h] = q;
       const n = eCount[h];
       if (n === 0) { eT1[h] = t; eFwd1[h] = a < b ? 1 : 0; }
       else if (n === 1) { eT2[h] = t; eFwd2[h] = a < b ? 1 : 0; }
@@ -210,9 +231,8 @@ function body(pos, bits, index, m, edges, sil, budget) {
 
   // boundary copies joined by the weld, kept from the lowest triangle (the
   // triangles are visited in order, so the first copy seen is kept)
-  const bsize = pow2(nt * 6);
-  const bA = new Int32Array(bsize).fill(-1);
-  const bB = new Int32Array(bsize);
+  const bOff = edgeRoom(index, t0, nt, v0, nv, weld);
+  const bB = new Int32Array(bOff[nv]).fill(-1);
   let nsil = 0;
   for (let t = 0; t < nt; t++) {
     const i = (t0 + t) * 3;
@@ -243,12 +263,13 @@ function body(pos, bits, index, m, edges, sil, budget) {
       }
       // a face boundary (or, past two uses, a non-manifold index edge)
       if (n > 2 && eT1[h] !== t) continue;
-      const wa = weld[a - v0] + v0, wb = weld[b - v0] + v0;
+      const wa = weld[a - v0], wb = weld[b - v0];
       const p = Math.min(wa, wb), q = Math.max(wa, wb);
-      let g = (Math.imul(p, 2654435761) ^ Math.imul(q, 40503)) & (bsize - 1);
-      while (bA[g] >= 0 && !(bA[g] === p && bB[g] === q)) g = (g + 1) & (bsize - 1);
-      if (bA[g] >= 0) continue; // the other face's copy: already kept
-      bA[g] = p; bB[g] = q;
+      const lo = bOff[p], mask = bOff[p + 1] - lo - 1;
+      let g = spread(q) & mask;
+      while (bB[lo + g] >= 0 && bB[lo + g] !== q) g = (g + 1) & mask;
+      if (bB[lo + g] >= 0) continue; // the other face's copy: already kept
+      bB[lo + g] = q;
       edges.room(2); edges.a[edges.n++] = a; edges.a[edges.n++] = b;
     }
   }

@@ -41,6 +41,8 @@
 # measured best), and mimalloc, without which the threads queue on the default
 # allocator's lock and the build is slower than one thread. It meshes the same
 # triangles; a page can run it only when cross-origin isolated (COOP/COEP).
+# It also heals a STEP file's solids beside each other (occt.patch,
+# STEPControl_ActorRead::healAhead), those that share geometry on one thread.
 # save-occt-patch.py writes the work tree's changes back to the two patches.
 # The sources are reset to the pinned commits before patching on every run.
 # Everything else is the upstream build (emscripten 3.1.69, the same OCCT

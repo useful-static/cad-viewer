@@ -17,7 +17,7 @@
 // (parameter 15) when the flag is 3. BREP stores no unit.
 
 import { LENGTH_MM } from './units.js';
-import { forEachStepSlice } from './step-text.js';
+import { stepScan } from './step-text.js';
 
 // mm per unit -> name
 const BY_FACTOR = Object.entries(LENGTH_MM).map(([name, f]) => [f, name]);
@@ -30,9 +30,10 @@ export function unitOfFactor(mm) {
   return null;
 }
 
-export function sourceUnits(buf, format) {
+// scan: a STEP file's stepScan (js/step-text.js), when the caller has it already
+export function sourceUnits(buf, format, scan = undefined) {
   const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  if (format === 'step') return stepUnits(u8);
+  if (format === 'step') return stepUnits(u8, scan);
   if (format === 'iges') return igesUnits(u8);
   return null;
 }
@@ -42,32 +43,29 @@ const flat = (s) => s.replace(/[\r\n]/g, '');
 // the '#n' references in a piece of record text
 const refs = (s) => (s.match(/#\d+/g) || []).map((r) => Number(r.slice(1)));
 
-export function stepUnits(u8) {
-  const head = new TextDecoder('latin1').decode(u8.subarray(0, 64));
-  if (!/ISO-10303-21/.test(head)) return null;
+export function stepUnits(u8, scan = stepScan(u8)) {
+  if (!scan) return null;
   const units = new Map(); // id -> record text: units, measures, contexts
   const used = new Set(); // context ids a shape representation names
   // only records naming a unit or a shape representation are kept. Each record is read once, as
   // the text between two ';' (a regex run over the whole slice rescanned to the next ';' from
   // every "#n=" inside one record: a 1 MB file took 112 s)
   const head1 = /^\s*#(\d+)\s*=\s*([\s\S]*)$/;
-  // (in slices cut at a record's end: js/step-text.js)
-  forEachStepSlice(u8, (slice) => {
-    for (const rec of flat(slice).split(';')) {
-      if (!/UNIT|SHAPE_REPRESENTATION/.test(rec)) continue;
-      const m = head1.exec(rec);
-      if (!m) continue;
-      const body = m[2];
-      // REPRESENTATION(name, items, context): the context is the last argument.
-      // CONTEXT_DEPENDENT_SHAPE_REPRESENTATION and the relationships are not
-      // representations and name no context.
-      const t = /^\s*([A-Z_0-9]+)\s*\(/.exec(body);
-      if (t && /(^|_)SHAPE_REPRESENTATION$/.test(t[1]) && !/^CONTEXT_DEPENDENT_/.test(t[1])) {
-        const r = /#(\d+)\s*\)\s*$/.exec(body);
-        if (r) used.add(Number(r[1]));
-      }
-      if (/UNIT/.test(body)) units.set(Number(m[1]), body);
+  scan.units((text) => {
+    const rec = flat(text);
+    if (!/UNIT|SHAPE_REPRESENTATION/.test(rec)) return;
+    const m = head1.exec(rec);
+    if (!m) return;
+    const body = m[2];
+    // REPRESENTATION(name, items, context): the context is the last argument.
+    // CONTEXT_DEPENDENT_SHAPE_REPRESENTATION and the relationships are not
+    // representations and name no context.
+    const t = /^\s*([A-Z_0-9]+)\s*\(/.exec(body);
+    if (t && /(^|_)SHAPE_REPRESENTATION$/.test(t[1]) && !/^CONTEXT_DEPENDENT_/.test(t[1])) {
+      const r = /#(\d+)\s*\)\s*$/.exec(body);
+      if (r) used.add(Number(r[1]));
     }
+    if (/UNIT/.test(body)) units.set(Number(m[1]), body);
   });
   // (each record read once: many contexts naming one multi-MB unit record rescanned it per
   // context -- a 6 MB file, 8 s before conversion)
