@@ -2365,9 +2365,10 @@ function startTour(tour, url, only = null, at = 0) {
   // before the first, not the first tour's step)
   const prev = app.tour;
   endTour(false);
-  // (the card above the tour's Explode and Section bars throughout: R44-3, R130-2)
-  tourFloor(tour);
   const saved = prev ? prev.saved : currentView();
+  // (the card above the tour's Explode and Section bars throughout: R44-3, R130-2; after the view is
+  // read, which its bars shown and hidden again would have laid out once more)
+  tourFloor(tour);
   // what the visitor had: each step is applied to it, and leaving puts it back
   // (styleChoice: the visitor's own, not a step's; leaving puts it back)
   const base = prev ? prev.base : { view: saved, hidden: [...app.hidden], overrides: new Map(app.overrides), faceOverrides: app.faceOverrides, styleChoice: app.styleChoice,
@@ -5533,14 +5534,16 @@ addEventListener('pointerdown', (e) => { app.pointerType = e.pointerType; }, { c
 {
   const info = $('info'), tree = $('tree');
   const parts = $('parts');
-  // (R51-2)
-  const gutter = () => { const w = info.offsetWidth - info.clientWidth; if (info.offsetWidth) setVar(document.documentElement, '--infosb', `${Math.max(0, w)}px`); };
+  // (R51-2; on the element that reads it, as the list's below: on the root, each write had the whole
+  // page's styles worked out again at the next measure, about 20 ms on a phone's processor -- lever 53)
+  const gutter = () => { const w = info.offsetWidth - info.clientWidth; if (info.offsetWidth) setVar(info, '--infosb', `${Math.max(0, w)}px`); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(gutter).observe(info);
   // (R53-2)
-  const treeGutter = () => { const w = tree.offsetWidth - tree.clientWidth; if (tree.offsetWidth) setVar(document.documentElement, '--treesb', `${Math.max(0, w)}px`); };
-  // (R56-1, R57-1)
-  const onTree = () => { treeGutter(); trimSpacer(parts); trimSpacer(tree); };
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(onTree).observe(tree);
+  const treeGutter = () => { const w = tree.offsetWidth - tree.clientWidth; if (tree.offsetWidth) setVar(tree, '--treesb', `${Math.max(0, w)}px`); };
+  // (R56-1, R57-1; the gutter with the list's size alone: a scroll bar come or gone changes its inner
+  // width, and measured at every row added it laid the page out once more)
+  const onTree = () => { trimSpacer(parts); trimSpacer(tree); };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { treeGutter(); onTree(); }).observe(tree);
   new MutationObserver(onTree).observe(tree, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'style'] });
   const hold = () => {
     if (info.style.height || !info.offsetHeight) return;
