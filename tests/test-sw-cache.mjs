@@ -57,7 +57,8 @@ function world() {
       // (a navigation passed through is the browser's to follow -- its redirect mode is manual -- so
       // only a fetch the worker makes itself comes back followed)
       if ((p === 'index.html' || p === 'check.html') && q.mode !== 'navigate') return new Redirected(`${net.build}:${p}`, { status: 200 });
-      return new Response(p.startsWith('vendor/') ? `converter:${p}` : `${net.build}:${p}`, { status: 200 });
+      // (./ is the page itself, the body index.html's redirect ends at)
+      return new Response(p.startsWith('vendor/') ? `converter:${p}` : `${net.build}:${p || 'index.html'}`, { status: 200 });
     },
   };
   const open = new Set(); // ids of the pages and workers open
@@ -120,6 +121,15 @@ await test('a checkout\'s copy (BUILD \'dev\') is network first: the server\'s f
   assert.equal(await w.get('js/main.js', { client: 'p1' }), 'B:js/main.js', 'a newer file at once');
   W.net.online = false;
   assert.equal(await w.get('js/main.js', { client: 'p1' }), 'B:js/main.js', 'offline: the kept copy');
+});
+
+await test('the install asks for no file twice, the page once as ./, and the page then opens offline by either address', async () => {
+  const W = world(), w = W.worker('A1');
+  await w.install(); await w.activate();
+  assert.deepEqual(W.net.asked.filter((p) => p === '' || p === 'index.html'), [''], 'the page, once, by the address that is not a redirect');
+  assert.equal(new Set(W.net.asked).size, W.net.asked.length, 'no file twice');
+  W.net.online = false;
+  for (const at of ['./', './?sample=1', 'index.html']) assert.equal(await w.get(at, { becomes: at, mode: 'navigate', destination: 'document' }), 'A:index.html', at);
 });
 
 await test('a deployed build is cache first: a second visit asks the server for none of the app\'s files', async () => {

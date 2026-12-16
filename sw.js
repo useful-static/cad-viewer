@@ -86,8 +86,10 @@ async function keep(cache, key, res) {
 self.addEventListener('install', (e) => {
   // (fetched past the browser's own cache, so the build kept is the one the server has now; all
   // kept, or the install fails and the build before stays, as addAll's)
-  e.waitUntil(Promise.all(SHELL.map(async (u) => {
-    const res = await fetch(new Request(u, { cache: 'no-cache' }));
+  // (the page asked for once, as ./, where the host sends index.html; kept as index.html, the name
+  // the fetch below looks it up by: asked for by both names it came twice, 42.5 KB of a first visit)
+  e.waitUntil(Promise.all(SHELL.filter((u) => u !== './').map(async (u) => {
+    const res = await fetch(new Request(u === 'index.html' ? './' : u, { cache: 'no-cache' }));
     if (!res.ok) throw new TypeError(`${u}: ${res.status}`);
     return [u, await kept(res)];
   })).then(async (got) => {
