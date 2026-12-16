@@ -12,15 +12,13 @@
 // convention; Y up for glTF, its own). Coordinates stay in mm except GLB's,
 // which glTF fixes in metres.
 
-import { crc32 } from './crc32.js';
+import { crc32, turn } from './crc32.js';
 import { SRGB_TO_LINEAR } from './srgb.js';
 import { orientBasis } from './orient.js';
 import { MAX_ACCESSOR_VALUES, MAX_PLACED_PARTS, MAX_PLACED_TRIANGLES, MAX_TEXT_BYTES, TEXT_LIMIT_WORDS } from './formats.js';
 import { windsAgainstNormals } from './raycast.js';
 import { EXPORT_FORMATS } from './export-formats.js';
 
-// a turn for the page: a task, not a microtask, so its input and painting run between
-const turn = () => new Promise((res) => setTimeout(res, 0));
 const dot3 = (P, i, b) => P[i] * b[0] + P[i + 1] * b[1] + P[i + 2] * b[2];
 
 // one body's vertices (in the basis, scaled) and triangles (local numbers). A triangle whose
@@ -114,9 +112,21 @@ export async function toSTL(model, ids0, basis, name = 'model') {
 
 // ---- a zip (3MF's container): deflated entries, CRC-32 ----
 export { crc32 };
+// (written a piece at a time, the page given a turn once DEFLATE_MS of it has passed: a browser
+// compresses on the page's own thread, and a Blob's stream fed it a 3MF's whole text in one task,
+// 1.96 s for the rack -- lever 47)
+const DEFLATE_PIECE = 2 ** 18, DEFLATE_MS = 12;
 async function deflateRaw(chunks) {
-  const s = new Blob(chunks).stream().pipeThrough(new CompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(s).arrayBuffer());
+  const s = new CompressionStream('deflate-raw'), w = s.writable.getWriter();
+  const out = new Response(s.readable).arrayBuffer();
+  out.catch(() => {}); // (a failure is the write's to tell)
+  let since = performance.now();
+  for (const c of chunks) for (let at = 0; at < c.length; at += DEFLATE_PIECE) {
+    await w.write(c.subarray(at, at + DEFLATE_PIECE));
+    if (performance.now() - since >= DEFLATE_MS) { await turn(); since = performance.now(); }
+  }
+  await w.close();
+  return new Uint8Array(await out);
 }
 // files: [[name, Uint8Array | [Uint8Array, ...]]] -> the zip's bytes. An entry may come in chunks,
 // so no one string or array holds a large part whole (a 3MF of 9 M triangles, one string, ran past
@@ -185,7 +195,15 @@ const hex2 = (v) => v.toString(16).padStart(2, '0').toUpperCase();
 // (6 decimals, a micrometre's thousandth: 5 collapsed 65 more of the rack's sliver triangles than
 // STL's float32 does, read back 1,084,285 of 1,085,051 against STL's 1,084,350; 6 reads back
 // 1,084,350, the file 1.45 % larger -- r128 L1)
-const num = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(6).replace(/0+$/, '').replace(/\.$/, ''));
+// (v a float32: v * 1e6 is exact in a double, so this rounds as toFixed(6) does, without its zeros to
+// cut off; past 1e9, toFixed itself)
+export const num = (v) => {
+  if (Number.isInteger(v)) return String(v);
+  const a = Math.abs(v);
+  if (!(a < 1e9)) return v.toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+  const s = String(Math.round(a * 1e6) / 1e6);
+  return v < 0 ? `-${s}` : s;
+};
 
 // The bodies an export writes: those with a triangle (an empty one became a glTF accessor of count
 // 0 with min / max [null, null, null], invalid glTF 2.0, and a 3MF object with an empty mesh),
@@ -222,7 +240,13 @@ export async function to3MF(model, ids0, basis, names0 = [], maxText = MAX_TEXT_
   // vertex's), so a body's per-face colours survive
   const colours = new Map();
   const C = model.color;
-  const colourOf = (v) => { const k = `#${hex2(C[4 * v])}${hex2(C[4 * v + 1])}${hex2(C[4 * v + 2])}`; if (!colours.has(k)) colours.set(k, colours.size); return colours.get(k); };
+  // (kept by number: its "#RRGGBB" made once a colour, not once a triangle)
+  const colourOf = (v) => {
+    const k = (C[4 * v] << 16) | (C[4 * v + 1] << 8) | C[4 * v + 2];
+    let i = colours.get(k);
+    if (i === undefined) colours.set(k, (i = colours.size));
+    return i;
+  };
   // (the objects as bytes, a batch of vertices or triangles at a time: r70 Q4)
   const enc = new TextEncoder();
   const objects = [];
@@ -264,7 +288,7 @@ export async function to3MF(model, ids0, basis, names0 = [], maxText = MAX_TEXT_
   // viewer refused -- r72 Q5)
   if (colours.size > maxColours) throw new ExportRefused(`not written as 3MF: its ${colours.size.toLocaleString('en-US')} colours are more than the ${maxColours.toLocaleString('en-US')} this viewer reads (GLB writes them)`);
   // (the materials are known once every triangle has been: written before the objects in the file)
-  const mats = [...colours.keys()].map((c, i) => `<base name="colour ${i + 1}" displaycolor="${c}"/>`).join('');
+  const mats = [...colours.keys()].map((c, i) => `<base name="colour ${i + 1}" displaycolor="#${hex2(c >> 16)}${hex2((c >> 8) & 255)}${hex2(c & 255)}"/>`).join('');
   const modelXml = [enc.encode('<?xml version="1.0" encoding="UTF-8"?>\n'
     + '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
     + `<resources><basematerials id="1">${mats}</basematerials>`), ...objects,

@@ -5,7 +5,7 @@
 //   node tests/test-print-check.mjs   (exit 0 = all pass)
 
 import assert from 'node:assert/strict';
-import { printCheck, printColours, OVERHANG, THIN, PRINT_COLOURS } from '../js/print-check.js';
+import { printCheck, printColours, printJob, OVERHANG, THIN, PRINT_COLOURS } from '../js/print-check.js';
 import { makeCaster } from '../js/raycast.js';
 import { test, done } from './harness.mjs';
 
@@ -81,6 +81,17 @@ test('a sheet\'s walls are not checked; past the budget no walls are, and it say
   const over = model([{ tris: boxTris([0, 0, 0], [20, 20, 0.5]) }]).run({ thinBudget: 4 });
   assert.equal(over.wallsChecked, false);
   assert.equal(over.thinArea, 0);
+});
+
+// (lever 47) what the worker runs, from a message's copies
+test('printJob, from a structured clone of the arrays, is printCheck and printColours', () => {
+  const m = model([{ tris: boxTris([0, 0, 5], [20, 20, 0.5]) }, { tris: boxTris([30, 0, 0], [5, 5, 5]) }, { tris: boxTris([40, 0, 2], [5, 5, 0.3]), closed: false }]);
+  const color = new Uint8Array(4 * (m.position.length / 3)).fill(90), r = m.run();
+  const msg = structuredClone({ position: m.position, index: m.index, normal: null, color, meshes: m.meshes, bodies: [0, 1, 2], up: [0, 0, 1], closed: [true, true, false] });
+  const got = printJob(msg);
+  assert.deepEqual(got.r, r);
+  assert.deepEqual([r.thinParts, r.overhangParts], [[0], [0, 2]]);
+  assert.deepEqual(got.color, printColours(color, m.index, m.meshes, [0, 1, 2], r.flags));
 });
 
 test('the colours: flagged triangles\' corners red or orange, the rest of the checked bodies grey', () => {

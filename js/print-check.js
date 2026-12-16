@@ -11,7 +11,16 @@
 // Each triangle is turned to face as its vertex normals do (js/raycast.js windsAgainstNormals), as
 // the view shades it. Pure ES module, no DOM.
 
-import { windsAgainstNormals } from './raycast.js';
+import { makeCaster, windsAgainstNormals } from './raycast.js';
+
+// The whole check and its colours from one message, as js/print-check-worker.js is sent it (and the
+// page runs where no worker starts): { position, index, normal, color, meshes, bodies, up, closed
+// (a flag a body) } -> { r: printCheck's, color: printColours' }
+export function printJob({ position, index, normal, color, meshes, bodies, up, closed }) {
+  const caster = makeCaster({ position, index, header: { meshes } });
+  const r = printCheck(position, index, normal, meshes, bodies, up, { closed: (mi) => closed[mi], cast: (mi, o, d, t) => caster.body(mi, o, d, t) });
+  return { r, color: printColours(color, index, meshes, bodies, r.flags) };
+}
 
 export const OVERHANG = 1, THIN = 2;
 // The triangles a thickness check takes, all bodies together; past it, walls are not checked and

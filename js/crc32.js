@@ -12,6 +12,15 @@ const T = (() => {
   return t;
 })();
 
+// A turn for the page: a task, not a microtask, so its input and painting run between. (a
+// MessageChannel's, as js/cadmesh.js turns: setTimeout's waits 4 ms each, and 1 s in a hidden tab)
+export const turn = () => new Promise((res) => {
+  if (typeof MessageChannel === 'undefined') { setTimeout(res, 0); return; }
+  const ch = new MessageChannel();
+  ch.port1.onmessage = () => { ch.port1.close(); res(); };
+  ch.port2.postMessage(0);
+});
+
 // bytes -> CRC-32, the thread given a turn every 16 MB (a task: a paint, a click), and stop() asked
 // there -- true ends it with null: a zip entry's check on the page (js/mesh-formats.js unzip, r80 Q4)
 export async function crc32Turning(bytes, stop = null) {
@@ -20,13 +29,7 @@ export async function crc32Turning(bytes, stop = null) {
   for (let at = 0; at < bytes.length; at += STEP) {
     c = crc32(bytes, at, Math.min(bytes.length, at + STEP), c);
     if (at + STEP < bytes.length) {
-      // (a MessageChannel's task, as js/cadmesh.js turns: setTimeout's is held to 1 s in a hidden tab)
-      await new Promise((res) => {
-        if (typeof MessageChannel === 'undefined') { setTimeout(res, 0); return; }
-        const ch = new MessageChannel();
-        ch.port1.onmessage = () => { ch.port1.close(); res(); };
-        ch.port2.postMessage(0);
-      });
+      await turn();
       if (stop && stop()) return null;
     }
   }

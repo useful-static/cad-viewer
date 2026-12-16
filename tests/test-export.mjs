@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
-import { EXPORTS, crc32, exportBasis, exportable, to3MF, toGLB, toSTL } from '../js/export-mesh.js';
+import { EXPORTS, crc32, exportBasis, exportable, num, to3MF, toGLB, toSTL } from '../js/export-mesh.js';
 import { EXPORT_FORMATS } from '../js/export-formats.js';
 import { parseMesh } from '../js/mesh-formats.js';
 
@@ -204,6 +204,46 @@ await test('no export writes what the viewer\'s readers refuse: more triangles t
   assert.ok(unzip(await to3MF(many, [1], IDENT, [], undefined, 2000))['3D/3dmodel.model'].includes('<base '), 'under it, written');
   assert.match(to3MF.toString(), /maxColours = MAX_PLACED_PARTS\)/, 'the default is the reader\'s cap (must fire: none)');
   assert.equal(MAX_PLACED_PARTS, 2_000_000);
+});
+// (lever 47) a browser compresses on the page's own thread: a compressor that holds the thread, as it
+// does, 3 ms for each 64 KB (Node's works off the thread, so shows no hold)
+await test('the zip feeds the compressor in pieces, with turns between (lever 47: 1.96 s in one task for the rack\'s 3MF)', async () => {
+  const { zip } = await import('../js/export-mesh.js');
+  const had = globalThis.CompressionStream, sizes = [];
+  globalThis.CompressionStream = class {
+    constructor(f) {
+      const real = new had(f), w = real.writable.getWriter();
+      this.readable = real.readable;
+      this.writable = new WritableStream({
+        write(c) { sizes.push(c.length); const end = performance.now() + (3 * c.length) / 65536; while (performance.now() < end); return w.write(c); },
+        close: () => w.close(),
+      });
+    }
+  };
+  // (the turns counted: Node's streams yield between writes by themselves, a browser's do not)
+  const Channel = globalThis.MessageChannel;
+  let turns = 0;
+  globalThis.MessageChannel = class extends Channel { constructor() { super(); turns++; } };
+  try {
+    const one = new Uint8Array(10 * 2 ** 20 + 7).map((_, i) => (i * 7) & 0xff);
+    const z = await zip([['a.bin', [one, new Uint8Array(0), one.subarray(0, 5)]]]);
+    const out = unzip(z)['a.bin'];
+    assert.equal(out.length, one.length + 5, 'all of it');
+    assert.ok(Math.max(...sizes) <= 2 ** 18, `a piece of ${Math.max(...sizes)} bytes`);
+    assert.ok(turns >= 10, `${turns} turns in about 480 ms of compressing`);
+  } finally { globalThis.CompressionStream = had; globalThis.MessageChannel = Channel; }
+});
+test('num writes a float32 as toFixed(6) without its last zeros does, to the character (lever 47)', () => {
+  const slow = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(6).replace(/0+$/, '').replace(/\.$/, ''));
+  const f = new Float32Array(1), u = new Uint32Array(f.buffer);
+  // (ties at the seventh decimal, under the last one kept, around 0 and past 1e9)
+  for (const v of [1 / 128, -1 / 128, 3 / 128, 0.5, -0.1, 1e-7, -1e-7, 5e-7, 1e-6, -0, 123456.789, 8388607.5, 1.5e9, 1e21, -1e-30]) { f[0] = v; assert.equal(num(f[0]), slow(f[0]), `${v}`); }
+  let x = 12345;
+  for (let i = 0; i < 200000; i++) {
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    u[0] = ((x & 1) << 31 | (100 + ((x >>> 1) % 56)) << 23 | x >>> 9) >>> 0; // (2^-27 to 2^29, either sign)
+    if (num(f[0]) !== slow(f[0])) assert.equal(num(f[0]), slow(f[0]), `${f[0]}`);
+  }
 });
 await test('the zip takes a part\'s CRC with turns between, not in one task (r71 A6, Q3: 436 MB of 3MF text held the page 1.4 s in its CRC alone)', async () => {
   const { zip } = await import('../js/export-mesh.js');

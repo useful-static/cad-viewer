@@ -7,8 +7,7 @@ import { partsList, partsRows } from './bom.js';
 import { bodyIntegrals, massProps } from './mass-props.js';
 import { compareModels } from './compare.js';
 import { modelRanges } from './scene.js';
-import { printCheck, printColours } from './print-check.js';
-import { makeCaster } from './raycast.js';
+import { printJob } from './print-check.js';
 
 // main.js's helpers and state, by init
 let app, $, lenUnit, geomMm, density, fmtMass, lenNum, meshLabel, ofFirstModel, isSel, nameWords, fmtInt, select, announce, tell, workerJob, showChanges, hexToRgb, recolour, PRINT_ID;
@@ -18,21 +17,34 @@ export function init(c) {
 
 // The Colours scheme "Print check" worked out for `base` along `up` (js/print-check.js), its
 // colours kept in app.printView for main.js's printView to draw, and what it found said
-export function runPrintCheck(base, up, run, bodies) {
-  const facts = base.edgeInfo?.value?.facts, meshes = base.header.meshes;
-  const caster = makeCaster(base);
-  let r;
-  try {
-    r = printCheck(base.position, base.index, base.normal || null, meshes, bodies, up,
-      { closed: (mi) => !!facts?.closed[mi], cast: (mi, o, d, t) => caster.body(mi, o, d, t) });
-  } catch (e) {
-    if (app.printRun === run) app.printRun = null;
+// (in a worker, js/print-check-worker.js; here where none can start. A newer run stops this one)
+let printing = null;
+export async function runPrintCheck(base, up, run, bodies) {
+  const facts = base.edgeInfo?.value?.facts;
+  const plain = {
+    meshes: base.header.meshes.map(({ vtxStart, vtxCount, idxStart, idxCount }) => ({ vtxStart, vtxCount, idxStart, idxCount })),
+    bodies, up, closed: base.header.meshes.map((_, mi) => !!facts?.closed[mi]),
+  };
+  if (printing) printing.stop();
+  const job = printing = workerJob('./print-check-worker.js', () => {
+    const position = base.position.slice(), index = base.index.slice(), color = base.color.slice(), normal = base.normal ? base.normal.slice() : null;
+    return [{ position, index, color, normal, ...plain }, [position.buffer, index.buffer, color.buffer, ...(normal ? [normal.buffer] : [])]];
+  });
+  let v = await job.promise;
+  if (printing === job) printing = null;
+  if (v.noWorker && app.printRun === run) {
+    try { v = { ok: { result: printJob({ position: base.position, index: base.index, color: base.color, normal: base.normal || null, ...plain }) } }; } catch (e) { v = { error: e }; }
+  }
+  if (app.printRun !== run) return; // (a newer run's to say; or the parts shown changed)
+  app.printRun = null;
+  if (app.baseMesh !== base) return;
+  if (!v.ok) {
+    const e = v.error || v.stopped;
     tell(`print check failed: ${e?.message || e}`, 5000);
     return;
   }
-  if (app.printRun === run) app.printRun = null;
-  if (app.baseMesh !== base) return;
-  app.printView = { of: base, up, key: run.key, color: printColours(base.color, base.index, meshes, bodies, r.flags), r };
+  const { r, color } = v.ok.result;
+  app.printView = { of: base, up, key: run.key, color, r };
   if (app.palette !== PRINT_ID) return;
   recolour();
   tell(printWords(r, up), 9000);
