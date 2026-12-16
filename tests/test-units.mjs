@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_UNITS, LENGTH_MM, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum, fmtUnconverted, fmtVolume, lengthUnitOf, unconvertedBack, unconvertedNum, unconvertedUnit, unconvertedWord, unitSaid, unitWord } from '../js/units.js';
+import { DISPLAY_UNITS, LENGTH_MM, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum, fmtUnconverted, fmtVolume, lengthUnitOf, sigText, unconvertedBack, unconvertedNum, unconvertedUnit, unconvertedWord, unitSaid, unitWord, wholeText } from '../js/units.js';
 
 import { test, done } from './harness.mjs';
 
@@ -127,6 +127,31 @@ test('Auto, derived from the tables: each declared unit to itself or its system\
   for (const [u, w] of Object.entries(want)) assert.equal(autoUnit(u), w, u);
   assert.equal(autoUnit(null), 'mm');
   assert.equal(autoUnit('mixed'), 'mm');
+});
+
+// (lever 50) the page's own number texts are the browser's, without loading its number formats
+test('a number to four significant digits, and a whole one, read as the browser writes them', () => {
+  const four = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }), whole = new Intl.NumberFormat('en-US');
+  // (halves as written go up: 100.05 is 100.1, though toPrecision alone says 100)
+  assert.deepEqual([100.05, 1.0005, 999.95, 1234.5, 1234567].map(sigText), ['100.1', '1.001', '1,000', '1,235', '1,235,000']);
+  for (let i = 0; i < 20000; i++) {
+    const r = (i % 7 ? 1 : -1) * ((i * 7919) % 99991 + 1) * 10 ** (i % 21 - 12);
+    for (const x of [i / 100, i / 1e4, i * 5, r]) assert.equal(sigText(x), four.format(x), `${x}`);
+    for (const x of [i, i * 997, -i * 31 - 1, 10 ** (i % 16) - 1]) assert.equal(wholeText(x), whole.format(Math.round(x)), `${x}`);
+  }
+  for (const x of [0, 1e-7, 1e16, 1e21, NaN, Infinity]) assert.equal(sigText(x), four.format(x));
+  assert.equal(wholeText(-0.3), '0');
+});
+
+// a page's start formats no number by the browser: the module every start loads, read in a process
+// whose toLocaleString throws
+await test('the limits\' words are made without toLocaleString', async () => {
+  const was = Number.prototype.toLocaleString;
+  Number.prototype.toLocaleString = () => { throw new Error('toLocaleString at load'); };
+  try {
+    const { TEXT_LIMIT_WORDS } = await import('../js/formats.js');
+    assert.equal(TEXT_LIMIT_WORDS, 'more than the 500 MB of text this viewer reads');
+  } finally { Number.prototype.toLocaleString = was; }
 });
 
 // (r112 M units-O21) the US survey units keep their exact ratios: 1 US mi = 5280 US ft = 1760 US yd

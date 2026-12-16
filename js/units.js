@@ -103,7 +103,22 @@ export const autoUnit = (declared, sizeMm = Infinity) => {
 // the unit in force: an explicit choice wins over Auto
 export const displayUnit = (choice, declared, sizeMm) => (DISPLAY_UNITS.includes(choice) ? choice : autoUnit(declared, sizeMm));
 
-const sig4 = (x) => x.toLocaleString('en-US', { maximumSignificantDigits: 4 });
+// A number's text as toLocaleString('en-US') writes it, its thousands marked: whole, or to four
+// significant digits. Written here because the first toLocaleString of a page loads the browser's
+// number formats, 43 ms of a start on a phone's processor (a 4x slowed page, lever 50).
+// tests/test-units.mjs holds both equal to the browser's (but its "-0", here 0)
+const thousands = (digits) => digits.replace(/\B(?=(\d{3})+$)/g, ',');
+export const wholeText = (n) => thousands(String(Math.round(n)));
+export const sigText = (x) => {
+  const a = Math.abs(x);
+  if (a !== 0 && !(a >= 1e-6 && a < 1e15)) return x.toLocaleString('en-US', { maximumSignificantDigits: 4 }); // (String's exponent form)
+  // (a half as it is written goes up, 100.05 to 100.1, though its binary value lies just under:
+  // toPrecision alone made it 100)
+  const half = /^-?\d\.\d{3}5e/.test(x.toExponential());
+  const [whole, part] = String(Number((half ? x * (1 + 1e-9) : x).toPrecision(4))).split('.');
+  return thousands(whole) + (part ? `.${part}` : '');
+};
+const sig4 = sigText;
 
 // mm -> the number alone ('5080.0'), for a row whose label carries the unit.
 // kind: 'measure', or 'size' / 'section' (one decimal fewer)

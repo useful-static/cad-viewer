@@ -14,6 +14,8 @@
 //
 // Pure ES module, no DOM.
 
+import { wholeText } from './units.js';
+
 // kind: 'cad' (converted by OpenCascade: cad names its reader), 'cadmesh' (the viewer's own),
 // 'mesh' (js/mesh-formats.js), '2d' (js/dxf.js, js/dwg.js), 'zip' (opened for the model in it).
 // magic: every file of the format starts with bytes that say it (sniffFormat finds it, and a
@@ -277,7 +279,7 @@ export const MAX_PLACED_PARTS = 2_000_000;
 export const MAX_ACCESSOR_VALUES = 9 * MAX_PLACED_TRIANGLES;
 // a size as the viewer says one: whole MB of 2^20 (the text readers', the mesh readers' and the list
 // check's -- four formatters in three units: r72 A8)
-export const sizeMb = (n) => `${Math.round(n / 2 ** 20).toLocaleString('en-US')} MB`;
+export const sizeMb = (n) => `${wholeText(n / 2 ** 20)} MB`;
 export const TEXT_LIMIT_WORDS = `more than the ${sizeMb(MAX_TEXT_BYTES)} of text this viewer reads`;
 // (a size past a limit rounded up, to a tenth: rounded to whole MB, 500 MB and a byte was "500 MB of
 // text, more than the 500 MB" -- r73 Q4; mbTenth the page's and the check's one-decimal figure)

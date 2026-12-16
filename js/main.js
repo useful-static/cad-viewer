@@ -16,7 +16,7 @@ import { camDir, camUp, eyeOf, fitBox, fitDistance, levelOrbitBy, nearFar, orbit
 import { DEFAULT_ORIENT, PORTRAIT, VIEWS as VIEW_ROWS, VIEW_PRESETS, Z_UP_ORIENT, isoView, orientOrNull, orientQuat, orientRoles, orientTurn, orientUp } from './orient.js';
 import { deviceFactor, forecast, forecastDone, forecastTotal, percentKnown, rateText, stepOf, timeLeft } from './import-progress.js';
 import { browserEnv, converterDir, useThreads, warmConverter } from './converter-choice.js';
-import { DISPLAY_UNITS, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum, fmtUnconverted, fmtVolume, headerUnitWord, unconvertedBack, unconvertedNum, unconvertedWord, unitSaid, unitWord } from './units.js';
+import { DISPLAY_UNITS, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum, fmtUnconverted, fmtVolume, headerUnitWord, unconvertedBack, unconvertedNum, unconvertedWord, unitSaid, unitWord, wholeText } from './units.js';
 import { bodyTable, edgeInstances, silhouetteInstances, FACTS_RULE, SILHOUETTE_CAP, overSilhouetteCap, flagsSaid, factsCurrent, momentaryFailure } from './edges.js';
 import { MAX_NOTES, bodyKeys, decodeView, encodeView, resolveBodies, roundCamera, roundFraction, roundNotePoint } from './view-link.js';
 import { aboveBelow, pastWords, rangesFrom } from './datum.js';
@@ -300,7 +300,7 @@ const mb = mbTenth; // (rounded up to a tenth, as the limits' words say a size: 
 // a saved file's size: KB under 1 MB ("0.0 MB" for 31 KB -- R141-4)
 // a wait's clock: "12 s", "1 min 05 s" (the conversion's, and a drawing's read: R175-7)
 const fmtClock = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`);
-const sizeText = (n) => (n < 2 ** 20 ? `${Math.max(1, Math.ceil(n / 1024)).toLocaleString('en')} KB` : `${mb(n)} MB`);
+const sizeText = (n) => (n < 2 ** 20 ? `${wholeText(Math.max(1, Math.ceil(n / 1024)))} KB` : `${mb(n)} MB`);
 // (and what has come of a download rounded down: rounded up, it read "12.1 of 12.1 MB" still downloading -- r74 A10)
 const mbSoFar = (n) => (Math.floor((n / 2 ** 20) * 10) / 10).toFixed(1);
 
@@ -3694,13 +3694,14 @@ function syncOptbar() {
   const bar = $('optbar');
   const card = !$('empty').hidden || !$('progress').hidden;
   bar.hidden = card || ![...bar.children].some((o) => !o.hidden);
-  $('stage').style.setProperty('--optbar-h', `${optbarHeight()}px`);
+  setVar($('stage'), '--optbar-h', `${optbarHeight()}px`);
   for (const o of bar.children) optFade(o);
   // A bar that came or grew over a view still as Fit left it fits again above it; one that goes or
   // shrinks leaves the view; nor under a measurement (R133-6)
   // (nor while walking: a fit ends Walk)
   const measuring = (app.measure?.on && app.measure.results?.length) || app.walk;
-  if (!card && !measuring && app.header && atLastFit() && Math.min(viewCover(), $('stage').clientHeight - 1) > app.lastFit.bar) fitTo(app.lastFit.bbox);
+  // (the stage measured only under a bar taller than the fit's: with none it laid the page out for nothing)
+  if (!card && !measuring && app.header && atLastFit() && viewCover() > app.lastFit.bar && $('stage').clientHeight - 1 > app.lastFit.bar) fitTo(app.lastFit.bbox);
 }
 
 // the camera is where the last Fit put it (nothing has moved it since)
@@ -3715,10 +3716,20 @@ const optbarHeight = () => ($('optbar').hidden ? 0 : $('optbar').offsetHeight) +
 const viewCover = () => optbarHeight() + (!$('touredit').hidden && innerWidth < 520 && !$('stage').classList.contains('touring') ? $('touredit').offsetHeight + 8 : 0);
 
 // a row's right edge fades while more of it lies past the edge (as #tb's)
+// (a row not shown has no edge and no scroll bar, and is not measured for them: each of the five read
+// after the last one's style was written laid the page out again, 95 ms of the sample's start on a
+// phone's processor -- lever 50)
 function optFade(o) {
-  const row = o.firstElementChild;
-  o.classList.toggle('more-right', !o.hidden && row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
-  o.style.setProperty('--sbh', `${Math.max(0, row.offsetHeight - row.clientHeight)}px`);
+  const row = o.firstElementChild, off = o.hidden || $('optbar').hidden;
+  const more = !off && row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+  const sbh = off ? '0px' : `${Math.max(0, row.offsetHeight - row.clientHeight)}px`;
+  o.classList.toggle('more-right', more);
+  setVar(o, '--sbh', sbh);
+}
+// a style variable written only when it changes: written again as it was, the styles of all it
+// reaches are worked out again at the next measure
+function setVar(el, name, value) {
+  if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
 }
 
 // Section on (at the axis last used in this session, else Z) or off. Turned
@@ -5523,10 +5534,10 @@ addEventListener('pointerdown', (e) => { app.pointerType = e.pointerType; }, { c
   const info = $('info'), tree = $('tree');
   const parts = $('parts');
   // (R51-2)
-  const gutter = () => { const w = info.offsetWidth - info.clientWidth; if (info.offsetWidth) document.documentElement.style.setProperty('--infosb', `${Math.max(0, w)}px`); };
+  const gutter = () => { const w = info.offsetWidth - info.clientWidth; if (info.offsetWidth) setVar(document.documentElement, '--infosb', `${Math.max(0, w)}px`); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(gutter).observe(info);
   // (R53-2)
-  const treeGutter = () => { const w = tree.offsetWidth - tree.clientWidth; if (tree.offsetWidth) document.documentElement.style.setProperty('--treesb', `${Math.max(0, w)}px`); };
+  const treeGutter = () => { const w = tree.offsetWidth - tree.clientWidth; if (tree.offsetWidth) setVar(document.documentElement, '--treesb', `${Math.max(0, w)}px`); };
   // (R56-1, R57-1)
   const onTree = () => { treeGutter(); trimSpacer(parts); trimSpacer(tree); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(onTree).observe(tree);
@@ -7552,7 +7563,7 @@ function fillInfo(el) {
   el.append(more);
 }
 
-const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
+const fmtInt = wholeText;
 
 // The centre of mass and principal moments of the closed bodies among ids (js/assembly-ui.js); null
 // until its module has come (the panel is shown again then) or with no closed volume
