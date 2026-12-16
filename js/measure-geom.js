@@ -34,7 +34,7 @@ export const circleSagShare = (a) => { const n = circleMinPoints(a); return Numb
 
 import { cross, dot, len, sub, unit } from './vec3.js';
 import { bodyAngle } from './cadmesh.js';
-import { weldBitsSteps } from './edges.js';
+import { mix32, pow2, weldBitsSteps } from './edges.js';
 
 // Newell's normal and the centroid of a closed polygon
 function newell(pts) {
@@ -127,32 +127,40 @@ function* planeOf(P, I, t0, nt) {
   // (the normal summed over the face's triangles, by area: one triangle's, tilted by float32
   // rounding, spread a flat 45-degree face 1.4 m out 1.38 um about it -- past the tolerance -- for
   // 0.094 um about the sum)
-  const sum = [0, 0, 0];
-  let p0 = null;
+  // (in numbers, no array a corner: the arrays were most of this walk's time -- lever 49)
+  let sx = 0, sy = 0, sz = 0, p0 = null;
   for (let t = t0; t < t0 + nt; t++) {
     if (t > t0 && !((t - t0) % FACE_STEP)) yield;
     const a = I[3 * t] * 3, b = I[3 * t + 1] * 3, c = I[3 * t + 2] * 3;
-    const pa = [P[a], P[a + 1], P[a + 2]], pb = [P[b], P[b + 1], P[b + 2]], pc = [P[c], P[c + 1], P[c + 2]];
-    const cr = cross(sub(pb, pa), sub(pc, pa));
-    if (len(cr) === 0) continue;
-    for (let k = 0; k < 3; k++) sum[k] += cr[k];
-    if (!p0) p0 = pa;
+    const ax = P[a], ay = P[a + 1], az = P[a + 2];
+    const ux = P[b] - ax, uy = P[b + 1] - ay, uz = P[b + 2] - az, vx = P[c] - ax, vy = P[c + 1] - ay, vz = P[c + 2] - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx === 0 && ny === 0 && nz === 0) continue;
+    sx += nx; sy += ny; sz += nz;
+    if (!p0) p0 = [ax, ay, az];
   }
-  const sl = len(sum);
+  const sl = Math.hypot(sx, sy, sz);
   if (!p0 || !(sl > 0)) return null;
-  const n = sum.map((v) => v / sl);
+  const n = [sx / sl, sy / sl, sz / sl];
   // every vertex on that plane, to FLAT_SHARE of the face's size (at least a micrometre, and no
   // finer than the positions are stored)
-  let lo = Infinity, hi = -Infinity, ext = 0, far = 0;
+  const [n0, n1, n2] = n, [ox, oy, oz] = p0;
+  let lo = Infinity, hi = -Infinity, ext = 0, ext2 = 0, far = 0;
   for (let t = t0; t < t0 + nt; t++) {
     if (t > t0 && !((t - t0) % FACE_STEP)) yield;
     for (let j = 0; j < 3; j++) {
       const v = I[3 * t + j] * 3;
-      const p = [P[v], P[v + 1], P[v + 2]];
-      const h = dot(sub(p, p0), n);
-      lo = Math.min(lo, h); hi = Math.max(hi, h);
-      ext = Math.max(ext, len(sub(p, p0)));
-      far = Math.max(far, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
+      const x = P[v], y = P[v + 1], z = P[v + 2], dx = x - ox, dy = y - oy, dz = z - oz;
+      const h = dx * n0 + dy * n1 + dz * n2;
+      if (h < lo) lo = h;
+      if (h > hi) hi = h;
+      // (the length itself, a slow call, only of a point about as far as the farthest yet)
+      const q = dx * dx + dy * dy + dz * dz;
+      if (q > ext2 * (1 - 1e-12)) { ext = Math.max(ext, Math.hypot(dx, dy, dz)); if (q > ext2) ext2 = q; }
+      const fx = Math.abs(x), fy = Math.abs(y), fz = Math.abs(z);
+      if (fx > far) far = fx;
+      if (fy > far) far = fy;
+      if (fz > far) far = fz;
     }
   }
   // (a tolerance the files meet: FLAT_SHARE of the face's size, at least a micrometre, and no finer
@@ -163,47 +171,67 @@ function* planeOf(P, I, t0, nt) {
 
 // The loops of one face: its edges used by one of its triangles, chained by
 // vertex index. -> [[vertex index, ...], ...]
-// (an edge's key a number, a * span + b: a string a triangle edge was 0.75 s of a 6,400-hole plate)
-function* faceLoops(I, t0, nt, span = 2 ** 26) {
-  const use = new Map();
-  const key = (a, b) => (a < b ? a * span + b : b * span + a);
+// (in typed tables, one set a body (loopTables), taken up again by each face: a Map of the edges with
+// an object each, and a Map and a Set of its vertices, were most of the rack panel's 1.4 s -- lever
+// 49. Edges, vertices and neighbours in the order met, which the loops' order and direction come of)
+// the tables for a body's vertices v0 .. v0 + nv; the edges' grow to its largest face
+const loopTables = (v0, nv) => ({ v0, tab: new Int32Array(0), ea: null, eb: null, used: null, to: null, nx: null, vs: null, head: new Int32Array(nv).fill(-1), tail: new Int32Array(nv), done: new Uint8Array(nv) });
+function* faceLoops(I, t0, nt, T) {
+  const size = pow2(6 * nt), { v0, head, tail, done } = T;
+  if (T.tab.length < size) {
+    T.tab = new Int32Array(size);
+    T.ea = new Int32Array(size >> 1); T.eb = new Int32Array(size >> 1); T.used = new Uint8Array(size >> 1);
+    T.to = new Int32Array(size); T.nx = new Int32Array(size); T.vs = new Int32Array(size);
+  }
+  const { tab, ea, eb, used, to, nx, vs } = T;
+  tab.fill(-1, 0, size);
+  // the edges, each once: its ends as first met, and whether it is met again
+  let ne = 0;
   for (let t = t0; t < t0 + nt; t++) {
     if (t > t0 && !((t - t0) % FACE_STEP)) yield;
     for (let j = 0; j < 3; j++) {
-      const a = I[3 * t + j], b = I[3 * t + (j + 1) % 3];
-      const k = key(a, b);
-      const u = use.get(k);
-      if (u) u.n++; else use.set(k, { a, b, n: 1 });
+      const a = I[3 * t + j] - v0, b = I[3 * t + (j + 1) % 3] - v0;
+      let s = mix32(a < b ? Math.imul(a, 0x9e3779b1) ^ b : Math.imul(b, 0x9e3779b1) ^ a) & (size - 1);
+      for (;;) {
+        const e = tab[s];
+        if (e < 0) { tab[s] = ne; ea[ne] = a; eb[ne] = b; used[ne++] = 1; break; }
+        if ((ea[e] === a && eb[e] === b) || (ea[e] === b && eb[e] === a)) { used[e] = 2; break; }
+        s = (s + 1) & (size - 1);
+      }
     }
   }
-  const next = new Map();
-  let work = 0;
-  for (const e of use.values()) {
+  // each vertex of an edge used once, and its neighbours along such edges, a linked list
+  let work = 0, nn = 0, nl = 0;
+  const join = (a, b) => {
+    to[nl] = b; nx[nl] = -1;
+    if (head[a] < 0) { head[a] = nl; vs[nn++] = a; } else nx[tail[a]] = nl;
+    tail[a] = nl++;
+  };
+  for (let e = 0; e < ne; e++) {
     if (!(++work % (4 * FACE_STEP))) yield;
-    if (e.n !== 1) continue;
-    if (!next.has(e.a)) next.set(e.a, []);
-    if (!next.has(e.b)) next.set(e.b, []);
-    next.get(e.a).push(e.b);
-    next.get(e.b).push(e.a);
+    if (used[e] !== 1) continue;
+    join(ea[e], eb[e]);
+    join(eb[e], ea[e]);
   }
   const loops = [];
-  const done = new Set();
-  for (const s of next.keys()) {
-    if (done.has(s)) continue;
-    const loop = [s];
-    done.add(s);
-    let prev = -1, cur = s;
+  for (let i = 0; i < nn; i++) {
+    const s = vs[i];
+    if (done[s]) continue;
+    const loop = [s + v0];
+    done[s] = 1;
+    let cur = s;
     for (;;) {
-      const nb = next.get(cur).find((v) => v !== prev && !done.has(v));
-      if (nb === undefined) break;
-      loop.push(nb);
-      done.add(nb);
-      prev = cur;
-      cur = nb;
+      let l = head[cur];
+      while (l >= 0 && done[to[l]]) l = nx[l];
+      if (l < 0) break;
+      cur = to[l];
+      loop.push(cur + v0);
+      done[cur] = 1;
     }
     if (loop.length >= 3) loops.push(loop);
     if ((work += loop.length) >= FACE_STEP) { work = 0; yield; }
   }
+  for (let i = 0; i < nn; i++) { head[vs[i]] = -1; done[vs[i]] = 0; }
   return loops;
 }
 
@@ -245,33 +273,43 @@ export function* bodyGeometrySteps(model, meshIndex) {
   // weld, js/edges.js weldBits -- a second key, a string a corner, was kept here), numbered, with
   // its neighbours' numbers; a segment a number too. (Keyed by the positions' strings, every
   // segment built and compared strings: 1.2 s of a 6,400-hole plate's 3.9 s)
-  const nodeP = [], nodeNb = [];
+  // (its neighbours in the order met: the first two, all that most have, in typed tables with whether
+  // each segment is walked yet, the rest in a Map -- a Set a node, and one of the segments, held the
+  // collector busy: lever 49)
+  const nodeP = [];
+  const nv = Math.max(1, m.vtxCount);
+  const nbA = new Int32Array(nv).fill(-1), nbB = new Int32Array(nv).fill(-1), more = new Map();
+  const join = (x, y) => {
+    if (nbA[x] === y || nbB[x] === y) return;
+    if (nbA[x] < 0) nbA[x] = y; else if (nbB[x] < 0) nbB[x] = y; else { const s = more.get(x); if (s) s.add(y); else more.set(x, new Set([y])); }
+  };
   // (a vertex's node, by the first vertex of the body with its bits: -1 until met)
   const v0 = m.vtxStart;
   const weld = yield* weldBitsSteps(new Uint32Array(P.buffer, P.byteOffset, P.length), v0, m.vtxCount);
-  const idOfRep = new Int32Array(Math.max(1, m.vtxCount)).fill(-1);
+  const idOfRep = new Int32Array(nv).fill(-1);
   const idOf = (v) => {
     const r = weld[v - v0];
     let id = idOfRep[r];
-    if (id < 0) { id = idOfRep[r] = nodeP.length; nodeP.push([P[3 * v], P[3 * v + 1], P[3 * v + 2]]); nodeNb.push(new Set()); }
+    if (id < 0) { id = idOfRep[r] = nodeP.length; nodeP.push([P[3 * v], P[3 * v + 1], P[3 * v + 2]]); }
     return id;
   };
-  const SEG = 2 ** 26;
-  const sk = (x, y) => (x < y ? x * SEG + y : y * SEG + x);
   const circles = [];
-  const span = P.length / 3 + 1;
+  const tables = loopTables(v0, nv);
   for (const [fi, f] of faces.entries()) {
     f.plane = f.whole ? null : yield* planeOf(P, I, f.tri0, f.ntri);
     if (f.plane) facingNormals(f.plane, model.normal, I, f.tri0, f.ntri);
     f.circles = [];
     if (!f.ntri) continue;
-    const loops = yield* faceLoops(I, f.tri0, f.ntri, span);
+    const loops = yield* faceLoops(I, f.tri0, f.ntri, tables);
     // the outer loop: the one with the largest extent (a face's holes lie
     // inside it); the others are inner, a hole's or a boss's foot
     const ext = loops.map((loop) => {
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      for (const v of loop) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[3 * v + k]); hi[k] = Math.max(hi[k], P[3 * v + k]); }
-      return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < loop.length; i++) {
+        const v = 3 * loop[i], x = P[v], y = P[v + 1], z = P[v + 2];
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
+      return Math.hypot(x1 - x0, y1 - y0, z1 - z0);
     });
     // (by a loop: spread, one argument a loop, a face of 140,000 holes threw -- r108 M4)
     let outer = 0;
@@ -294,46 +332,51 @@ export function* bodyGeometrySteps(model, meshIndex) {
       for (let i = 0; i < ids.length; i++) {
         const ka = ids[i], kb = ids[(i + 1) % ids.length];
         if (ka === kb) continue;
-        nodeNb[ka].add(kb);
-        nodeNb[kb].add(ka);
+        join(ka, kb);
+        join(kb, ka);
       }
     }
     yield 0.1 + 0.7 * (fi + 1) / faces.length;
   }
   // corners: welded points where other than two boundary segments meet
   const corners = [];
-  const isCorner = (k) => nodeNb[k].size !== 2;
+  const isCorner = (k) => nbB[k] < 0 || more.has(k);
   for (let k = 0; k < nodeP.length; k++) if (isCorner(k)) corners.push(nodeP[k]);
   // b-rep edges: walk from each corner along unvisited segments to the next
   // corner; what is left over are closed edges (a full circle's rim)
-  const seen = new Set();
+  // (a segment walked: a bit at each of its ends, of that end's neighbour; one past a node's first
+  // two is taken out of its Set)
+  const seen = new Uint8Array(nodeP.length);
+  const mark = (x, y) => { if (nbA[x] === y) seen[x] |= 1; else if (nbB[x] === y) seen[x] |= 2; else more.get(x).delete(y); };
   const edges = [], edgeClosed = [];
   const walk = (start, first) => {
     const line = [nodeP[start]];
     let prev = start, cur = first;
     for (;;) {
-      seen.add(sk(prev, cur));
+      mark(prev, cur); mark(cur, prev);
       line.push(nodeP[cur]);
-      if (isCorner(cur) || cur === start) break;
-      let nx;
-      for (const n of nodeNb[cur]) if (n !== prev && !seen.has(sk(cur, n))) { nx = n; break; }
-      if (nx === undefined) break;
+      // (past here it has two neighbours, and the segment to prev is walked)
+      if (isCorner(cur) || cur === start || seen[cur] === 3) break;
       prev = cur;
-      cur = nx;
+      cur = seen[cur] & 1 ? nbB[cur] : nbA[cur];
     }
     edges.push(line);
     // (the walk knows when an edge closes: back at its start. Measure and the drawing each tested
     // the ends' coordinates, by rules that differed for a 3-point loop)
     edgeClosed.push(cur === start);
   };
+  const walksFrom = (k) => {
+    if (nbA[k] >= 0 && !(seen[k] & 1)) walk(k, nbA[k]);
+    if (nbB[k] >= 0 && !(seen[k] & 2)) walk(k, nbB[k]);
+    if (more.has(k)) for (const n of more.get(k)) walk(k, n); // (each walked goes out of it)
+  };
   for (let k = 0; k < nodeP.length; k++) {
     if (!(k & 4095)) yield 0.8 + 0.1 * k / nodeP.length;
-    if (!isCorner(k)) continue;
-    for (const n of nodeNb[k]) if (!seen.has(sk(k, n))) walk(k, n);
+    if (isCorner(k)) walksFrom(k);
   }
   for (let k = 0; k < nodeP.length; k++) {
     if (!(k & 4095)) yield 0.9 + 0.1 * k / nodeP.length;
-    for (const n of nodeNb[k]) if (!seen.has(sk(k, n))) walk(k, n);
+    walksFrom(k);
   }
   // (P / I: what holesOf reads a hole's wall from -- the curved faces' vertices; a: the angular
   // deflection its circles were tested at, for the drawing's; edgeClosed: per edge, whether it
@@ -503,11 +546,11 @@ function wallJoins(geom, a, b) {
     for (let t = f.tri0; t < f.tri0 + f.ntri && on; t++) {
       for (let j = 0; j < 3; j++) {
         const v = I[3 * t + j] * 3;
-        const d = [P[v] - c[0], P[v + 1] - c[1], P[v + 2] - c[2]];
-        const along = dot(d, n);
-        const off = len(sub(d, n.map((x) => x * along)));
-        const tol = Math.max(RADIUS_TOL * a.radius, storedUlp(Math.max(Math.abs(P[v]), Math.abs(P[v + 1]), Math.abs(P[v + 2]))));
-        if (Math.abs(off - a.radius) > tol) { on = false; break; }
+        const dx = P[v] - c[0], dy = P[v + 1] - c[1], dz = P[v + 2] - c[2];
+        const along = dx * n[0] + dy * n[1] + dz * n[2];
+        const off = Math.abs(Math.hypot(dx - n[0] * along, dy - n[1] * along, dz - n[2] * along) - a.radius);
+        // (the stored step asked only past the radius's own test: a logarithm a vertex, lever 49)
+        if (off > RADIUS_TOL * a.radius && off > storedUlp(Math.max(Math.abs(P[v]), Math.abs(P[v + 1]), Math.abs(P[v + 2])))) { on = false; break; }
         t0 = Math.min(t0, along); t1 = Math.max(t1, along);
       }
     }
@@ -698,14 +741,40 @@ export function* holesOfSteps(geom) {
     const q = rc.map((x, k) => x - n[k] * al);
     return { r: Math.round(Math.log(c.radius) / rStep), q: q.map((x) => Math.floor(x / CELL)), t: dot(rc, canon(n)), f: dot(faceN(c), canon(n)) > 0 ? 1 : -1 };
   };
+  // (a Map of the radius and way of Maps of the cell, both numbers: a rim asks 81 keys, and as strings
+  // they were a fifth of a second of the rack panel's 11,438 rims -- lever 49. A cell's number is within
+  // 5,002 of 0, CELL being 1/5,000 of the rims' reach at least)
   const index = new Map();
+  const kindNo = (f, r) => 2 * r + (f > 0 ? 1 : 0), cellNo = (x, y, z) => ((x + 8192) * 16384 + y + 8192) * 16384 + z + 8192;
+  const put = (map, k, v) => {
+    let cells = map.get(kindNo(k.f, k.r));
+    if (!cells) map.set(kindNo(k.f, k.r), (cells = new Map()));
+    const c = cellNo(...k.q);
+    let a = cells.get(c);
+    if (!a) cells.set(c, (a = []));
+    a.push(v);
+  };
+  const lists = (map) => [...map.values()].flatMap((cells) => [...cells.values()]);
+  // the lists a rim of key k may pair in: facing the other way, its radius and cell or one beside
+  const beside = (map, k) => {
+    const found = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      const cells = map.get(kindNo(-k.f, k.r + dr));
+      if (!cells) continue;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        const a = cells.get(cellNo(k.q[0] + dx, k.q[1] + dy, k.q[2] + dz));
+        if (a) found.push(a);
+      }
+    }
+    return found;
+  };
   const keys = rims.map(keyOf);
-  keys.forEach((k, i) => { const s = `${k.f}|${k.r}|${k.q.join(',')}`; let a = index.get(s); if (!a) index.set(s, (a = [])); a.push(i); });
+  keys.forEach((k, i) => put(index, k, i));
   // each key's rims sorted along the axis, with links past the used ones either way (a used rim
   // walked over each time: 16,000 rims on one axis, 1.8 s)
   const place = new Map(); // rim -> [its key's array, its place]
   const skips = new Map(); // array -> { up: Int32Array, down: Int32Array }
-  for (const a of index.values()) {
+  for (const a of lists(index)) {
     a.sort((x, y) => keys[x].t - keys[y].t);
     a.forEach((j, p) => place.set(j, [a, p]));
     const up = new Int32Array(a.length + 1), down = new Int32Array(a.length + 1);
@@ -744,9 +813,7 @@ export function* holesOfSteps(geom) {
     // looking the other way)
     const s = k.f > 0 ? -1 : 1;
     let best = -1, bestAlong = Infinity;
-    for (let dr = -1; dr <= 1; dr++) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-      const a = index.get(`${-k.f}|${k.r + dr}|${k.q[0] + dx},${k.q[1] + dy},${k.q[2] + dz}`);
-      if (!a) continue;
+    for (const a of beside(index, k)) {
       let lo = 0, hi = a.length;
       while (lo < hi) { const mid = (lo + hi) >> 1; if (keys[a[mid]].t < k.t) lo = mid + 1; else hi = mid; }
       // walk from there, behind (the equal t either side looked at too), over the unused only
@@ -831,12 +898,11 @@ export function* holesOfSteps(geom) {
     if (drop.has(row) || out[row].rims !== 1 || out[row].head) continue;
     // (keyed by which way its face looks along the axis too, as the pairing's: 16,000 rims all
     // looking one way each searched the rest, the time test's margin halved -- round 29)
-    const s = `${keys[i].f}|${keys[i].r}|${keys[i].q.join(',')}`;
-    let a = left.get(s); if (!a) left.set(s, (a = [])); a.push([i, row]);
+    put(left, keys[i], [i, row]);
   }
   // (each key's sorted along the axis, a rim trying the nearest either side of it only: every one
   // against every other was 9.9 s of 4,000 fins' rims on one shaft)
-  for (const a of left.values()) a.sort((x, y) => keys[x[0]].t - keys[y[0]].t);
+  for (const a of lists(left)) a.sort((x, y) => keys[x[0]].t - keys[y[0]].t);
   // (a wall on the side the rim's face looks to, just out from it: four micrometres, past
   // wallJoins' slack of one -- a quarter of the radius missed the RK3399's parts, a 0.01 mm stub
   // then a dome)
@@ -847,9 +913,7 @@ export function* holesOfSteps(geom) {
     if (drop.has(row) || out[row].rims !== 1 || out[row].head) continue;
     const r = rims[i], k = keys[i];
     let best = null;
-    for (let dr = -1; dr <= 1; dr++) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-      const a = left.get(`${-k.f}|${k.r + dr}|${k.q[0] + dx},${k.q[1] + dy},${k.q[2] + dz}`);
-      if (!a) continue;
+    for (const a of beside(left, k)) {
       let lo = 0, hi = a.length;
       while (lo < hi) { const mid = (lo + hi) >> 1; if (keys[a[mid][0]].t < k.t) lo = mid + 1; else hi = mid; }
       for (const p of [lo - 2, lo - 1, lo, lo + 1]) {

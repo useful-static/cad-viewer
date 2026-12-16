@@ -697,6 +697,68 @@ await test('a body over 200,000 triangles is readied for snapping in slices, not
   const g = bodyGeometry(m, 0);
   assert.deepEqual([r.value.corners.length, r.value.edges, r.value.circles.map((c) => [c.centre, c.radius])], [g.corners.length, g.edges, g.circles.map((c) => [c.centre, c.radius])]);
 });
+// (lever 49: the edge graph in typed tables, two neighbours a node and the rest in a Set)
+test('a body\'s edges by a plain count, on random triangles sharing few points: branched edges, collapsed triangles, vertices at one place (lever 49)', () => {
+  let seed = 3, branched = 0, closed = 0;
+  const int = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * n); };
+  for (let r = 0; r < 400; r++) {
+    const nv = 4 + int(30), pre = int(4), nt = 2 + int(40), np = 3 + int(nv);
+    const pts = Array.from({ length: np }, () => [int(5), int(5), r % 2 ? 0 : int(3)]), at = Array.from({ length: pre + nv }, () => pts[int(np)]);
+    const index = Uint32Array.from({ length: 3 * nt }, () => pre + int(nv)), cut = 1 + int(nt - 1);
+    const m = { position: Float32Array.from(at.flat()), normal: new Int16Array(4 * (pre + nv)).fill(9), index, faces: Uint32Array.of(0, cut, cut, nt - cut),
+      header: { angularDeflection: 0.5, meshes: [{ idxStart: 0, idxCount: 3 * nt, vtxStart: pre, vtxCount: nv, faceStart: 0, faceCount: 2 }] } };
+    const g = bodyGeometry(m, 0);
+    // each face's loops, by the rule in words: its edges used once, from the first vertex met, on to
+    // the first neighbour met and not yet in a loop
+    const nbs = new Map();
+    for (const [t0, t1] of [[0, cut], [cut, nt]]) {
+      const es = [];
+      for (let t = t0; t < t1; t++) for (let j = 0; j < 3; j++) {
+        const a = index[3 * t + j], b = index[3 * t + (j + 1) % 3], e = es.find((x) => (x[0] === a && x[1] === b) || (x[0] === b && x[1] === a));
+        if (e) e[2]++; else es.push([a, b, 1]);
+      }
+      const ends = es.filter((e) => e[2] === 1), done = new Set();
+      for (const s of ends.flatMap((e) => [e[0], e[1]])) {
+        if (done.has(s)) continue;
+        const loop = [s];
+        for (let cur = s; cur !== undefined;) {
+          done.add(cur);
+          cur = ends.flatMap((e) => [...(e[0] === cur ? [e[1]] : []), ...(e[1] === cur ? [e[0]] : [])]).find((v) => !done.has(v));
+          if (cur !== undefined) loop.push(cur);
+        }
+        if (loop.length < 3) continue;
+        loop.forEach((v, i) => {
+          const p = at[v].join(), q = at[loop[(i + 1) % loop.length]].join();
+          for (const [x, y] of [[p, q], [q, p]]) { if (!nbs.has(x)) nbs.set(x, new Set()); if (x !== y) nbs.get(x).add(y); }
+        });
+      }
+    }
+    const corners = [...nbs].filter(([, s]) => s.size !== 2).map(([p]) => p);
+    assert.deepEqual(g.corners.map((p) => p.join()).sort(), corners.sort(), `corners, body ${r}`);
+    // every segment walked once, each edge from a corner to the next or round to its start
+    const segs = g.edges.flatMap((l) => l.slice(1).map((p, i) => [p.join(), l[i].join()].sort().join('|')));
+    assert.deepEqual(segs.sort(), [...new Set([...nbs].flatMap(([p, s]) => [...s].map((q) => [p, q].sort().join('|'))))].sort(), `segments, body ${r}`);
+    g.edges.forEach((l, i) => { assert.equal(g.edgeClosed[i], l[0] === l.at(-1)); for (const p of l.slice(1, -1)) assert.ok(!corners.includes(p.join()), 'a corner inside an edge'); });
+    branched += [...nbs.values()].filter((s) => s.size > 2).length; closed += g.edgeClosed.filter(Boolean).length;
+  }
+  assert.ok(branched > 500 && closed > 50, `${branched} branched points, ${closed} closed edges`);
+});
+test('a through-hole whose rims differ by 0.4% in radius and in place is one, whatever steps of the pairing\'s key they fall in; and a tree\'s first split is many steps (lever 49)', async () => {
+  // (a washer, its top moved and widened: the key's radius steps by 1 %, its cells at the rims' middle)
+  for (let k = 0; k < 24; k++) {
+    const r = 2 * 1.0013 ** k, s = k % 2 ? 1 : -1;
+    const faces = washer(r, 3 * r, 2, 64).map((f) => f.map((t) => t.map(([x, y, z]) => (z > 1 ? [x * 1.004 + s * 0.004 * r, y * 1.004 - s * 0.004 * r, z] : [x, y, z]))));
+    const h = holesOf(bodyGeometry(model([{ name: 'w', faces }]), 0));
+    assert.deepEqual(h.map((x) => x.rims), [2], `radius ${r.toFixed(4)}`);
+  }
+  const { bvhSteps } = await import('../js/raycast.js');
+  const m = model([{ name: 'big', faces: washer(10, 20, 1.6, 26000) }]), nt = m.index.length / 3, steps = bvhSteps(m.position, m.index, 0, nt);
+  let n = 0, r;
+  while (!(r = steps.next()).done && !r.value) { n++; if (n > 5000) break; }
+  // (centroids, then the boxes: 11 steps each at 20,000 a step; with a split one step it is 137)
+  assert.ok(n > 180, `${n} steps for ${nt} triangles`);
+  assert.deepEqual([...r.value.tris].sort((a, b) => a - b), Array.from({ length: nt }, (_, i) => i), 'each triangle in the tree once');
+});
 // (lever 44) Face to face snaps to nothing, but a huge body under the pointer is readied before a click
 await test('Face to face readies a huge body the pointer is on, so a later click takes its face (lever 44)', async () => {
   const { meas, toScreen, told } = await measureAt([{ name: 'panel', faces: washer(10, 20, 1.6, 26000) }]);

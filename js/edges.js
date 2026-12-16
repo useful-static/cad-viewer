@@ -81,7 +81,7 @@ export function silhouetteInstances(mesh, sil, silN) {
 
 const NORMAL_EPS = 1e-4;
 
-const pow2 = (n) => { let s = 16; while (s < n) s *= 2; return s; };
+export const pow2 = (n) => { let s = 16; while (s < n) s *= 2; return s; };
 
 // A typed list that grows by doubling: the edges and silhouettes collect here, not in a plain array,
 // which V8 cannot grow past about 112.8 M entries (a 9.9 M-triangle PLY's 14 M silhouette
@@ -356,7 +356,7 @@ function materialVolume(pos, index, t0, nt, shell, shellOpen, shellBranched, clo
 }
 
 // a 32-bit finishing mix (MurmurHash3's)
-const mix32 = (v) => { v ^= v >>> 16; v = Math.imul(v, 0x85ebca6b); v ^= v >>> 13; v = Math.imul(v, 0xc2b2ae35); return v ^ (v >>> 16); };
+export const mix32 = (v) => { v ^= v >>> 16; v = Math.imul(v, 0x85ebca6b); v ^= v >>> 13; v = Math.imul(v, 0xc2b2ae35); return v ^ (v >>> 16); };
 
 // weld: each vertex of a body (v0, nv; bits: the positions' float32 bits) -> the first vertex of
 // the body with the same bits (-0 and +0 are one position)

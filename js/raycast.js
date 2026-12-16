@@ -70,11 +70,11 @@ export function windsAgainstNormals(P, N, a, b, c) {
   return (uy * vz - uz * vy) * sx + (uz * vx - ux * vz) * sy + (ux * vy - uy * vx) * sz < 0;
 }
 
-// slab test: the entry t of a box, or Infinity
-function hitBox(lo, hi, o, inv, tmax) {
+// slab test: the entry t of box n of B (lowest then highest corner, 6 numbers each), or Infinity
+function hitBox(B, n, o, inv, tmax) {
   let t0 = 0, t1 = tmax;
   for (let k = 0; k < 3; k++) {
-    let a = (lo[k] - o[k]) * inv[k], b = (hi[k] - o[k]) * inv[k];
+    let a = (B[6 * n + k] - o[k]) * inv[k], b = (B[6 * n + 3 + k] - o[k]) * inv[k];
     if (a > b) { const s = a; a = b; b = s; }
     if (a > t0) t0 = a;
     if (b < t1) t1 = b;
@@ -91,75 +91,94 @@ function buildBvh(P, I, t0, nt) {
 }
 // The same tree, in steps of about STEP_WORK triangles' work, so a caller with a time budget can
 // stop between them (a body's tree built whole held the page at Measure's first aim: R153-2)
+// -> { box, from, to, right, tris }: node n's box (6 numbers), its triangles tris[from[n]..to[n]),
+// its right child (its left is n + 1), 0 for a leaf
+// (typed, and the centroids moved with their triangles, so each pass reads memory in order: an object
+// and two arrays a node, and the centroids looked up through the order, were half of it -- lever 49)
 const STEP_WORK = 20000;
 export function* bvhSteps(P, I, t0, nt) {
   const tris = new Uint32Array(nt);
-  const cen = new Float32Array(nt * 3);
+  const cx = new Float32Array(nt), cy = new Float32Array(nt), cz = new Float32Array(nt);
   for (let i = 0; i < nt; i++) {
-    const t = t0 + i;
+    const t = t0 + i, a = I[3 * t] * 3, b = I[3 * t + 1] * 3, c = I[3 * t + 2] * 3;
     tris[i] = t;
-    for (let k = 0; k < 3; k++) cen[3 * i + k] = (P[I[3 * t] * 3 + k] + P[I[3 * t + 1] * 3 + k] + P[I[3 * t + 2] * 3 + k]) / 3;
+    cx[i] = (P[a] + P[b] + P[c]) / 3; cy[i] = (P[a + 1] + P[b + 1] + P[c + 1]) / 3; cz[i] = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
     if (!((i + 1) % STEP_WORK)) yield;
   }
-  const order = new Uint32Array(nt);
-  for (let i = 0; i < nt; i++) order[i] = i;
-  // order[s..e) partitioned in place about its k-th centroid on axis ax (quickselect): the median
-  // split a sort found, in linear time -- the sort at every node built the rack's 846k-triangle frame
-  // in 2.3 s on the page's thread (R151-1)
-  const select = (s, e, k, ax) => {
-    let lo = s, hi = e - 1;
-    while (hi > lo) {
-      const pv = cen[3 * order[(lo + hi) >> 1] + ax];
-      let i = lo, j = hi;
-      while (i <= j) {
-        while (cen[3 * order[i] + ax] < pv) i++;
-        while (cen[3 * order[j] + ax] > pv) j--;
-        if (i <= j) { const t = order[i]; order[i] = order[j]; order[j] = t; i++; j--; }
+  // the triangles s..e partitioned in place about the k-th centroid on an axis, its centroids c, the
+  // other axes' d and g (quickselect): the median split a sort found, in linear time -- the sort at
+  // every node built the rack's 846k-triangle frame in 2.3 s on the page's thread (R151-1)
+  // (select makes the passes over lo..hi; a split of many triangles stops between them, and the loops
+  // are functions of their own: the first split, one step, held the page 0.19 s -- lever 49)
+  let lo = 0, hi = 0;
+  const pass = (k, c, d, g) => {
+    const pv = c[(lo + hi) >> 1];
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (c[i] < pv) i++;
+      while (c[j] > pv) j--;
+      if (i <= j) {
+        const t = tris[i], u = c[i], v = d[i], w = g[i];
+        tris[i] = tris[j]; c[i] = c[j]; d[i] = d[j]; g[i] = g[j];
+        tris[j] = t; c[j] = u; d[j] = v; g[j] = w;
+        i++; j--;
       }
-      if (k <= j) hi = j; else if (k >= i) lo = i; else break;
     }
+    if (k <= j) hi = j; else if (k >= i) lo = i; else lo = hi;
   };
-  const nodes = [];
-  const box = (s, e) => {
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  // the box so far (b) grown by the centroids s..e
+  const b = new Float64Array(6);
+  const grow = (s, e) => {
+    let x0 = b[0], y0 = b[1], z0 = b[2], x1 = b[3], y1 = b[4], z1 = b[5];
     for (let i = s; i < e; i++) {
-      const t = tris[order[i]];
-      for (let j = 0; j < 3; j++) {
-        const v = I[3 * t + j] * 3;
-        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[v + k]); hi[k] = Math.max(hi[k], P[v + k]); }
-      }
+      const x = cx[i], y = cy[i], z = cz[i];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    return [lo, hi];
+    b[0] = x0; b[1] = y0; b[2] = z0; b[3] = x1; b[4] = y1; b[5] = z1;
   };
-  // (a parent's box the union of its children's: R151-1) tasks: [s, e, parent, side] makes a node,
-  // [-1, idx] closes one -- the recursion's order, with a place to stop
-  const tasks = [[0, nt, -1, 0]];
-  let work = 0;
-  while (tasks.length) {
-    const tk = tasks.pop();
-    if (tk[0] < 0) {
-      const n = nodes[tk[1]], a = nodes[n.l], b = nodes[n.r];
-      n.lo = [0, 1, 2].map((k) => Math.min(a.lo[k], b.lo[k]));
-      n.hi = [0, 1, 2].map((k) => Math.max(a.hi[k], b.hi[k]));
-      continue;
+  // the same by the corners of the triangles s..e
+  const growCorners = (s, e) => {
+    let x0 = b[0], y0 = b[1], z0 = b[2], x1 = b[3], y1 = b[4], z1 = b[5];
+    for (let i = s; i < e; i++) for (let j = 0; j < 3; j++) {
+      const v = I[3 * tris[i] + j] * 3, x = P[v], y = P[v + 1], z = P[v + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    const [s, e, parent, side] = tk;
-    const n = { lo: null, hi: null, s, e, l: -1, r: -1 };
-    const idx = nodes.length;
-    nodes.push(n);
-    if (parent >= 0) { if (side) nodes[parent].r = idx; else nodes[parent].l = idx; }
+    b[0] = x0; b[1] = y0; b[2] = z0; b[3] = x1; b[4] = y1; b[5] = z1;
+  };
+  // (a leaf holds 4 triangles at least, but for a body of fewer: at most nt / 2 nodes)
+  const cap = (nt >> 1) + 1;
+  const box = new (P instanceof Float32Array ? Float32Array : Float64Array)(6 * cap);
+  const from = new Uint32Array(cap), to = new Uint32Array(cap), right = new Uint32Array(cap);
+  // tasks: s, e, and the node this is the right child of, or -1
+  const tasks = [0, nt, -1];
+  let work = 0, nn = 0;
+  while (tasks.length) {
+    const parent = tasks.pop(), e = tasks.pop(), s = tasks.pop(), n = nn++;
+    from[n] = s; to[n] = e;
+    if (parent >= 0) right[parent] = n;
     work += e - s;
-    if (e - s <= LEAF) { [n.lo, n.hi] = box(s, e); } else {
-      const cl = [Infinity, Infinity, Infinity], ch = [-Infinity, -Infinity, -Infinity];
-      for (let i = s; i < e; i++) for (let k = 0; k < 3; k++) { const v = cen[3 * order[i] + k]; if (v < cl[k]) cl[k] = v; if (v > ch[k]) ch[k] = v; }
-      const ax = ch[1] - cl[1] > ch[0] - cl[0] ? (ch[2] - cl[2] > ch[1] - cl[1] ? 2 : 1) : (ch[2] - cl[2] > ch[0] - cl[0] ? 2 : 0);
-      const mid = (s + e) >> 1;
-      select(s, e, mid, ax);
-      tasks.push([-1, idx], [mid, e, idx, 1], [s, mid, idx, 0]);
+    b[0] = b[1] = b[2] = Infinity; b[3] = b[4] = b[5] = -Infinity;
+    if (e - s <= LEAF) {
+      growCorners(s, e);
+      box.set(b, 6 * n);
+    } else {
+      for (let i = s; i < e; i += STEP_WORK) { grow(i, Math.min(e, i + STEP_WORK)); if (e - i > STEP_WORK) yield; }
+      const mid = (s + e) >> 1, x = b[3] - b[0], y = b[4] - b[1], z = b[5] - b[2];
+      const ax = y > x ? (z > y ? 2 : 1) : (z > x ? 2 : 0);
+      const c = ax === 2 ? cz : ax ? cy : cx, d = ax ? cx : cy, g = ax === 2 ? cy : cz;
+      lo = s; hi = e - 1;
+      while (hi > lo) { const big = hi - lo > STEP_WORK; pass(mid, c, d, g); if (big) yield; }
+      tasks.push(mid, e, n, s, mid, -1);
     }
     if (work >= STEP_WORK) { work = 0; yield; }
   }
-  return { nodes, tris: Uint32Array.from(order, (i) => tris[i]) };
+  // (a parent's box the union of its children's, which come after it: R151-1)
+  for (let n = nn - 1; n >= 0; n--) {
+    if (!right[n]) continue;
+    const o = 6 * n, a = o + 6, b = 6 * right[n];
+    for (let k = 0; k < 3; k++) { box[o + k] = Math.min(box[a + k], box[b + k]); box[o + 3 + k] = Math.max(box[a + 3 + k], box[b + 3 + k]); }
+  }
+  return { box, from, to, right, tris };
 }
 
 // Runs a step generator until it ends or the clock passes `deadline` -> { done, value }
@@ -195,14 +214,14 @@ export function makeCaster(model) {
       for (let t = t0; t < t0 + nt; t++) test(t);
     } else {
       if (!bvh.has(mi)) { jobs.delete(mi); bvh.set(mi, buildBvh(P, I, t0, nt)); }
-      const { nodes, tris } = bvh.get(mi);
+      const { box, from, to, right, tris } = bvh.get(mi);
       const inv = d.map((v) => (v !== 0 ? 1 / v : 1e30));
       const stack = [0];
       while (stack.length) {
-        const n = nodes[stack.pop()];
-        if (hitBox(n.lo, n.hi, o, inv, best) === Infinity) continue;
-        if (n.l < 0) for (let i = n.s; i < n.e; i++) test(tris[i]);
-        else stack.push(n.l, n.r);
+        const n = stack.pop();
+        if (hitBox(box, n, o, inv, best) === Infinity) continue;
+        if (!right[n]) for (let i = from[n]; i < to[n]; i++) test(tris[i]);
+        else stack.push(n + 1, right[n]);
       }
     }
     return bt >= 0 ? { t: best, tri: bt } : null;
