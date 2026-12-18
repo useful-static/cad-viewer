@@ -325,7 +325,7 @@ index 8daba788..76fba8ec 100644
  
  };
 diff --git a/src/BRepMesh/BRepMesh_CircleTool.cxx b/src/BRepMesh/BRepMesh_CircleTool.cxx
-index 67aa20ee..5efad3ae 100644
+index 67aa20ee..50760083 100644
 --- a/src/BRepMesh/BRepMesh_CircleTool.cxx
 +++ b/src/BRepMesh/BRepMesh_CircleTool.cxx
 @@ -21,6 +21,10 @@
@@ -339,7 +339,7 @@ index 67aa20ee..5efad3ae 100644
  //=======================================================================
  //function : BRepMesh_CircleTool
  //purpose  : 
-@@ -30,7 +34,11 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
+@@ -30,7 +34,14 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
  : myTolerance (Precision::PConfusion()),
    myAllocator (theAllocator),
    myCellFilter(10.0, theAllocator),
@@ -348,11 +348,14 @@ index 67aa20ee..5efad3ae 100644
 +  myCellSizeX (10.0),
 +  myCellSizeY (10.0),
 +  myHasBig (Standard_False),
-+  myBindCount (0)
++  myBindCount (0),
++  myHasFaceBox (Standard_False),
++  myDense (Standard_False),
++  myDenseX0 (0), myDenseY0 (0), myDenseNX (0), myDenseNY (0)
  {
  }
  
-@@ -44,7 +52,11 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
+@@ -44,7 +55,14 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
  : myTolerance (Precision::PConfusion()),
    myAllocator (theAllocator),
    myCellFilter(10.0, theAllocator),
@@ -361,11 +364,14 @@ index 67aa20ee..5efad3ae 100644
 +  myCellSizeX (10.0),
 +  myCellSizeY (10.0),
 +  myHasBig (Standard_False),
-+  myBindCount (0)
++  myBindCount (0),
++  myHasFaceBox (Standard_False),
++  myDense (Standard_False),
++  myDenseX0 (0), myDenseY0 (0), myDenseNX (0), myDenseNY (0)
  {
  }
  
-@@ -52,6 +64,33 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
+@@ -52,6 +70,33 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(
  //function : bind
  //purpose  : 
  //=======================================================================
@@ -399,7 +405,7 @@ index 67aa20ee..5efad3ae 100644
  void BRepMesh_CircleTool::bind(const Standard_Integer theIndex,
                                 const gp_XY&           theLocation,
                                 const Standard_Real    theRadius)
-@@ -67,8 +106,41 @@ void BRepMesh_CircleTool::bind(const Standard_Integer theIndex,
+@@ -67,8 +112,57 @@ void BRepMesh_CircleTool::bind(const Standard_Integer theIndex,
    gp_XY aMinPnt(aMinX, aMinY);
    gp_XY aMaxPnt(aMaxX, aMaxY);
  
@@ -435,14 +441,30 @@ index 67aa20ee..5efad3ae 100644
 +  }
 +  else
 +  {
-+    myCellFilter.Add(theIndex, aMinPnt, aMaxPnt);
++    if (myDense && aMaxCX >= aMinCX && aMaxCY >= aMinCY
++     && (aMinCX < myDenseX0 || aMaxCX >= myDenseX0 + myDenseNX
++      || aMinCY < myDenseY0 || aMaxCY >= myDenseY0 + myDenseNY))
++    {
++      spillDense(); // outside the face's cells: not expected, as bind clamps to the face box
++    }
++    if (myDense)
++    {
++      // the cells the filter would add it to (none when the range is empty)
++      for (int aCX = aMinCX; aCX <= aMaxCX; ++aCX)
++        for (int aCY = aMinCY; aCY <= aMaxCY; ++aCY)
++          myDenseCells[(size_t) (aCX - myDenseX0) * myDenseNY + (aCY - myDenseY0)].push_back (theIndex);
++    }
++    else
++    {
++      myCellFilter.Add(theIndex, aMinPnt, aMaxPnt);
++    }
 +  }
    mySelector.Bind(theIndex, aCirle);
 +  setDeleted (theIndex, false);
  }
  
  //=======================================================================
-@@ -163,7 +235,10 @@ void BRepMesh_CircleTool::Delete(const Standard_Integer theIndex)
+@@ -163,7 +257,10 @@ void BRepMesh_CircleTool::Delete(const Standard_Integer theIndex)
  {
    BRepMesh_Circle& aCircle = mySelector.Circle(theIndex);
    if(aCircle.Radius() > 0.)
@@ -453,11 +475,38 @@ index 67aa20ee..5efad3ae 100644
  }
  
  //=======================================================================
-@@ -174,7 +249,76 @@ IMeshData::ListOfInteger& BRepMesh_CircleTool::Select(const gp_XY& thePoint)
+@@ -173,8 +270,173 @@ void BRepMesh_CircleTool::Delete(const Standard_Integer theIndex)
+ IMeshData::ListOfInteger& BRepMesh_CircleTool::Select(const gp_XY& thePoint)
  {
    mySelector.SetPoint(thePoint);
-   myCellFilter.Inspect(thePoint, mySelector);
+-  myCellFilter.Inspect(thePoint, mySelector);
 -  return mySelector.GetShotCircles();
++  if (myDense)
++  {
++    const int aPX = cellIndex (thePoint.X(), myCellSizeX);
++    const int aPY = cellIndex (thePoint.Y(), myCellSizeY);
++    if (aPX >= myDenseX0 && aPX < myDenseX0 + myDenseNX && aPY >= myDenseY0 && aPY < myDenseY0 + myDenseNY)
++    {
++      std::vector<int>& aCell = myDenseCells[(size_t) (aPX - myDenseX0) * myDenseNY + (aPY - myDenseY0)];
++      Standard_Boolean isPurged = Standard_False;
++      for (size_t k = aCell.size(); k-- > 0; )
++      {
++        if (mySelector.Inspect (aCell[k]) == CellFilter_Purge)
++        {
++          aCell[k] = INT_MIN;
++          isPurged = Standard_True;
++        }
++      }
++      if (isPurged)
++      {
++        aCell.erase (std::remove (aCell.begin(), aCell.end(), INT_MIN), aCell.end());
++      }
++    }
++  }
++  else
++  {
++    myCellFilter.Inspect(thePoint, mySelector);
++  }
 +  IMeshData::ListOfInteger& aShot = mySelector.GetShotCircles();
 +  if (!myHasBig)
 +  {
@@ -528,17 +577,88 @@ index 67aa20ee..5efad3ae 100644
 +      aShot.Append (aAll[b++]);
 +  }
 +  return aShot;
++}
++
++//=======================================================================
++//function : initDense
++//purpose  : the dense grid over the face's cells, when small enough
++//=======================================================================
++void BRepMesh_CircleTool::initDense()
++{
++  myDense = Standard_False;
++  myDenseCells.clear();
++  if (!myHasFaceBox
++   || !std::isfinite (myFaceMin.X()) || !std::isfinite (myFaceMin.Y())
++   || !std::isfinite (myFaceMax.X()) || !std::isfinite (myFaceMax.Y())
++   || !(myCellSizeX > 0.) || !(myCellSizeY > 0.))
++  {
++    return;
++  }
++  const Standard_Real aVX0 = myFaceMin.X() / myCellSizeX, aVX1 = myFaceMax.X() / myCellSizeX;
++  const Standard_Real aVY0 = myFaceMin.Y() / myCellSizeY, aVY1 = myFaceMax.Y() / myCellSizeY;
++  if (!(Abs (aVX0) < 1.e9 && Abs (aVX1) < 1.e9 && Abs (aVY0) < 1.e9 && Abs (aVY1) < 1.e9))
++  {
++    return; // far from cellIndex's wrap-around
++  }
++  const int aX0 = cellIndex (myFaceMin.X(), myCellSizeX), aX1 = cellIndex (myFaceMax.X(), myCellSizeX);
++  const int aY0 = cellIndex (myFaceMin.Y(), myCellSizeY), aY1 = cellIndex (myFaceMax.Y(), myCellSizeY);
++  if (aX1 < aX0 || aY1 < aY0)
++  {
++    return;
++  }
++  const long long aNX = (long long) aX1 - aX0 + 1, aNY = (long long) aY1 - aY0 + 1;
++  if (aNX * aNY > THE_DENSE_MAX_CELLS)
++  {
++    return;
++  }
++  myDenseX0 = aX0;
++  myDenseY0 = aY0;
++  myDenseNX = (int) aNX;
++  myDenseNY = (int) aNY;
++  myDenseCells.resize ((size_t) (aNX * aNY));
++  myDense = Standard_True;
++}
++
++//=======================================================================
++//function : spillDense
++//purpose  : the grid's circles into the cell filter, each cell's oldest first
++//=======================================================================
++void BRepMesh_CircleTool::spillDense()
++{
++  if (!myDense)
++  {
++    return;
++  }
++  myDense = Standard_False;
++  // a point inside cell theCell (cellIndex truncates towards zero)
++  auto aCellPoint = [] (const int theCell, const Standard_Real theSize)
++  {
++    return theCell > 0 ? (theCell + 0.5) * theSize : theCell < 0 ? (theCell - 0.5) * theSize : 0.;
++  };
++  for (int i = 0; i < myDenseNX; ++i)
++  {
++    for (int j = 0; j < myDenseNY; ++j)
++    {
++      const std::vector<int>& aCell = myDenseCells[(size_t) i * myDenseNY + j];
++      if (aCell.empty())
++        continue;
++      const gp_XY aPnt (aCellPoint (myDenseX0 + i, myCellSizeX), aCellPoint (myDenseY0 + j, myCellSizeY));
++      for (const int anIndex : aCell)
++        myCellFilter.Add (anIndex, aPnt);
++    }
++  }
++  myDenseCells.clear();
  }
  
  //=======================================================================
-@@ -185,4 +329,5 @@ void BRepMesh_CircleTool::MocBind(const Standard_Integer theIndex)
+@@ -185,4 +447,5 @@ void BRepMesh_CircleTool::MocBind(const Standard_Integer theIndex)
  {
    BRepMesh_Circle aNullCir(gp::Origin2d().Coord(), -1.);
    mySelector.Bind(theIndex, aNullCir);
 +  setDeleted (theIndex, true);
  }
 diff --git a/src/BRepMesh/BRepMesh_CircleTool.hxx b/src/BRepMesh/BRepMesh_CircleTool.hxx
-index 7a307bef..f8ced47e 100644
+index 7a307bef..31f62f7c 100644
 --- a/src/BRepMesh/BRepMesh_CircleTool.hxx
 +++ b/src/BRepMesh/BRepMesh_CircleTool.hxx
 @@ -14,6 +14,9 @@
@@ -551,26 +671,39 @@ index 7a307bef..f8ced47e 100644
  #include <Standard.hxx>
  #include <Standard_DefineAlloc.hxx>
  #include <Standard_Macro.hxx>
-@@ -60,6 +63,8 @@ public:
+@@ -60,6 +63,9 @@ public:
    void SetCellSize(const Standard_Real theSize)
    {
      myCellFilter.Reset(theSize, myAllocator);
 +    myCellSizeX = myCellSizeY = theSize;
 +    clearBig();
++    initDense();
    }
  
    //! Sets new size for cell filter.
-@@ -71,6 +76,9 @@ public:
+@@ -71,6 +77,10 @@ public:
      Standard_Real aCellSizeC[2] = { theSizeX, theSizeY };
      NCollection_Array1<Standard_Real> aCellSize(aCellSizeC[0], 1, 2);
      myCellFilter.Reset(aCellSize, myAllocator);
 +    myCellSizeX = theSizeX;
 +    myCellSizeY = theSizeY;
 +    clearBig();
++    initDense();
    }
  
    //! Sets limits of inspection area.
-@@ -151,6 +159,43 @@ private:
+@@ -79,8 +89,10 @@ public:
+   void SetMinMaxSize(const gp_XY& theMin,
+                      const gp_XY& theMax)
+   {
++    spillDense();
+     myFaceMin = theMin;
+     myFaceMax = theMax;
++    myHasFaceBox = Standard_True;
+   }
+ 
+   //! Returns true if cell filter contains no circle.
+@@ -151,6 +163,56 @@ private:
    BRepMesh_CircleInspector          mySelector;
    gp_XY                             myFaceMax;
    gp_XY                             myFaceMin;
@@ -589,6 +722,19 @@ index 7a307bef..f8ced47e 100644
 +  std::vector<char>                    myIsDeleted;  //!< per circle index: whether its radius is negative
 +  NCollection_Vector<Standard_Integer> myBindOrder;  //!< per circle index: when it was bound
 +  Standard_Integer                     myBindCount;
++
++  //! The cell filter as a dense grid over the face's cells (the cells of myFaceMin to
++  //! myFaceMax, where bind clamps every circle's box): each cell's circles oldest first,
++  //! read from the back. Used when the face's cells number at most THE_DENSE_MAX_CELLS.
++  static const long long THE_DENSE_MAX_CELLS = 1LL << 20;
++  Standard_Boolean                     myHasFaceBox;
++  Standard_Boolean                     myDense;
++  int                                  myDenseX0, myDenseY0, myDenseNX, myDenseNY;
++  std::vector<std::vector<int> >       myDenseCells;
++  //! Sets the grid up for the current face box and cell size (or not, when too large).
++  Standard_EXPORT void initDense();
++  //! Moves the grid's circles into the cell filter, in their order, and stops using it.
++  Standard_EXPORT void spillDense();
 +
 +  //! Coarse grids over the big circles: level L (1..7) has cells 8^L fine
 +  //! cells wide, keyed by the packed cell coordinates; each holds its circles
@@ -668,13 +814,64 @@ index e2bb8fed..080c1489 100644
    compute( theVertexIndices );
  }
 diff --git a/src/BRepMesh/BRepMesh_FaceChecker.cxx b/src/BRepMesh/BRepMesh_FaceChecker.cxx
-index b78238d6..a0852a44 100644
+index b78238d6..6097d79f 100644
 --- a/src/BRepMesh/BRepMesh_FaceChecker.cxx
 +++ b/src/BRepMesh/BRepMesh_FaceChecker.cxx
-@@ -268,11 +268,32 @@ void BRepMesh_FaceChecker::perform(const Standard_Integer theWireIndex) const
+@@ -215,7 +215,8 @@ BRepMesh_FaceChecker::BRepMesh_FaceChecker(
+   const IMeshData::IFaceHandle& theFace,
+   const IMeshTools_Parameters&  theParameters)
+   : myDFace(theFace),
+-    myParameters(theParameters)
++    myParameters(theParameters),
++  myHasGrid (Standard_False)
+ {
+ }
+ 
+@@ -227,6 +228,22 @@ BRepMesh_FaceChecker::~BRepMesh_FaceChecker()
+ {
+ }
+ 
++#include <algorithm>
++#include <cmath>
++
++namespace
++{
++  int gridCell (const Standard_Real theCoord, const Standard_Real theOrigin, const Standard_Real theSize, const int theN)
++  {
++    const Standard_Real aCell = std::floor ((theCoord - theOrigin) / theSize);
++    if (!(aCell > 0.))
++    {
++      return 0; // below the grid, or not a number
++    }
++    return aCell >= (Standard_Real) (theN - 1) ? theN - 1 : (int) aCell;
++  }
++}
++
+ //=======================================================================
+ //function : Perform
+ //purpose  : 
+@@ -235,12 +252,16 @@ Standard_Boolean BRepMesh_FaceChecker::Perform()
+ {
+   myIntersectingEdges = new IMeshData::MapOfIEdgePtr;
+   collectSegments();
++  buildWireGrid();
+ 
+   OSD_Parallel::For(0, myDFace->WiresNb(), *this, !isParallel());
+   collectResult();
+ 
+   myWiresBndBoxTree.Nullify();
+   myWiresSegments.Nullify();
++  myHasGrid = Standard_False;
++  myGridCells.clear();
++  myGridAlways.clear();
+   myWiresIntersectingEdges.Nullify();
+   return myIntersectingEdges->IsEmpty();
+ }
+@@ -268,11 +289,63 @@ void BRepMesh_FaceChecker::perform(const Standard_Integer theWireIndex) const
  
    // TODO: Tolerance is set to twice value of face deflection in order to fit regressions.
    BndBox2dTreeSelector aSelector(2 * myDFace->GetDeflection());
+-  for (Standard_Integer aWireIt = theWireIndex; aWireIt < myDFace->WiresNb(); ++aWireIt)
 +
 +  // The box of this whole wire, built like each segment's box in the selector
 +  // (both end points, enlarged by Precision::Confusion()), so it contains every
@@ -685,14 +882,45 @@ index b78238d6..a0852a44 100644
 +  // seconds on a face with thousands of holes). The result is the same.
 +  Bnd_Box2d aWireBox1;
 +  for (Standard_Integer aSegmentIt = 0; aSegmentIt < aSegments1->Size(); ++aSegmentIt)
-+  {
+   {
 +    aWireBox1.Add(*aSegments1->Value(aSegmentIt).Point1);
 +    aWireBox1.Add(*aSegments1->Value(aSegmentIt).Point2);
 +  }
 +  aWireBox1.Enlarge(Precision::Confusion());
 +
-   for (Standard_Integer aWireIt = theWireIndex; aWireIt < myDFace->WiresNb(); ++aWireIt)
-   {
++  // With the grid: the later wires whose root box can overlap this wire's box, in wire
++  // order (each still given the test below); without it, every later wire.
++  std::vector<int> aCandidates;
++  Standard_Boolean isAll = !myHasGrid;
++  if (myHasGrid && !aWireBox1.IsVoid())
++  {
++    Standard_Real aQX0, aQY0, aQX1, aQY1;
++    aWireBox1.Get (aQX0, aQY0, aQX1, aQY1);
++    // Bnd_Box2d::IsOut compares the other box with these bounds (its own, with its gap)
++    if (!(aQX0 <= aQX1 && aQY0 <= aQY1))
++    {
++      isAll = Standard_True; // not finite: every later wire, as before
++    }
++    else
++    {
++      const int aCX0 = gridCell (aQX0, myGridX0, myGridSX, myGridNX), aCX1 = gridCell (aQX1, myGridX0, myGridSX, myGridNX);
++      const int aCY0 = gridCell (aQY0, myGridY0, myGridSY, myGridNY), aCY1 = gridCell (aQY1, myGridY0, myGridSY, myGridNY);
++      for (int aCX = aCX0; aCX <= aCX1; ++aCX)
++        for (int aCY = aCY0; aCY <= aCY1; ++aCY)
++          for (const int aW : myGridCells[(size_t) aCX * myGridNY + aCY])
++            if (aW >= theWireIndex)
++              aCandidates.push_back (aW);
++      for (const int aW : myGridAlways)
++        if (aW >= theWireIndex)
++          aCandidates.push_back (aW);
++      std::sort (aCandidates.begin(), aCandidates.end());
++      aCandidates.erase (std::unique (aCandidates.begin(), aCandidates.end()), aCandidates.end());
++    }
++  }
++  const Standard_Integer aNbVisit = isAll ? myDFace->WiresNb() - theWireIndex : (Standard_Integer) aCandidates.size();
++  for (Standard_Integer aVisitIt = 0; aVisitIt < aNbVisit; ++aVisitIt)
++  {
++    const Standard_Integer aWireIt = isAll ? theWireIndex + aVisitIt : aCandidates[aVisitIt];
      const Handle(IMeshData::BndBox2dTree)& aBndBoxTree2 = myWiresBndBoxTree->Value(aWireIt);
      const Handle(Segments)&                aSegments2 = myWiresSegments->Value(aWireIt);
  
@@ -704,6 +932,155 @@ index b78238d6..a0852a44 100644
      aSelector.SetSegments(aSegments2);
      for (Standard_Integer aSegmentIt = 0; aSegmentIt < aSegments1->Size(); ++aSegmentIt)
      {
+@@ -298,6 +371,108 @@ void BRepMesh_FaceChecker::perform(const Standard_Integer theWireIndex) const
+   }
+ }
+ 
++//=======================================================================
++//function : buildWireGrid
++//purpose  : a grid over the wires' tree root boxes, for a face of many wires
++//=======================================================================
++void BRepMesh_FaceChecker::buildWireGrid()
++{
++  myHasGrid = Standard_False;
++  myGridCells.clear();
++  myGridAlways.clear();
++  const Standard_Integer aNbWires = myDFace->WiresNb();
++  if (aNbWires < 64)
++  {
++    return;
++  }
++
++  // each wire's root box as Get gives it (with its gap); open, void or not finite: always
++  std::vector<Standard_Real> aBoxes (4 * (size_t) aNbWires, 0.);
++  std::vector<char> aKind (aNbWires, 0); // 0 none (empty tree), 1 in the grid, 2 always
++  Standard_Real aX0 = 0., aY0 = 0., aX1 = 0., aY1 = 0.;
++  Standard_Boolean isFirst = Standard_True;
++  Standard_Integer aNbGrid = 0;
++  for (Standard_Integer aWireIt = 0; aWireIt < aNbWires; ++aWireIt)
++  {
++    const Handle(IMeshData::BndBox2dTree)& aTree = myWiresBndBoxTree->Value(aWireIt);
++    if (aTree.IsNull() || aTree->IsEmpty())
++    {
++      continue;
++    }
++    const Bnd_Box2d& aBox = aTree->Root().Bnd();
++    if (aBox.IsVoid())
++    {
++      continue; // IsOut of a void box is true: never visited
++    }
++    Standard_Real* aB = &aBoxes[4 * (size_t) aWireIt];
++    if (aBox.IsWhole() || aBox.IsOpenXmin() || aBox.IsOpenXmax() || aBox.IsOpenYmin() || aBox.IsOpenYmax())
++    {
++      aKind[aWireIt] = 2;
++      continue;
++    }
++    aBox.Get (aB[0], aB[1], aB[2], aB[3]);
++    if (!(aB[0] <= aB[2] && aB[1] <= aB[3]) || !std::isfinite (aB[0]) || !std::isfinite (aB[1])
++     || !std::isfinite (aB[2]) || !std::isfinite (aB[3]))
++    {
++      aKind[aWireIt] = 2;
++      continue;
++    }
++    aKind[aWireIt] = 1;
++    ++aNbGrid;
++    if (isFirst)
++    {
++      aX0 = aB[0]; aY0 = aB[1]; aX1 = aB[2]; aY1 = aB[3];
++      isFirst = Standard_False;
++    }
++    else
++    {
++      aX0 = Min (aX0, aB[0]); aY0 = Min (aY0, aB[1]); aX1 = Max (aX1, aB[2]); aY1 = Max (aY1, aB[3]);
++    }
++  }
++  if (aNbGrid == 0)
++  {
++    return;
++  }
++
++  const int aN = Max (1, Min (1024, (int) std::ceil (std::sqrt ((Standard_Real) aNbGrid))));
++  myGridX0 = aX0;
++  myGridY0 = aY0;
++  myGridNX = (aX1 > aX0) ? aN : 1;
++  myGridNY = (aY1 > aY0) ? aN : 1;
++  myGridSX = (aX1 > aX0) ? (aX1 - aX0) / myGridNX : 1.;
++  myGridSY = (aY1 > aY0) ? (aY1 - aY0) / myGridNY : 1.;
++  if (!(myGridSX > 0.) || !(myGridSY > 0.) || !std::isfinite (myGridSX) || !std::isfinite (myGridSY))
++  {
++    return;
++  }
++  myGridCells.assign ((size_t) myGridNX * myGridNY, std::vector<int>());
++  const int aMaxCells = 64;
++  for (Standard_Integer aWireIt = 0; aWireIt < aNbWires; ++aWireIt)
++  {
++    if (aKind[aWireIt] == 2)
++    {
++      myGridAlways.push_back (aWireIt);
++      continue;
++    }
++    if (aKind[aWireIt] != 1)
++    {
++      continue;
++    }
++    const Standard_Real* aB = &aBoxes[4 * (size_t) aWireIt];
++    const int aCX0 = gridCell (aB[0], myGridX0, myGridSX, myGridNX), aCX1 = gridCell (aB[2], myGridX0, myGridSX, myGridNX);
++    const int aCY0 = gridCell (aB[1], myGridY0, myGridSY, myGridNY), aCY1 = gridCell (aB[3], myGridY0, myGridSY, myGridNY);
++    if ((aCX1 - aCX0 + 1) * (aCY1 - aCY0 + 1) > aMaxCells)
++    {
++      myGridAlways.push_back (aWireIt);
++      continue;
++    }
++    for (int aCX = aCX0; aCX <= aCX1; ++aCX)
++      for (int aCY = aCY0; aCY <= aCY1; ++aCY)
++        myGridCells[(size_t) aCX * myGridNY + aCY].push_back (aWireIt);
++  }
++  myHasGrid = Standard_True;
++}
++
+ //=======================================================================
+ //function : collectResult
+ //purpose  : 
+diff --git a/src/BRepMesh/BRepMesh_FaceChecker.hxx b/src/BRepMesh/BRepMesh_FaceChecker.hxx
+index 17a0c3fe..ac233c3c 100644
+--- a/src/BRepMesh/BRepMesh_FaceChecker.hxx
++++ b/src/BRepMesh/BRepMesh_FaceChecker.hxx
+@@ -22,6 +22,8 @@
+ #include <Standard_Type.hxx>
+ #include <NCollection_Shared.hxx>
+ 
++#include <vector>
++
+ //! Auxiliary class checking wires of target face for self-intersections.
+ //! Explodes wires of discrete face on sets of segments using tessellation 
+ //! data stored in model. Each segment is then checked for intersection with
+@@ -102,6 +104,9 @@ private:
+   //! Checks wire with the given index for intersection with others.
+   void perform(const Standard_Integer theWireIndex) const;
+ 
++  //! Builds the grid over the wires' tree root boxes (faces of many wires).
++  void buildWireGrid();
++
+ private:
+ 
+   BRepMesh_FaceChecker (const BRepMesh_FaceChecker& theOther);
+@@ -118,6 +123,16 @@ private:
+   Handle(ArrayOfMapOfIEdgePtr)      myWiresIntersectingEdges;
+   Handle(IMeshData::MapOfIEdgePtr)  myIntersectingEdges;
+ 
++  //! A grid over the wires' tree root boxes, built for a face of many wires: a wire is
++  //! in every cell its root box (as Bnd_Box2d::Get gives it) covers, or in myGridAlways
++  //! when that box is open, not finite or covers many cells. A wire with an empty tree
++  //! is in neither (perform skips it).
++  Standard_Boolean                  myHasGrid;
++  Standard_Real                     myGridX0, myGridY0, myGridSX, myGridSY;
++  int                               myGridNX, myGridNY;
++  std::vector<std::vector<int> >    myGridCells;
++  std::vector<int>                  myGridAlways;
++
+ };
+ 
+ #endif
 diff --git a/src/IFSelect/IFSelect_WorkSession.cxx b/src/IFSelect/IFSelect_WorkSession.cxx
 index 85998aeb..8b898cba 100644
 --- a/src/IFSelect/IFSelect_WorkSession.cxx
