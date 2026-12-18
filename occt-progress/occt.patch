@@ -772,6 +772,144 @@ index 0b52effc..2eefbea1 100644
    }
  
    // Lists
+diff --git a/src/Interface/Interface_FileReaderData.cxx b/src/Interface/Interface_FileReaderData.cxx
+index e7558a87..6473a40a 100644
+--- a/src/Interface/Interface_FileReaderData.cxx
++++ b/src/Interface/Interface_FileReaderData.cxx
+@@ -119,6 +119,11 @@ Interface_FileReaderData::Interface_FileReaderData (const Standard_Integer nbr,
+     const Interface_FileParameter& Interface_FileReaderData::Param
+   (const Standard_Integer num, const Standard_Integer nump) const
+ {
++#ifdef __EMSCRIPTEN_PTHREADS__
++  // the multi-core build reads records on several threads at once (Interface_FileReaderTool::LoadModel):
++  // no one-record cursor shared between them, the record's first parameter is one array read
++  return theparams->Param(thenumpar(num-1)+nump);
++#endif
+   if (thefic != thenum0) return theparams->Param(thenumpar(num-1)+nump);
+   if (thenm0 != num) {  thenp0 = thenumpar(num-1);  thenm0 = num;  }
+   return theparams->Param (thenp0+nump);
+@@ -127,6 +132,9 @@ Interface_FileReaderData::Interface_FileReaderData (const Standard_Integer nbr,
+     Interface_FileParameter& Interface_FileReaderData::ChangeParam
+   (const Standard_Integer num, const Standard_Integer nump)
+ {
++#ifdef __EMSCRIPTEN_PTHREADS__
++  return theparams->ChangeParam(thenumpar(num-1)+nump);
++#endif
+   if (thefic != thenum0) return theparams->ChangeParam(thenumpar(num-1)+nump);
+   if (thenm0 != num) {  thenp0 = thenumpar(num-1);  thenm0 = num;  }
+   return theparams->ChangeParam (thenp0+nump);
+diff --git a/src/Interface/Interface_FileReaderTool.cxx b/src/Interface/Interface_FileReaderTool.cxx
+index 1351fd6f..90673a67 100644
+--- a/src/Interface/Interface_FileReaderTool.cxx
++++ b/src/Interface/Interface_FileReaderTool.cxx
+@@ -48,6 +48,13 @@
+ #include <Message_Msg.hxx>
+ // To use TCollectionHAsciiString
+ #include <TCollection_HAsciiString.hxx>
++#ifdef __EMSCRIPTEN_PTHREADS__
++#include <OSD_Parallel.hxx>
++#include <OSD_ThreadPool.hxx>
++#include <algorithm>
++#include <atomic>
++#include <vector>
++#endif
+ 
+ // Failure pour recuperer erreur en lecture fichier,
+ // TypeMismatch pour message d erreur circonstancie (cas particulier important)
+@@ -351,6 +358,93 @@ void Interface_FileReaderTool::LoadModel
+   Standard_Integer num, num0 = thereader->FindNextRecord(0);
+   num = num0;
+ 
++#ifdef __EMSCRIPTEN_PTHREADS__
++  // The multi-core build: each entity filled from its record on the converter's threads (an entity's
++  // reading writes only that entity, and reads the records and the bound entities), then the entities
++  // taken in the file's order as LoadedEntity takes each. A reading that traces, a null entity or an
++  // exception leaves it to the loop below, as before.
++  if (num > 0 && thetrace < 2)
++  {
++    std::vector<Standard_Integer> aNums;
++    for (Standard_Integer n = num; n > 0; n = thereader->FindNextRecord (n))
++      aNums.push_back (n);
++    const int aN = (int) aNums.size();
++    std::vector<Handle(Standard_Transient)> anEnts (aN);
++    std::vector<Handle(Interface_Check)> aChecks (aN);
++    std::vector<Handle(Interface_ReportEntity)> aReps (aN);
++    Standard_Boolean isNull = Standard_False;
++    for (int i = 0; i < aN && !isNull; i++)
++    {
++      anEnts[i] = thereader->BoundEntity (aNums[i]);
++      if (anEnts[i].IsNull())
++      {
++        isNull = Standard_True;
++        break;
++      }
++      aChecks[i] = new Interface_Check (anEnts[i]);
++      if (thenbrep0 > 0)
++      {
++        aReps[i] = Handle(Interface_ReportEntity)::DownCast (thereports->Value (aNums[i]));
++        if (!aReps[i].IsNull())
++          aChecks[i] = aReps[i]->Check();
++      }
++    }
++    if (!isNull && aN >= 1024)
++    {
++      OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
++      std::atomic<int> aThrown (0);
++      OSD_Parallel::For (0, aN, [&] (const int i)
++      {
++        try
++        {
++          AnalyseRecord (aNums[i], anEnts[i], aChecks[i]);
++        }
++        catch (...)
++        {
++          aThrown = 1;
++        }
++      });
++      if (aThrown == 0)
++      {
++        for (int i = 0; i < aN; i++)
++        {
++          // LoadedEntity, from the entity's addition on
++          const Standard_Integer aNum = aNums[i];
++          const Handle(Standard_Transient)& anent = anEnts[i];
++          Handle(Interface_Check) ach = aChecks[i];
++          Handle(Interface_ReportEntity) rep = aReps[i];
++          Standard_Integer irep = rep.IsNull() ? 0 : aNum;
++          themodel->AddEntity (anent);
++          Standard_Integer nbf = ach->NbFails();
++          Standard_Integer nbw = ach->NbWarnings();
++          if (nbf + nbw > 0)
++          {
++            themodel->NbEntities();
++            rep = new Interface_ReportEntity (ach, anent);
++            if (irep == 0)
++            {
++              if (thereports.IsNull())
++                thereports = new TColStd_HArray1OfTransient (1, thereader->NbRecords());
++              irep = aNum;
++              thenbreps ++;
++            }
++            thereports->SetValue (irep, rep);
++          }
++          if (thereader->IsErrorLoad())
++            nbf = (thereader->ResetErrorLoad() ? 1 : 0);
++          if (nbf > 0)
++          {
++            Handle(Standard_Transient) undef = UnknownEntity();
++            AnalyseRecord (aNum, undef, ach);
++            rep->SetContent (undef);
++          }
++        }
++        num = 0; // nothing left for the loop below
++      }
++    }
++  }
++#endif
++
+   while (num > 0) {
+     Standard_Integer ierr = 0;  // erreur sur analyse d une entite
+     Handle(Standard_Transient) anent;
 diff --git a/src/Interface/Interface_Graph.cxx b/src/Interface/Interface_Graph.cxx
 index c1debc0b..783af01d 100644
 --- a/src/Interface/Interface_Graph.cxx
@@ -906,6 +1044,265 @@ index f2cf9935..b0e9b5f8 100644
  
  
  //
+diff --git a/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnots.cxx b/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnots.cxx
+index 0a64fd3d..e29bcbbc 100644
+--- a/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnots.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnots.cxx
+@@ -127,7 +127,7 @@ void RWStepGeom_RWBSplineCurveWithKnots::ReadStep
+ 	  aKnotMultiplicities = new TColStd_HArray1OfInteger (1, nb7);
+ 	  for (Standard_Integer i7 = 1; i7 <= nb7; i7 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat7 =` not needed
+-	    if (data->ReadInteger (nsub7,i7,"knot_multiplicities",ach,aKnotMultiplicitiesItem))
++	    if (!data->ReadInteger (nsub7,i7,"knot_multiplicities",ach,aKnotMultiplicitiesItem)) aKnotMultiplicitiesItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aKnotMultiplicities->SetValue(i7,aKnotMultiplicitiesItem);
+ 	  }
+ 	}
+@@ -142,7 +142,7 @@ void RWStepGeom_RWBSplineCurveWithKnots::ReadStep
+ 	  aKnots = new TColStd_HArray1OfReal (1, nb8);
+ 	  for (Standard_Integer i8 = 1; i8 <= nb8; i8 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat8 =` not needed
+-	    if (data->ReadReal (nsub8,i8,"knots",ach,aKnotsItem))
++	    if (!data->ReadReal (nsub8,i8,"knots",ach,aKnotsItem)) aKnotsItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aKnots->SetValue(i8,aKnotsItem);
+ 	  }
+ 	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnotsAndRationalBSplineCurve.cxx b/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnotsAndRationalBSplineCurve.cxx
+index 3335d0ec..026312c6 100644
+--- a/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnotsAndRationalBSplineCurve.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnotsAndRationalBSplineCurve.cxx
+@@ -137,7 +137,7 @@ void RWStepGeom_RWBSplineCurveWithKnotsAndRationalBSplineCurve::ReadStep
+ 	  aKnotMultiplicities = new TColStd_HArray1OfInteger (1, nb6);
+ 	  for (Standard_Integer i6 = 1; i6 <= nb6; i6 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat6 =` not needed
+-	    if (data->ReadInteger (nsub6,i6,"knot_multiplicities",ach,aKnotMultiplicitiesItem))
++	    if (!data->ReadInteger (nsub6,i6,"knot_multiplicities",ach,aKnotMultiplicitiesItem)) aKnotMultiplicitiesItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aKnotMultiplicities->SetValue(i6,aKnotMultiplicitiesItem);
+ 	  }
+ 	}
+@@ -152,7 +152,7 @@ void RWStepGeom_RWBSplineCurveWithKnotsAndRationalBSplineCurve::ReadStep
+ 	  aKnots = new TColStd_HArray1OfReal (1, nb7);
+ 	  for (Standard_Integer i7 = 1; i7 <= nb7; i7 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat7 =` not needed
+-	    if (data->ReadReal (nsub7,i7,"knots",ach,aKnotsItem))
++	    if (!data->ReadReal (nsub7,i7,"knots",ach,aKnotsItem)) aKnotsItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aKnots->SetValue(i7,aKnotsItem);
+ 	  }
+ 	}
+@@ -199,7 +199,7 @@ void RWStepGeom_RWBSplineCurveWithKnotsAndRationalBSplineCurve::ReadStep
+ 	  aWeightsData = new TColStd_HArray1OfReal (1, nb9);
+ 	  for (Standard_Integer i9 = 1; i9 <= nb9; i9 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat9 =` not needed
+-	    if (data->ReadReal (nsub9,i9,"weights_data",ach,aWeightsDataItem))
++	    if (!data->ReadReal (nsub9,i9,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aWeightsData->SetValue(i9,aWeightsDataItem);
+ 	  }
+ 	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnots.cxx b/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnots.cxx
+index a15faef3..6dbca0b2 100644
+--- a/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnots.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnots.cxx
+@@ -150,7 +150,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnots::ReadStep
+ 	  aUMultiplicities = new TColStd_HArray1OfInteger (1, nb9);
+ 	  for (Standard_Integer i9 = 1; i9 <= nb9; i9 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat9 =` not needed
+-	    if (data->ReadInteger (nsub9,i9,"u_multiplicities",ach,aUMultiplicitiesItem))
++	    if (!data->ReadInteger (nsub9,i9,"u_multiplicities",ach,aUMultiplicitiesItem)) aUMultiplicitiesItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aUMultiplicities->SetValue(i9,aUMultiplicitiesItem);
+ 	  }
+ 	}
+@@ -165,7 +165,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnots::ReadStep
+ 	  aVMultiplicities = new TColStd_HArray1OfInteger (1, nb10);
+ 	  for (Standard_Integer i10 = 1; i10 <= nb10; i10 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat10 =` not needed
+-	    if (data->ReadInteger (nsub10,i10,"v_multiplicities",ach,aVMultiplicitiesItem))
++	    if (!data->ReadInteger (nsub10,i10,"v_multiplicities",ach,aVMultiplicitiesItem)) aVMultiplicitiesItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aVMultiplicities->SetValue(i10,aVMultiplicitiesItem);
+ 	  }
+ 	}
+@@ -180,7 +180,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnots::ReadStep
+ 	  aUKnots = new TColStd_HArray1OfReal (1, nb11);
+ 	  for (Standard_Integer i11 = 1; i11 <= nb11; i11 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat11 =` not needed
+-	    if (data->ReadReal (nsub11,i11,"u_knots",ach,aUKnotsItem))
++	    if (!data->ReadReal (nsub11,i11,"u_knots",ach,aUKnotsItem)) aUKnotsItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aUKnots->SetValue(i11,aUKnotsItem);
+ 	  }
+ 	}
+@@ -195,7 +195,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnots::ReadStep
+ 	  aVKnots = new TColStd_HArray1OfReal (1, nb12);
+ 	  for (Standard_Integer i12 = 1; i12 <= nb12; i12 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat12 =` not needed
+-	    if (data->ReadReal (nsub12,i12,"v_knots",ach,aVKnotsItem))
++	    if (!data->ReadReal (nsub12,i12,"v_knots",ach,aVKnotsItem)) aVKnotsItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aVKnots->SetValue(i12,aVKnotsItem);
+ 	  }
+ 	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface.cxx
+index adc7ba26..43b492ad 100644
+--- a/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface.cxx
+@@ -161,7 +161,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
+ 	  aUMultiplicities = new TColStd_HArray1OfInteger (1, nb8);
+ 	  for (Standard_Integer i8 = 1; i8 <= nb8; i8 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat8 =` not needed
+-	    if (data->ReadInteger (nsub8,i8,"u_multiplicities",ach,aUMultiplicitiesItem))
++	    if (!data->ReadInteger (nsub8,i8,"u_multiplicities",ach,aUMultiplicitiesItem)) aUMultiplicitiesItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aUMultiplicities->SetValue(i8,aUMultiplicitiesItem);
+ 	  }
+ 	}
+@@ -176,7 +176,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
+ 	  aVMultiplicities = new TColStd_HArray1OfInteger (1, nb9);
+ 	  for (Standard_Integer i9 = 1; i9 <= nb9; i9 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat9 =` not needed
+-	    if (data->ReadInteger (nsub9,i9,"v_multiplicities",ach,aVMultiplicitiesItem))
++	    if (!data->ReadInteger (nsub9,i9,"v_multiplicities",ach,aVMultiplicitiesItem)) aVMultiplicitiesItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aVMultiplicities->SetValue(i9,aVMultiplicitiesItem);
+ 	  }
+ 	}
+@@ -191,7 +191,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
+ 	  aUKnots = new TColStd_HArray1OfReal (1, nb10);
+ 	  for (Standard_Integer i10 = 1; i10 <= nb10; i10 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat10 =` not needed
+-	    if (data->ReadReal (nsub10,i10,"u_knots",ach,aUKnotsItem))
++	    if (!data->ReadReal (nsub10,i10,"u_knots",ach,aUKnotsItem)) aUKnotsItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aUKnots->SetValue(i10,aUKnotsItem);
+ 	  }
+ 	}
+@@ -206,7 +206,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
+ 	  aVKnots = new TColStd_HArray1OfReal (1, nb11);
+ 	  for (Standard_Integer i11 = 1; i11 <= nb11; i11 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat11 =` not needed
+-	    if (data->ReadReal (nsub11,i11,"v_knots",ach,aVKnotsItem))
++	    if (!data->ReadReal (nsub11,i11,"v_knots",ach,aVKnotsItem)) aVKnotsItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aVKnots->SetValue(i11,aVKnotsItem);
+ 	  }
+ 	}
+@@ -249,7 +249,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
+ 	      Standard_Integer nsi13 = data->ParamNumber(nsub13,i13);
+ 	      for (Standard_Integer j13 =1; j13 <= nbj13; j13 ++) {
+ 		//szv#4:S4163:12Mar99 `Standard_Boolean stat13 =` not needed
+-	        if (data->ReadReal (nsi13,j13,"weights_data",ach,aWeightsDataItem))
++	        if (!data->ReadReal (nsi13,j13,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 		  aWeightsData->SetValue(i13,j13,aWeightsDataItem);
+ 	      }
+ 	    }
+diff --git a/src/RWStepGeom/RWStepGeom_RWBezierCurveAndRationalBSplineCurve.cxx b/src/RWStepGeom/RWStepGeom_RWBezierCurveAndRationalBSplineCurve.cxx
+index 1ae4bac3..0b7df505 100644
+--- a/src/RWStepGeom/RWStepGeom_RWBezierCurveAndRationalBSplineCurve.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWBezierCurveAndRationalBSplineCurve.cxx
+@@ -140,7 +140,7 @@ void RWStepGeom_RWBezierCurveAndRationalBSplineCurve::ReadStep
+ 	  aWeightsData = new TColStd_HArray1OfReal (1, nb6);
+ 	  for (Standard_Integer i6 = 1; i6 <= nb6; i6 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat6 =` not needed
+-	    if (data->ReadReal (nsub6,i6,"weights_data",ach,aWeightsDataItem))
++	    if (!data->ReadReal (nsub6,i6,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aWeightsData->SetValue(i6,aWeightsDataItem);
+ 	  }
+ 	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface.cxx
+index 9a7369dc..7085e3ff 100644
+--- a/src/RWStepGeom/RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface.cxx
+@@ -166,7 +166,7 @@ void RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface::ReadStep
+ 	    if (data->ReadSubList(nsub8,i8,"sub-part(weights_data)",ach,nsi8)){
+ 	      for (Standard_Integer j8 =1; j8 <= nbj8; j8 ++) {
+ 		//szv#4:S4163:12Mar99 `Standard_Boolean stat8 =` not needed
+-	        if (data->ReadReal (nsi8,j8,"weights_data",ach,aWeightsDataItem))
++	        if (!data->ReadReal (nsi8,j8,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 		  aWeightsData->SetValue(i8,j8,aWeightsDataItem);
+ 	      }
+ 	    }
+diff --git a/src/RWStepGeom/RWStepGeom_RWDirection.cxx b/src/RWStepGeom/RWStepGeom_RWDirection.cxx
+index 2e4fc49a..3508bb7f 100644
+--- a/src/RWStepGeom/RWStepGeom_RWDirection.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWDirection.cxx
+@@ -50,7 +50,7 @@ void RWStepGeom_RWDirection::ReadStep
+ 	  aDirectionRatios = new TColStd_HArray1OfReal (1, nb2);
+ 	  for (Standard_Integer i2 = 1; i2 <= nb2; i2 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat2 =` not needed
+-	    if (data->ReadReal (nsub2,i2,"direction_ratios",ach,aDirectionRatiosItem))
++	    if (!data->ReadReal (nsub2,i2,"direction_ratios",ach,aDirectionRatiosItem)) aDirectionRatiosItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aDirectionRatios->SetValue(i2,aDirectionRatiosItem);
+ 	  }
+ 	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWQuasiUniformCurveAndRationalBSplineCurve.cxx b/src/RWStepGeom/RWStepGeom_RWQuasiUniformCurveAndRationalBSplineCurve.cxx
+index a26853ca..ea032289 100644
+--- a/src/RWStepGeom/RWStepGeom_RWQuasiUniformCurveAndRationalBSplineCurve.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWQuasiUniformCurveAndRationalBSplineCurve.cxx
+@@ -140,7 +140,7 @@ void RWStepGeom_RWQuasiUniformCurveAndRationalBSplineCurve::ReadStep
+ 	  aWeightsData = new TColStd_HArray1OfReal (1, nb6);
+ 	  for (Standard_Integer i6 = 1; i6 <= nb6; i6 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat6 =` not needed
+-	    if (data->ReadReal (nsub6,i6,"weights_data",ach,aWeightsDataItem))
++	    if (!data->ReadReal (nsub6,i6,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aWeightsData->SetValue(i6,aWeightsDataItem);
+ 	  }
+ 	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface.cxx
+index bdb5d5e6..bf283645 100644
+--- a/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface.cxx
+@@ -166,7 +166,7 @@ void RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface::ReadStep
+ 	    if (data->ReadSubList (nsub8,i8,"sub-part(weights_data)",ach,nsi8)) {
+ 	      for (Standard_Integer j8 =1; j8 <= nbj8; j8 ++) {
+ 		//szv#4:S4163:12Mar99 `Standard_Boolean stat8 =` not needed
+-	        if (data->ReadReal (nsi8,j8,"weights_data",ach,aWeightsDataItem))
++	        if (!data->ReadReal (nsi8,j8,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 		  aWeightsData->SetValue(i8,j8,aWeightsDataItem);
+ 	      }
+ 	    }
+diff --git a/src/RWStepGeom/RWStepGeom_RWRationalBSplineCurve.cxx b/src/RWStepGeom/RWStepGeom_RWRationalBSplineCurve.cxx
+index e4df6369..4b11f289 100644
+--- a/src/RWStepGeom/RWStepGeom_RWRationalBSplineCurve.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWRationalBSplineCurve.cxx
+@@ -112,7 +112,7 @@ void RWStepGeom_RWRationalBSplineCurve::ReadStep
+ 	  aWeightsData = new TColStd_HArray1OfReal (1, nb7);
+ 	  for (Standard_Integer i7 = 1; i7 <= nb7; i7 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat7 =` not needed
+-	    if (data->ReadReal (nsub7,i7,"weights_data",ach,aWeightsDataItem))
++	    if (!data->ReadReal (nsub7,i7,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aWeightsData->SetValue(i7,aWeightsDataItem);
+ 	  }
+ 	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWRationalBSplineSurface.cxx
+index 26bd6403..12e0cb31 100644
+--- a/src/RWStepGeom/RWStepGeom_RWRationalBSplineSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWRationalBSplineSurface.cxx
+@@ -144,7 +144,7 @@ void RWStepGeom_RWRationalBSplineSurface::ReadStep
+ 	    if (data->ReadSubList (nsub9,i9,"sub-part(weights_data)",ach,nsi9)) {
+ 	      for (Standard_Integer j9 =1; j9 <= nbj9; j9 ++) {
+ 		//szv#4:S4163:12Mar99 `Standard_Boolean stat9 =` not needed
+-	        if (data->ReadReal (nsi9,j9,"weights_data",ach,aWeightsDataItem))
++	        if (!data->ReadReal (nsi9,j9,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 		  aWeightsData->SetValue(i9,j9,aWeightsDataItem);
+ 	      }
+ 	    }
+diff --git a/src/RWStepGeom/RWStepGeom_RWUniformCurveAndRationalBSplineCurve.cxx b/src/RWStepGeom/RWStepGeom_RWUniformCurveAndRationalBSplineCurve.cxx
+index 3b287f3b..24a1444c 100644
+--- a/src/RWStepGeom/RWStepGeom_RWUniformCurveAndRationalBSplineCurve.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWUniformCurveAndRationalBSplineCurve.cxx
+@@ -134,7 +134,7 @@ void RWStepGeom_RWUniformCurveAndRationalBSplineCurve::ReadStep
+ 	  aWeightsData = new TColStd_HArray1OfReal (1, nb6);
+ 	  for (Standard_Integer i6 = 1; i6 <= nb6; i6 ++) {
+ 	    //szv#4:S4163:12Mar99 `Standard_Boolean stat6 =` not needed
+-	    if (data->ReadReal (nsub6,i6,"weights_data",ach,aWeightsDataItem))
++	    if (!data->ReadReal (nsub6,i6,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 	      aWeightsData->SetValue(i6,aWeightsDataItem);
+ 	  }
+ 	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface.cxx
+index 66cb836c..6316dd36 100644
+--- a/src/RWStepGeom/RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface.cxx
+@@ -160,7 +160,7 @@ void RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface::ReadStep
+ 	    if (data->ReadSubList (nsub8,i8,"sub-part(weights_data)",ach,nsi8)) {
+ 	      for (Standard_Integer j8 =1; j8 <= nbj8; j8 ++) {
+ 		//szv#4:S4163:12Mar99 `Standard_Boolean stat8 =` not needed
+-	        if (data->ReadReal (nsi8,j8,"weights_data",ach,aWeightsDataItem))
++	        if (!data->ReadReal (nsi8,j8,"weights_data",ach,aWeightsDataItem)) aWeightsDataItem = 0; // a failed read: 0, not the heap's leftovers
+ 		  aWeightsData->SetValue(i8,j8,aWeightsDataItem);
+ 	      }
+ 	    }
 diff --git a/src/Resource/Resource_Big5.pxx b/src/Resource/Resource_Big5.pxx
 index dd2a9ac1..6a902c88 100644
 --- a/src/Resource/Resource_Big5.pxx
@@ -2441,6 +2838,23 @@ index c3fa62a6..f0117905 100644
    
    //! Performs an analysis and reorders edges in the wire using
    //! class WireOrder
+diff --git a/src/StepData/StepData_StepReaderData.cxx b/src/StepData/StepData_StepReaderData.cxx
+index dfa0ff78..86898c32 100644
+--- a/src/StepData/StepData_StepReaderData.cxx
++++ b/src/StepData/StepData_StepReaderData.cxx
+@@ -61,7 +61,11 @@ IMPLEMENT_STANDARD_RTTIEXT(StepData_StepReaderData, Interface_FileReaderData)
+ //  #########################################################################
+ //  ....   Creation et Acces de base aux donnees atomiques du fichier    ....
+ typedef TCollection_HAsciiString String;
+-static char txtmes[200];  // plus commode que redeclarer partout
++#ifdef __EMSCRIPTEN_PTHREADS__
++static thread_local char txtmes[200];  // per thread: entities are read on several (Interface_FileReaderTool::LoadModel)
++#else
++static char txtmes[200];
++#endif  // plus commode que redeclarer partout
+ 
+ 
+ static Standard_Boolean initstr = Standard_False;
 diff --git a/src/StepFile/lex.step.cxx b/src/StepFile/lex.step.cxx
 index 24d51f0a..605d9535 100644
 --- a/src/StepFile/lex.step.cxx
