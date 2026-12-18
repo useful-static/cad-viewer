@@ -2292,6 +2292,199 @@ index 89b9d692..43dbddb9 100644
      if ( st == TopAbs_COMPOUND || newsh.ShapeType() == sh.ShapeType()) { //fix for SAMTECH bug OCC322 about abcense internal vertices after sewing.
        B.Add ( result, newsh );
        continue;
+diff --git a/src/ShapeFix/ShapeFix.cxx b/src/ShapeFix/ShapeFix.cxx
+index cb148525..c98ca0f3 100644
+--- a/src/ShapeFix/ShapeFix.cxx
++++ b/src/ShapeFix/ShapeFix.cxx
+@@ -71,6 +71,174 @@
+ #include <Message_Msg.hxx>
+ #include <ShapeExtend_BasicMsgRegistrator.hxx>
+ 
++#ifdef __EMSCRIPTEN_PTHREADS__
++#include <BRep_TEdge.hxx>
++#include <BRep_CurveRepresentation.hxx>
++#include <BRep_ListOfCurveRepresentation.hxx>
++#include <OSD_Parallel.hxx>
++#include <OSD_ThreadPool.hxx>
++#include <ShapeBuild.hxx>
++#include <ShapeExtend.hxx>
++#include <algorithm>
++#include <unordered_map>
++#include <vector>
++
++namespace
++{
++  // one visit of the edge loop, as the loop body does it, with its own edge tool
++  struct ShapeFix_SameParameterVisit
++  {
++    const std::vector<TopoDS_Edge>* Edges;
++    const std::vector<int>* Level;
++    const TopTools_IndexedDataMapOfShapeListOfShape* MapEF;
++    Standard_Boolean Enforce;
++    Standard_Boolean WantMsg;
++    std::vector<char>* Failed;
++    std::vector<char>* Msg;
++
++    void operator() (const int theI) const
++    {
++      const int aV = (*Level)[theI];
++      const TopoDS_Edge& E = (*Edges)[aV];
++      BRep_Builder B;
++      Handle(ShapeFix_Edge) sfe = new ShapeFix_Edge;
++      if (Enforce)
++      {
++        B.SameRange     (E,Standard_False);
++        B.SameParameter (E,Standard_False);
++      }
++      TopTools_ListOfShape aListOfFaces;
++      MapEF->FindFromKey(E, aListOfFaces);
++      if (aListOfFaces.Extent() != 0)
++      {
++        for (TopTools_ListOfShape::Iterator aListOfFacesIt(aListOfFaces); aListOfFacesIt.More(); aListOfFacesIt.Next())
++        {
++          TopoDS_Face aF = TopoDS::Face( aListOfFacesIt.Value() );
++          sfe->FixSameParameter (E, aF);
++        }
++      }
++      else
++      {
++        sfe->FixSameParameter (E);
++      }
++      if (!BRep_Tool::SameParameter (E))
++      {
++        (*Failed)[aV] = 1;
++        B.SameRange (E,Standard_False);
++        B.SameParameter (E,Standard_False);
++      }
++      else if (WantMsg && !sfe->Status( ShapeExtend_OK ))
++      {
++        (*Msg)[aV] = 1;
++      }
++    }
++  };
++
++  // The edge loop of ShapeFix::SameParameter in levels on the converter's threads (see the visit
++  // above). 0: not done (a shape this does not pay for: the caller runs the loop); 1: done;
++  // 2: the progress was stopped.
++  static int ShapeFix_SameParameterInLevels (const TopoDS_Shape& theShape,
++                                             const Standard_Boolean theEnforce,
++                                             const TopTools_IndexedDataMapOfShapeListOfShape& theMapEF,
++                                             const Handle(ShapeExtend_BasicMsgRegistrator)& theMsgReg,
++                                             const Message_Msg& theDoneMsg,
++                                             Message_ProgressScope& thePS,
++                                             Standard_Integer& theNbFail,
++                                             Standard_Boolean& theStatus)
++  {
++    std::vector<TopoDS_Edge> anEdges;
++    for (TopExp_Explorer anEx (theShape, TopAbs_EDGE); anEx.More(); anEx.Next())
++      anEdges.push_back (TopoDS::Edge (anEx.Current()));
++    const int aN = (int) anEdges.size();
++    if (aN < 16384)
++      return 0;
++
++    std::unordered_map<const void*, int> aLast;
++    std::vector<int> aLevelOf (aN, 0);
++    std::vector<const void*> aKeys;
++    int aNbLevels = 0;
++    for (int v = 0; v < aN; v++)
++    {
++      const TopoDS_Edge& anE = anEdges[v];
++      aKeys.clear();
++      aKeys.push_back (anE.TShape().get());
++      for (TopExp_Explorer aX (anE, TopAbs_VERTEX); aX.More(); aX.Next())
++        aKeys.push_back (aX.Current().TShape().get());
++      const BRep_TEdge* aTE = dynamic_cast<const BRep_TEdge*> (anE.TShape().get());
++      if (aTE == nullptr)
++        return 0;
++      for (BRep_ListIteratorOfListOfCurveRepresentation aCIt (aTE->Curves()); aCIt.More(); aCIt.Next())
++      {
++        const Handle(BRep_CurveRepresentation)& aCR = aCIt.Value();
++        if (aCR->IsCurve3D())
++          aKeys.push_back (aCR->Curve3D().get());
++        else if (aCR->IsCurveOnSurface())
++        {
++          aKeys.push_back (aCR->PCurve().get());
++          if (aCR->IsCurveOnClosedSurface())
++            aKeys.push_back (aCR->PCurve2().get());
++        }
++      }
++      int aL = 0;
++      for (const void* aK : aKeys)
++      {
++        if (aK == nullptr) continue;
++        auto aFound = aLast.find (aK);
++        if (aFound != aLast.end()) aL = std::max (aL, aFound->second);
++      }
++      aL++;
++      for (const void* aK : aKeys)
++        if (aK != nullptr) aLast[aK] = aL;
++      aLevelOf[v] = aL;
++      aNbLevels = std::max (aNbLevels, aL);
++    }
++    if (aNbLevels > aN / 4)
++      return 0;
++    std::vector<std::vector<int>> aLevels (aNbLevels + 1);
++    for (int v = 0; v < aN; v++)
++      aLevels[aLevelOf[v]].push_back (v);
++
++    // the converter's pool (at most 4 threads; the first caller creates it), and the lazily made
++    // statics the edge tools read, made before the threads start
++    OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
++    ShapeBuild::PlaneXOY();
++    ShapeExtend::Init();
++    BRepLib::Plane();
++
++    std::vector<char> aFailed (aN, 0), aMsg (aN, 0);
++    ShapeFix_SameParameterVisit aVisit;
++    aVisit.Edges = &anEdges;
++    aVisit.MapEF = &theMapEF;
++    aVisit.Enforce = theEnforce;
++    aVisit.WantMsg = !theMsgReg.IsNull();
++    aVisit.Failed = &aFailed;
++    aVisit.Msg = &aMsg;
++    for (int aL = 1; aL <= aNbLevels; aL++)
++    {
++      aVisit.Level = &aLevels[aL];
++      OSD_Parallel::For (0, (int) aLevels[aL].size(), aVisit, aLevels[aL].size() < 2);
++    }
++    // in the loop's order: its failures, messages and progress
++    for (int v = 0; v < aN; v++)
++    {
++      if (!thePS.More())
++        return 2;
++      if (aFailed[v])
++      {
++        theNbFail++;
++        theStatus = Standard_False;
++      }
++      else if (aMsg[v])
++      {
++        theMsgReg->Send( anEdges[v], theDoneMsg, Message_Warning );
++      }
++      thePS.Next();
++    }
++    return 1;
++  }
++}
++#endif
++
+ //=======================================================================
+ //function : SameParameter
+ //purpose  : 
+@@ -112,6 +280,13 @@ Standard_Boolean ShapeFix::SameParameter(const TopoDS_Shape& shape,
+     // Start progress scope (no need to check if progress exists -- it is safe)
+     Message_ProgressScope aPS (aPSForSameParam.Next(), "Fixing edge", aNbEdges);
+ 
++#ifdef __EMSCRIPTEN_PTHREADS__
++    const int aInLevels = ShapeFix_SameParameterInLevels (shape, enforce, aMapEF, theMsgReg, doneMsg, aPS, nbfail, status);
++    if (aInLevels == 2)
++      return Standard_False;
++    if (aInLevels == 1)
++      ex.Clear();
++#endif
+     while ( ex.More() )
+     {
+       TopoDS_Edge E;
 diff --git a/src/ShapeFix/ShapeFix_Face.cxx b/src/ShapeFix/ShapeFix_Face.cxx
 index 71b46ebe..80a66f10 100644
 --- a/src/ShapeFix/ShapeFix_Face.cxx
