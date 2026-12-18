@@ -94,17 +94,29 @@ index 5e82196..fb84cd6 100644
          return false;
      }
 diff --git a/occt-import-js/src/importer-step.cpp b/occt-import-js/src/importer-step.cpp
-index a580b47..6c98f8c 100644
+index a580b47..69c53af 100644
 --- a/occt-import-js/src/importer-step.cpp
 +++ b/occt-import-js/src/importer-step.cpp
-@@ -1,5 +1,6 @@
+@@ -1,8 +1,10 @@
  #include "importer-step.hpp"
  #include "importer-utils.hpp"
 +#include "progress.hpp"
  
  #include <TDocStd_Document.hxx>
  #include <STEPCAFControl_Reader.hxx>
-@@ -20,14 +21,18 @@ bool ImporterStep::TransferToDocument (const std::vector<std::uint8_t>& fileCont
++#include <Interface_Static.hxx>
+ 
+ ImporterStep::ImporterStep () :
+     ImporterXcaf ()
+@@ -15,19 +17,26 @@ bool ImporterStep::TransferToDocument (const std::vector<std::uint8_t>& fileCont
+     STEPCAFControl_Reader stepCafReader;
+     stepCafReader.SetColorMode (true);
+     stepCafReader.SetNameMode (true);
++    // which edges join their faces smoothly: marked on the shape for modelling and
++    // drawing, read by nothing from here on (the mesh does not depend on it)
++    Interface_Static::SetRVal ("read.encoderegularity.angle", 0.0);
+ 
+     STEPControl_Reader& stepReader = stepCafReader.ChangeReader ();
      std::string dummyFileName = "stp";
      VectorBuffer inputBuffer (fileContent);
      std::istream inputStream (&inputBuffer);

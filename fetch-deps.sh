@@ -4,7 +4,7 @@
 # The .wasm is a binary, so it is gitignored and fetched here instead, pinned
 # by sha256; a mismatch stages nothing.
 #
-# Default: OUR build, 0.0.23-progress19 -- occt-import-js 0.0.23 plus
+# Default: OUR build, 0.0.23-progress20 -- occt-import-js 0.0.23 plus
 # occt-progress/progress.patch, which reports the import's progress to the page
 # (Module.onProgress), compiles with -O3, returns the file's colours as sRGB,
 # closes open solids whose missing faces are planar and reports each body's
@@ -25,7 +25,11 @@
 # WASM runs out of memory). progress19 copies a shape in healing only when a part
 # of it changed, scans STEP without flex's backtracking, takes each normal from
 # the face's surface, not the triangles around the point, and inserts a face's
-# points along a Hilbert curve. Two builds of it: single-threaded, and in mt/ the
+# points along a Hilbert curve. progress20 heals a STEP file's solids on several
+# threads (multi-core build), leaves out work the import never reads, searches
+# the mesher's large circles faster, and opens a STEP file with a damaged or
+# missing record instead of failing it whole; undamaged files mesh as in
+# progress19. Two builds of it: single-threaded, and in mt/ the
 # multi-core one (faces meshed on up to 4 threads, for cross-origin isolated
 # pages on devices with the memory: js/converter-choice.js); and in lite/ both
 # again for STEP and BREP alone (no IGES reader, a smaller download).
@@ -46,28 +50,28 @@ readonly HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly DEST="${HERE}/vendor/occt-import-js"
 readonly CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/cad-viewer"
 
-readonly PROGRESS_VERSION="0.0.23-progress19"
+readonly PROGRESS_VERSION="0.0.23-progress20"
 readonly PROGRESS_BASE="https://assets.known.name/occt-import-js/${PROGRESS_VERSION}"
 # file -> sha256 (occt-progress/build.sh prints these); mt/ is the multi-core
 # build (build.sh --threads 4), which the page uses where js/converter-choice.js
 # allows; lite/ and lite/mt/ are the same two without IGES (--no-iges);
 # occt-tables.bin is the side tables each build reads on first use
 readonly -A PROGRESS_SHA=(
-	[occt-import-js.js]="1590a941872810a5c3a48a84046b414a36fc435a3fa5cae102ef69aecb29d074"
-	[occt-import-js.wasm]="7e31ae73b2e087128b26a12a8cbcb5fd17bc0b5b001b7177cb99b0ff6b5a4565"
+	[occt-import-js.js]="db0a1162a5e77aba2936dc7e4ec905581b0842aa8f8cd8fc02b1325669c3cdcc"
+	[occt-import-js.wasm]="cbf2aed552db8703ee92942f1299ef8c9f474a4a8573d197129470f033e88222"
 	[occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
-	[mt/occt-import-js.js]="a1be7b5774cce5d0ae0f8e212edaa4e706f799f6382d34fd6cee7ab76ce9aaf8"
-	[mt/occt-import-js.wasm]="147782eb2ade4ce7da4bca369742948dd6468ba573131c5dfb94a0225b51012e"
+	[mt/occt-import-js.js]="fb82649e1e1828fac924c2a605eefafca4fa2871c736826a1fb16e398dd34636"
+	[mt/occt-import-js.wasm]="15aa24fe93ce054f16fad8ebec3035b20fce02153a83d06c84be1f4aee92b4f9"
 	[mt/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
-	[lite/occt-import-js.js]="579bfbaa4c192df005bd2f4762d9f814d49ca880885a145dba3fc60fab3f5abb"
-	[lite/occt-import-js.wasm]="4de0c6cd62c23dd1e43235248073f1da5df5a11a5bb96806e9a408c8e7b967c0"
+	[lite/occt-import-js.js]="d552de5fc50897a581ae7cf46952f2729934dda2ed7f929c1a15edfb24d2dd9d"
+	[lite/occt-import-js.wasm]="19f83ee5530adae803fdfb5b71546e14b6f112471d62ef933ecae7698383be50"
 	[lite/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
-	[lite/mt/occt-import-js.js]="42c3d8f3dcb9bcef01662195555c0b9de22d56080a9678614dac34cd15e9b919"
-	[lite/mt/occt-import-js.wasm]="a4e031425ed4c6b1b47335918633103ce359d2fac3450ff23bb64cbb560c640b"
+	[lite/mt/occt-import-js.js]="b43651ba8280c45e71ec450b62426a8ada253c80658a023d091d1b240de9c99e"
+	[lite/mt/occt-import-js.wasm]="dbd979f821723c37f7c16dc64c5b8f8307636faa2f7c3f46b81f6de28e99dcc0"
 	[lite/mt/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
 	[license.occt-import-js.txt]="7ffe1954587c77dfba1cf8eb9b2ea743671fa6e63f9e7a2f258119d42e14eefe"
 	[license.occt.txt]="090f8eb6ba63e72887c1f89b009fb1656cfda02d83b6e9805b20468520a5d77f"
-	[NOTICE.txt]="cb8b78241592eec0dc5790969faad11111c40eba57064f93d2a9bf53b743d14f"
+	[NOTICE.txt]="c8a913e3ca2a5adab23e8dd97b0d6757e2e511e1332b071e97a0debfea9c2f01"
 )
 
 readonly STOCK_VERSION="0.0.23"
