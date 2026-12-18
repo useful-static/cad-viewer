@@ -2855,6 +2855,331 @@ index dfa0ff78..86898c32 100644
  
  
  static Standard_Boolean initstr = Standard_False;
+diff --git a/src/StepFile/StepFile_Read.cxx b/src/StepFile/StepFile_Read.cxx
+index b2e2a877..032e3e21 100644
+--- a/src/StepFile/StepFile_Read.cxx
++++ b/src/StepFile/StepFile_Read.cxx
+@@ -52,6 +52,165 @@
+ #include <OSD_OpenFile.hxx>
+ #include <OSD_Timer.hxx>
+ 
++#include <memory>
++#include <streambuf>
++#include <string>
++#include <vector>
++
++#ifdef __EMSCRIPTEN_PTHREADS__
++#include <OSD_Parallel.hxx>
++#include <OSD_ThreadPool.hxx>
++#include <algorithm>
++#endif
++
++namespace
++{
++  // a stream over pieces of text read in turn, none of them copied
++  class StepFile_PiecesBuf : public std::streambuf
++  {
++  public:
++    void Add (const char* theBegin, size_t theLen)
++    {
++      if (theLen > 0)
++        myPieces.emplace_back (theBegin, theLen);
++    }
++  protected:
++    int_type underflow() override
++    {
++      while (myNext < myPieces.size())
++      {
++        char* aBegin = const_cast<char*> (myPieces[myNext].first);
++        const size_t aLen = myPieces[myNext++].second;
++        setg (aBegin, aBegin, aBegin + aLen);
++        return traits_type::to_int_type (*gptr());
++      }
++      return traits_type::eof();
++    }
++  private:
++    std::vector<std::pair<const char*, size_t>> myPieces;
++    size_t myNext = 0;
++  };
++
++#ifdef __EMSCRIPTEN_PTHREADS__
++  static bool StepFile_IsWordAt (const char* theText, size_t theLen, size_t theAt, const char* theWord)
++  {
++    for (size_t k = 0; theWord[k] != 0; k++)
++    {
++      if (theAt + k >= theLen)
++        return false;
++      char c = theText[theAt + k];
++      if (c >= 'a' && c <= 'z')
++        c = (char) (c - 'a' + 'A');
++      if (c != theWord[k])
++        return false;
++    }
++    return true;
++  }
++
++  // Where a STEP text may be cut into theNb stretches of about equal size: before a record's "#n=" that
++  // follows a ';' read outside a comment and a quoted text, the scanner's states (step.lex) followed
++  // character by character. Empty for a file with a scope, or no such place.
++  static std::vector<size_t> StepFile_CutPoints (const char* theText, size_t theLen, int theNb)
++  {
++    std::vector<size_t> aCuts;
++    enum { Init, Com, Text } aState = Init;
++    size_t aTarget = theLen / theNb;
++    for (size_t i = 0; i < theLen; i++)
++    {
++      const char c = theText[i];
++      if (aState == Com)
++      {
++        // <Com>[*]+[/] ends it
++        if (c == '*' && i + 1 < theLen && theText[i + 1] == '/')
++        {
++          aState = Init;
++          i++;
++        }
++        continue;
++      }
++      if (aState == Text)
++      {
++        // <Text>[']/[" "\n\r]*[\)\,] ends it; any other quote stays in the text
++        if (c == '\'')
++        {
++          size_t j = i + 1;
++          while (j < theLen && (theText[j] == '"' || theText[j] == ' ' || theText[j] == '\n' || theText[j] == '\r'))
++            j++;
++          if (j < theLen && (theText[j] == ')' || theText[j] == ','))
++            aState = Init;
++        }
++        continue;
++      }
++      if (c == '/' && i + 1 < theLen && theText[i + 1] == '*')
++      {
++        aState = Com;
++        i++;
++        continue;
++      }
++      if (c == '\'')
++      {
++        aState = Text;
++        continue;
++      }
++      if (c == '&' && StepFile_IsWordAt (theText, theLen, i + 1, "SCOPE"))
++        return std::vector<size_t>();
++      if (c == 'E' || c == 'e')
++      {
++        // after END-ISO the scanner skips everything
++        if (StepFile_IsWordAt (theText, theLen, i, "END-ISO"))
++          break;
++        continue;
++      }
++      if (c != ';' || i < aTarget)
++        continue;
++      size_t j = i + 1;
++      while (j < theLen && (theText[j] == ' ' || theText[j] == '\t' || theText[j] == '\n' || theText[j] == '\r'))
++        j++;
++      if (j >= theLen || theText[j] != '#')
++        continue;
++      size_t k = j + 1;
++      while (k < theLen && theText[k] >= '0' && theText[k] <= '9')
++        k++;
++      if (k == j + 1)
++        continue;
++      while (k < theLen && (theText[k] == ' ' || theText[k] == '\t'))
++        k++;
++      if (k >= theLen || theText[k] != '=')
++        continue;
++      aCuts.push_back (j);
++      if ((int) aCuts.size() == theNb - 1)
++        break;
++      aTarget = theLen / theNb * (aCuts.size() + 1);
++    }
++    return aCuts;
++  }
++#endif
++
++  // one stretch of a STEP text, parsed alone
++  struct StepFile_Stretch
++  {
++    StepFile_ReadData Data;
++    int State = 1;
++  };
++
++  static void StepFile_ParseStretch (StepFile_Stretch& theStretch, std::streambuf* theBuf)
++  {
++    try
++    {
++      OCC_CATCH_SIGNALS
++      std::istream aStream (theBuf);
++      step::scanner aScanner (&theStretch.Data, &aStream);
++      aScanner.yyrestart (&aStream);
++      step::parser aParser (&aScanner);
++      theStretch.State = aParser.parse();
++    }
++    catch (...)
++    {
++      theStretch.State = 1;
++    }
++  }
++}
++
+ #ifdef OCCT_DEBUG
+ #define CHRONOMESURE
+ #endif
+@@ -95,6 +254,82 @@ static Standard_Integer StepFile_Read (const char* theName,
+   sout << "      ...    Step File Reading : '" << theName << "'";
+ 
+   StepFile_ReadData aFileDataModel;
++  // the stretches the records are taken from, in the file's order: the whole file in aFileDataModel, or
++  // (multi-core build) stretches of it parsed on several threads
++  std::vector<StepFile_ReadData*> aModels (1, &aFileDataModel);
++  std::vector<std::unique_ptr<StepFile_Stretch>> aStretches;
++  std::string aText;
++  StepFile_PiecesBuf aWholeBuf;
++  std::istream aWholeStream (&aWholeBuf);
++#ifdef __EMSCRIPTEN_PTHREADS__
++  {
++    std::streambuf* aBuf = aStreamPtr->rdbuf();
++    const std::streamsize aNbAvail = aBuf != NULL ? aBuf->in_avail() : 0;
++    const int aNbThreads = std::min (OSD_Parallel::NbLogicalProcessors(), 4);
++    if (aNbAvail >= 4 * 1024 * 1024 && aNbThreads > 1)
++    {
++      // the text taken whole (a buffer like occt-import-js's holds it all); whatever is left read after
++      aText.resize ((size_t) aNbAvail);
++      aText.resize ((size_t) aBuf->sgetn (&aText[0], aNbAvail));
++      char aMore[65536];
++      for (std::streamsize n; (n = aBuf->sgetn (aMore, sizeof (aMore))) > 0; )
++        aText.append (aMore, (size_t) n);
++      aWholeBuf.Add (aText.data(), aText.size());
++      aStreamPtr = &aWholeStream;
++      const std::vector<size_t> aCuts = StepFile_CutPoints (aText.data(), aText.size(), aNbThreads);
++      if (!aCuts.empty())
++      {
++        static const char THE_HEAD[] = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n";
++        static const char THE_TAIL[] = "\nENDSEC;\nEND-ISO-10303-21;\n";
++        const int aNb = (int) aCuts.size() + 1;
++        std::vector<StepFile_PiecesBuf> aBufs (aNb);
++        for (int i = 0; i < aNb; i++)
++        {
++          const size_t aFrom = i == 0 ? 0 : aCuts[i - 1];
++          const size_t aTo = i == aNb - 1 ? aText.size() : aCuts[i];
++          if (i > 0)
++            aBufs[i].Add (THE_HEAD, sizeof (THE_HEAD) - 1);
++          aBufs[i].Add (aText.data() + aFrom, aTo - aFrom);
++          if (i < aNb - 1)
++            aBufs[i].Add (THE_TAIL, sizeof (THE_TAIL) - 1);
++          aStretches.emplace_back (new StepFile_Stretch());
++        }
++        // the parser first run once on the file's first 512 KB or so, its result dropped: a parse is one
++        // call of step::parser::parse, and the first such call runs as the WASM engine first compiled it
++        // (four stretches parsed so at once took as long as the whole file, against a quarter warmed)
++        const std::vector<size_t> aWarmCut = StepFile_CutPoints (aText.data(), std::min (aText.size(), (size_t) (1 << 20)), 2);
++        if (!aWarmCut.empty())
++        {
++          StepFile_PiecesBuf aWarmBuf;
++          aWarmBuf.Add (aText.data(), aWarmCut[0]);
++          aWarmBuf.Add (THE_TAIL, sizeof (THE_TAIL) - 1);
++          StepFile_Stretch aWarm;
++          StepFile_ParseStretch (aWarm, &aWarmBuf);
++        }
++        OSD_ThreadPool::DefaultPool (aNbThreads);
++        OSD_Parallel::For (0, aNb, [&] (const int i)
++        {
++          StepFile_ParseStretch (*aStretches[i], &aBufs[i]);
++        });
++        Standard_Boolean isOk = Standard_True;
++        for (int i = 0; i < aNb; i++)
++        {
++          if (aStretches[i]->State != 0 || aStretches[i]->Data.GetLastError() != NULL)
++            isOk = Standard_False;
++        }
++        if (isOk)
++        {
++          aModels.clear();
++          for (int i = 0; i < aNb; i++)
++            aModels.push_back (&aStretches[i]->Data);
++        }
++        else
++          aStretches.clear();
++      }
++    }
++  }
++  if (aModels.size() == 1)
++#endif
+   try {
+     OCC_CATCH_SIGNALS
+     int aLetat = 0;
+@@ -120,25 +355,38 @@ static Standard_Integer StepFile_Read (const char* theName,
+   sout << "      ...    STEP File   Read    ...\n";
+ 
+   Standard_Integer nbhead, nbrec, nbpar;
+-  aFileDataModel.GetFileNbR (&nbhead,&nbrec,&nbpar);  // renvoi par lex/yacc
++  aModels[0]->GetFileNbR (&nbhead,&nbrec,&nbpar);  // renvoi par lex/yacc
++  for (size_t m = 1; m < aModels.size(); m++) {
++    // a later stretch: its empty header gives no record
++    Standard_Integer aNbHead, aNbRec, aNbPar;
++    aModels[m]->GetFileNbR (&aNbHead, &aNbRec, &aNbPar);
++    nbrec += aNbRec;
++    nbpar += aNbPar;
++  }
+   Handle(StepData_StepReaderData) undirec =
+     new StepData_StepReaderData(nbhead,nbrec,nbpar, theStepModel->SourceCodePage());  // creation tableau de records
+-  for ( Standard_Integer nr = 1; nr <= nbrec; nr ++) {
+-    int nbarg; char* ident; char* typrec = 0;
+-    aFileDataModel.GetRecordDescription(&ident, &typrec, &nbarg);
+-    undirec->SetRecord (nr, ident, typrec, nbarg);
+-
+-    if (nbarg>0) {
+-      Interface_ParamType typa; char* val;
+-      while(aFileDataModel.GetArgDescription (&typa, &val) == 1) {
+-        undirec->AddStepParam (nr, val, typa);
++  Standard_Integer nr = 1;
++  for (size_t m = 0; m < aModels.size(); m++) {
++    Standard_Integer aNbHead, aNbRec, aNbPar;
++    aModels[m]->GetFileNbR (&aNbHead, &aNbRec, &aNbPar);
++    for (Standard_Integer r = 1; r <= aNbRec; r ++, nr ++) {
++      int nbarg; char* ident; char* typrec = 0;
++      aModels[m]->GetRecordDescription(&ident, &typrec, &nbarg);
++      undirec->SetRecord (nr, ident, typrec, nbarg);
++
++      if (nbarg>0) {
++        Interface_ParamType typa; char* val;
++        while(aModels[m]->GetArgDescription (&typa, &val) == 1) {
++          undirec->AddStepParam (nr, val, typa);
++        }
+       }
++      undirec->InitParams(nr);
++      aModels[m]->NextRecord();
+     }
+-    undirec->InitParams(nr);
+-    aFileDataModel.NextRecord();
+   }
+ 
+-  aFileDataModel.ErrorHandle(undirec->GlobalCheck());
++  for (size_t m = 0; m < aModels.size(); m++)
++    aModels[m]->ErrorHandle(undirec->GlobalCheck());
+   Standard_Integer anFailsCount = undirec->GlobalCheck()->NbFails();
+   if (anFailsCount > 0)
+   {
+@@ -146,7 +394,8 @@ static Standard_Integer StepFile_Read (const char* theName,
+       << anFailsCount << " ****";
+   }
+ 
+-  aFileDataModel.ClearRecorder(1);
++  for (size_t m = 0; m < aModels.size(); m++)
++    aModels[m]->ClearRecorder(1);
+ 
+   sout << "      ... Step File loaded  ...\n";
+   sout << "   " << undirec->NbRecords() << " records (entities,sub-lists,scopes), " << nbpar << " parameters";
+@@ -171,7 +420,8 @@ static Standard_Integer StepFile_Read (const char* theName,
+ 
+   readtool.LoadModel(theStepModel);
+   if (theStepModel->Protocol().IsNull()) theStepModel->SetProtocol (theProtocol);
+-  aFileDataModel.ClearRecorder(2);
++  for (size_t m = 0; m < aModels.size(); m++)
++    aModels[m]->ClearRecorder(2);
+   anFailsCount = undirec->GlobalCheck()->NbFails() - anFailsCount;
+   if (anFailsCount > 0)
+   {
 diff --git a/src/StepFile/lex.step.cxx b/src/StepFile/lex.step.cxx
 index 24d51f0a..605d9535 100644
 --- a/src/StepFile/lex.step.cxx
