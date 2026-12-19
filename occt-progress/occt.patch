@@ -1081,6 +1081,470 @@ index 17a0c3fe..ac233c3c 100644
  };
  
  #endif
+diff --git a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
+index 76804d51..18eeaabf 100644
+--- a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
++++ b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
+@@ -83,6 +83,381 @@ static StatistiquesFClass2d STAT;
+ 
+ 
+ 
++
++#ifdef __EMSCRIPTEN_PTHREADS__
++#include <OSD_Parallel.hxx>
++#include <OSD_ThreadPool.hxx>
++#include <limits>
++#include <vector>
++
++namespace
++{
++  // What the constructor's loop body does with one wire, kept for the constructor to apply in the loop's order.
++  struct BRepTopAdaptor_FClass2dWire
++  {
++    bool ret = false, bad = false, threw = false, hasClass = false, hasOrien = false;
++    int orien = 0;
++    std::vector<gp_Pnt2d> pnts;
++    Standard_Real flecheU = 0.0, flecheV = 0.0;
++    // this wire's bounds of the sampled points, kept with the loop's strict comparisons
++    Standard_Real Umin = std::numeric_limits<double>::infinity(), Vmin = std::numeric_limits<double>::infinity();
++    Standard_Real Umax = -std::numeric_limits<double>::infinity(), Vmax = -std::numeric_limits<double>::infinity();
++    void setClass (const TColgp_Array1OfPnt2d& theP, Standard_Real theFU, Standard_Real theFV)
++    {
++      hasClass = true;
++      pnts.assign (theP.begin(), theP.end());
++      flecheU = theFU; flecheV = theFV;
++    }
++    void setOrien (int theO) { hasOrien = true; orien = theO; }
++  };
++
++  // The constructor's loop body (verbatim, the appends recorded in R and the bounds kept per wire).
++  static void BRepTopAdaptor_FClass2dSampleWire (const TopoDS_Shape& theWire, const TopoDS_Face& Face,
++                                                 const Standard_Real Toluv, BRepTopAdaptor_FClass2dWire& R)
++  {
++    TopoDS_Edge  edge;
++    TopAbs_Orientation Or;
++    Standard_Real u,du,Tole = 0.0,Tol=0.0;
++    BRepTools_WireExplorer WireExplorer;
++    Standard_Integer aNbE = 0;
++    Standard_Real eps = 1.e-10;
++    Standard_Real& Umin = R.Umin; Standard_Real& Vmin = R.Vmin;
++    Standard_Real& Umax = R.Umax; Standard_Real& Vmax = R.Vmax;
++    (void) Tol; (void) aNbE;
++      Standard_Integer nbpnts = 0;
++      TColgp_SequenceOfPnt2d SeqPnt2d;
++      Standard_Integer firstpoint = 1;
++      Standard_Real FlecheU = 0.0;
++      Standard_Real FlecheV = 0.0;
++      Standard_Boolean WireIsNotEmpty = Standard_False;
++      Standard_Integer NbEdges = 0;
++
++      TopExp_Explorer Explorer;
++      for( Explorer.Init(theWire,TopAbs_EDGE); Explorer.More(); Explorer.Next() ) NbEdges++;
++      aNbE = NbEdges;
++        
++      gp_Pnt Ancienpnt3d(0,0,0);
++      Standard_Boolean Ancienpnt3dinitialise = Standard_False;
++
++      for( WireExplorer.Init(TopoDS::Wire(theWire),Face); WireExplorer.More(); WireExplorer.Next() )
++	{
++	  
++	  NbEdges--;
++	  edge = WireExplorer.Current();
++	  Or = edge.Orientation();
++	  if(Or == TopAbs_FORWARD || Or == TopAbs_REVERSED)
++	    {
++	      Standard_Real pfbid,plbid;
++	      if(BRep_Tool::CurveOnSurface(edge,Face,pfbid,plbid).IsNull()) { R.ret = true; return; }
++	      BRepAdaptor_Curve2d C(edge,Face);
++	
++	      //-- ----------------------------------------
++	      Standard_Boolean degenerated=Standard_False;
++	      if(BRep_Tool::Degenerated(edge))   degenerated=Standard_True;
++	      if(BRep_Tool::IsClosed(edge,Face)) degenerated=Standard_True;
++	      TopoDS_Vertex Va,Vb;
++	      TopExp::Vertices(edge,Va,Vb);
++	      Standard_Real TolVertex1=0.,TolVertex=0.;
++	      if (Va.IsNull()) degenerated=Standard_True;
++	      else TolVertex1=BRep_Tool::Tolerance(Va);
++	      if (Vb.IsNull()) degenerated=Standard_True;
++	      else TolVertex=BRep_Tool::Tolerance(Vb);
++	      if(TolVertex<TolVertex1) TolVertex=TolVertex1;
++	      BRepAdaptor_Curve C3d;
++	
++	      if(Abs(plbid-pfbid) < 1.e-9) continue;
++
++	      //if(degenerated==Standard_False)
++	      //  C3d.Initialize(edge,Face);
++
++	      //-- Check cases when it was forgotten to code degenerated :  PRO17410 (janv 99)
++	      if(degenerated == Standard_False)
++		{
++		  C3d.Initialize(edge,Face);
++		  du=(plbid-pfbid)*0.1;
++		  u=pfbid+du;
++		  gp_Pnt P3da=C3d.Value(u);
++		  degenerated=Standard_True;
++		  u+=du;
++		  do
++		    {
++		      
++		      gp_Pnt P3db=C3d.Value(u);
++		      // 		      if(P3da.SquareDistance(P3db)) { degenerated=Standard_False; break; }
++		      if(P3da.SquareDistance(P3db) > Precision::Confusion()) { degenerated=Standard_False; break; }
++		      u+=du;
++		    }
++		  while(u<plbid);
++		}
++	      
++	      //-- ----------------------------------------
++
++	      Tole = BRep_Tool::Tolerance(edge);
++	      if(Tole>Tol) Tol=Tole;
++	      
++	      //Standard_Integer nbs = 1 + Geom2dInt_Geom2dCurveTool::NbSamples(C);
++	      Standard_Integer nbs = Geom2dInt_Geom2dCurveTool::NbSamples(C);
++	      //-- Attention to rational bsplines of degree 3. (ends of circles among others)
++	      if (nbs > 2) nbs*=4;
++	      du = (plbid-pfbid)/(Standard_Real)(nbs-1);
++
++	      if(Or==TopAbs_FORWARD) u = pfbid;
++	      else { u = plbid; du=-du;	}
++	
++	      //-- ------------------------------------------------------------
++	      //-- Check distance uv between the start point of the edge
++	      //-- and the last point registered in SeqPnt2d
++	      //-- Try to remote the first point of the current edge 
++	      //-- from the last saved point
++#ifdef OCCT_DEBUG
++	      gp_Pnt2d Pnt2dDebutEdgeCourant = C.Value(u); (void)Pnt2dDebutEdgeCourant;
++#endif
++
++	      //Standard_Real Baillement2dU=0;
++	      //Standard_Real Baillement2dV=0;
++#if AFFICHAGE
++	      if(nbpnts>1) printf("\nTolVertex %g ",TolVertex);
++#endif
++
++	      if(firstpoint==2) u+=du;
++	      Standard_Integer Avant = nbpnts;
++	      for(Standard_Integer e = firstpoint; e<=nbs; e++)
++		{
++		  gp_Pnt2d P2d = C.Value(u);
++		  if(P2d.X()<Umin) Umin = P2d.X();
++		  if(P2d.X()>Umax) Umax = P2d.X();
++		  if(P2d.Y()<Vmin) Vmin = P2d.Y();
++		  if(P2d.Y()>Vmax) Vmax = P2d.Y();
++	  
++		  Standard_Real dist3dptcourant_ancienpnt=1e+20;//RealLast();
++		  gp_Pnt P3d;
++		  if(degenerated==Standard_False)
++		    {
++		      P3d=C3d.Value(u);
++		      if(nbpnts>1 && Ancienpnt3dinitialise) dist3dptcourant_ancienpnt = P3d.Distance(Ancienpnt3d);
++		    }
++		  Standard_Boolean IsRealCurve3d = Standard_True; //patch
++		  if(dist3dptcourant_ancienpnt < Precision::Confusion())
++		    {
++		      gp_Pnt MidP3d = C3d.Value( u-du/2. );
++		      if (P3d.Distance( MidP3d ) < Precision::Confusion()) IsRealCurve3d = Standard_False;
++		    }
++		  if(IsRealCurve3d)
++		    {
++		      if(degenerated==Standard_False) { Ancienpnt3d=P3d;  Ancienpnt3dinitialise=Standard_True; }
++		      nbpnts++;
++		      SeqPnt2d.Append(P2d);
++		    }
++#if AFFICHAGE
++                  else { static int mm=0; printf("\npoint p%d  %g %g %g",++mm,P3d.X(),P3d.Y(),P3d.Z());	}
++#endif
++		  u+=du;
++		  Standard_Integer ii = nbpnts;
++		  //-- printf("\n nbpnts:%4d  u=%7.5g   FlecheU=%7.5g  FlecheV=%7.5g  ii=%3d  Avant=%3d ",nbpnts,u,FlecheU,FlecheV,ii,Avant);
++// 		  if(ii>(Avant+4))
++//  Modified by Sergey KHROMOV - Fri Apr 19 09:46:12 2002 Begin
++		  if(ii>(Avant+4) && SeqPnt2d(ii-2).SquareDistance(SeqPnt2d(ii)))
++//  Modified by Sergey KHROMOV - Fri Apr 19 09:46:13 2002 End
++		    {
++		      gp_Lin2d Lin(SeqPnt2d(ii-2),gp_Dir2d(gp_Vec2d(SeqPnt2d(ii-2),SeqPnt2d(ii))));
++		      Standard_Real ul = ElCLib::Parameter(Lin,SeqPnt2d(ii-1));
++		      gp_Pnt2d Pp = ElCLib::Value(ul,Lin);
++		      Standard_Real dU = Abs(Pp.X()-SeqPnt2d(ii-1).X());
++		      Standard_Real dV = Abs(Pp.Y()-SeqPnt2d(ii-1).Y());
++		      //-- printf(" (du=%7.5g   dv=%7.5g)",dU,dV);
++		      if(dU>FlecheU) FlecheU = dU;
++		      if(dV>FlecheV) FlecheV = dV;
++		    }
++		}//for(e=firstpoint
++	      if(firstpoint==1) firstpoint=2;
++	      WireIsNotEmpty = Standard_True;
++	    }//if(Or==FORWARD,REVERSED
++	} //-- Edges -> for(Ware.Explorer
++
++      if(NbEdges)
++	{ //-- on compte ++ with a normal explorer and with the Wire Explorer
++/*
++#ifdef OCCT_DEBUG
++
++	  std::cout << std::endl;
++	  std::cout << "*** BRepTopAdaptor_Fclass2d  ** Wire Probablement FAUX **" << std::endl;
++	  std::cout << "*** WireExplorer does not find all edges " << std::endl;
++	  std::cout << "*** Connect old classifier" << std::endl;
++#endif
++*/
++	  TColgp_Array1OfPnt2d PClass(1,2);
++	  //// modified by jgv, 28.04.2009 ////
++	  PClass.Init(gp_Pnt2d(0.,0.));
++	  /////////////////////////////////////
++	  R.setClass (PClass, FlecheU, FlecheV);
++	  R.bad = true;
++	  R.setOrien(-1);
++	}
++      else if(WireIsNotEmpty)
++	{
++	  //Standard_Real anglep=0,anglem=0;
++	  TColgp_Array1OfPnt2d PClass(1,nbpnts);
++	  Standard_Real square = 0.0;
++
++	  //-------------------------------------------------------------------
++	  //-- ** The mode of calculation was somewhat changed 
++	  //-- Before Oct 31 97 , the total angle of  
++	  //-- rotation of the wire was evaluated on all angles except for the last 
++	  //-- ** Now, exactly the angle of rotation is evaluated
++	  //-- If a value remote from 2PI or -2PI is found, it means that there is 
++	  //-- an uneven number of loops
++
++	  if(nbpnts>3)
++	    {
++//	      Standard_Integer im2=nbpnts-2;
++	      Standard_Integer im1=nbpnts-1;
++	      Standard_Integer im0=1;
++//	      PClass(im2)=SeqPnt2d.Value(im2);
++	      PClass(im1)=SeqPnt2d.Value(im1);
++	      PClass(nbpnts)=SeqPnt2d.Value(nbpnts);
++
++              Standard_Real aPer = 0.;
++//	      for(Standard_Integer ii=1; ii<nbpnts; ii++,im0++,im1++,im2++)
++	      for(Standard_Integer ii=1; ii<nbpnts; ii++,im0++,im1++)
++		{ 
++//		  if(im2>=nbpnts) im2=1;
++		  if(im1>=nbpnts) im1=1;
++		  PClass(ii)=SeqPnt2d.Value(ii);
++//		  gp_Vec2d A(PClass(im2),PClass(im1));
++//		  gp_Vec2d B(PClass(im1),PClass(im0));
++//		  Standard_Real N = A.Magnitude() * B.Magnitude();
++
++		  square += (PClass(im0).X()-PClass(im1).X())*(PClass(im0).Y()+PClass(im1).Y())*.5; 
++                  aPer += (PClass(im0).XY() - PClass(im1).XY()).Modulus();
++
++//		  if(N>1e-16){ Standard_Real a=A.Angle(B); angle+=a; }
++		}
++
++              Standard_Real anExpThick = Max(2. * Abs(square) / aPer, 1e-7);
++              Standard_Real aDefl = Max(FlecheU, FlecheV);
++              Standard_Real aDiscrDefl = Min(aDefl*0.1, anExpThick * 10.);
++              while (aDefl > anExpThick && aDiscrDefl > 1e-7)
++              {
++                // Deflection of the polygon is too much for this ratio of area and perimeter,
++                // and this might lead to self-intersections.
++                // Discretize the wire more tightly to eliminate the error.
++                firstpoint = 1;
++                SeqPnt2d.Clear();
++                FlecheU = 0.0;
++                FlecheV = 0.0;
++                for (WireExplorer.Init(TopoDS::Wire(theWire), Face);
++                  WireExplorer.More(); WireExplorer.Next())
++                {
++                  edge = WireExplorer.Current();
++                  Or = edge.Orientation();
++                  if (Or == TopAbs_FORWARD || Or == TopAbs_REVERSED)
++                  {
++                    Standard_Real pfbid, plbid;
++                    BRep_Tool::Range(edge, Face, pfbid, plbid);
++                    if (Abs(plbid - pfbid) < 1.e-9) continue;
++                    BRepAdaptor_Curve2d C(edge, Face);
++                    GCPnts_QuasiUniformDeflection aDiscr(C, aDiscrDefl);
++                    if (!aDiscr.IsDone())
++                      break;
++                    Standard_Integer nbp = aDiscr.NbPoints();
++                    Standard_Integer iStep = 1, i = 1, iEnd = nbp + 1;
++                    if (Or == TopAbs_REVERSED)
++                    {
++                      iStep = -1;
++                      i = nbp;
++                      iEnd = 0;
++                    }
++                    if (firstpoint == 2)
++                      i += iStep;
++                    for (; i != iEnd; i += iStep)
++                    {
++                      gp_Pnt2d aP2d = C.Value(aDiscr.Parameter(i));
++                      SeqPnt2d.Append(aP2d);
++                    }
++                    if (nbp > 2)
++                    {
++                      Standard_Integer ii = SeqPnt2d.Length();
++                      gp_Lin2d Lin(SeqPnt2d(ii - 2), gp_Dir2d(gp_Vec2d(SeqPnt2d(ii - 2), SeqPnt2d(ii))));
++                      Standard_Real ul = ElCLib::Parameter(Lin, SeqPnt2d(ii - 1));
++                      gp_Pnt2d Pp = ElCLib::Value(ul, Lin);
++                      Standard_Real dU = Abs(Pp.X() - SeqPnt2d(ii - 1).X());
++                      Standard_Real dV = Abs(Pp.Y() - SeqPnt2d(ii - 1).Y());
++                      if (dU > FlecheU) FlecheU = dU;
++                      if (dV > FlecheV) FlecheV = dV;
++                    }
++                    firstpoint = 2;
++                  }
++                }
++                nbpnts = SeqPnt2d.Length();
++                PClass.Resize(1, nbpnts, Standard_False);
++                im1 = nbpnts - 1;
++                im0 = 1;
++                PClass(im1) = SeqPnt2d.Value(im1);
++                PClass(nbpnts) = SeqPnt2d.Value(nbpnts);
++                square = 0.;
++                aPer = 0.;
++                for (Standard_Integer ii = 1; ii<nbpnts; ii++, im0++, im1++)
++                {
++                  if (im1 >= nbpnts) im1 = 1;
++                  PClass(ii) = SeqPnt2d.Value(ii);
++                  square += (PClass(im0).X() - PClass(im1).X())*(PClass(im0).Y() + PClass(im1).Y())*.5;
++                  aPer += (PClass(im0).XY() - PClass(im1).XY()).Modulus();
++                }
++
++                anExpThick = Max(2. * Abs(square) / aPer, 1e-7);
++                aDefl = Max(FlecheU, FlecheV);
++                aDiscrDefl = Min(aDiscrDefl * 0.1, anExpThick * 10.);
++              }
++      
++	      //-- FlecheU*=10.0;
++	      //-- FlecheV*=10.0;
++              if (aNbE == 1 && FlecheU < eps && FlecheV < eps && Abs(square) < eps)
++              {
++                R.setOrien(1);
++              }
++              else
++              { 
++                R.setOrien(((square < 0.0)? 1 : 0));
++              }
++	      
++	      if(FlecheU<Toluv) FlecheU = Toluv;
++	      if(FlecheV<Toluv) FlecheV = Toluv;
++	      //-- std::cout<<" U:"<<FlecheU<<" V:"<<FlecheV<<std::endl;
++	      R.setClass (PClass, FlecheU, FlecheV);
++
++//	      if((angle<2 && angle>-2)||(angle>10)||(angle<-10))
++//		{
++//		  R.bad = true;
++//		  R.setOrien(-1);
++//#ifdef OCCT_DEBUG
++//		  std::cout << std::endl;
++//		  std::cout << "*** BRepTopAdaptor_Fclass2d  ** Wire Probably FALSE **" << std::endl;
++//		  std::cout << "*** Total rotation angle of the wire : " << angle << std::endl;
++//		  std::cout << "*** Connect the old classifier" << std::endl;
++//#endif
++//		} 
++//	      else R.setOrien(((angle>0.0)? 1 : 0));
++	    }//if(nbpoints>3
++	  else
++	    { 
++#ifdef OCCT_DEBUG
++	      std::cout << std::endl;
++	      std::cout << "*** BRepTopAdaptor_Fclass2d  ** Wire Probably FALSE **" << std::endl;
++	      std::cout << "*** The sample wire contains less than 3 points" << std::endl;
++	      std::cout << "*** Connect the old classifier" << std::endl;
++#endif       
++	      R.bad = true;
++	      R.setOrien(-1);
++	      TColgp_Array1OfPnt2d xPClass(1,2);
++	      xPClass(1) = SeqPnt2d(1); 
++	      xPClass(2) = SeqPnt2d(2);
++	      R.setClass (xPClass, FlecheU, FlecheV);
++	    }
++	}
++  }
++}
++#endif
++
+ BRepTopAdaptor_FClass2d::BRepTopAdaptor_FClass2d(const TopoDS_Face& aFace,const Standard_Real TolUV) 
+ : Toluv(TolUV),
+   Face(aFace),
+@@ -114,6 +489,67 @@ BRepTopAdaptor_FClass2d::BRepTopAdaptor_FClass2d(const TopoDS_Face& aFace,const
+   Standard_Integer aNbE = 0;
+   Standard_Real eps = 1.e-10;
+   Standard_Integer BadWire=0;
++#ifdef __EMSCRIPTEN_PTHREADS__
++  // A face of many wires: each wire sampled on the converter's threads, then taken in the loop's order.
++  {
++    int aNbW = 0;
++    for (TopExp_Explorer aWExp (Face, TopAbs_WIRE); aWExp.More(); aWExp.Next())
++      ++aNbW;
++    if (aNbW >= 64)
++    {
++      std::vector<TopoDS_Shape> aWires;
++      aWires.reserve (aNbW);
++      for (TopExp_Explorer aWExp (Face, TopAbs_WIRE); aWExp.More(); aWExp.Next())
++        aWires.push_back (aWExp.Current());
++      std::vector<BRepTopAdaptor_FClass2dWire> aRes (aNbW);
++      OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
++      const TopoDS_Face& aFaceF = Face;
++      const Standard_Real aTolUV = Toluv;
++      OSD_Parallel::For (0, aNbW, [&] (int theI)
++      {
++        try
++        {
++          BRepTopAdaptor_FClass2dSampleWire (aWires[theI], aFaceF, aTolUV, aRes[theI]);
++        }
++        catch (...)
++        {
++          aRes[theI].threw = true;
++        }
++      });
++      bool aThrew = false;
++      for (const BRepTopAdaptor_FClass2dWire& aR : aRes)
++        aThrew = aThrew || aR.threw;
++      if (!aThrew)
++      {
++        for (int aW = 0; aW < aNbW; ++aW)
++        {
++          const BRepTopAdaptor_FClass2dWire& aR = aRes[aW];
++          if (aR.Umin < Umin) Umin = aR.Umin;
++          if (aR.Umax > Umax) Umax = aR.Umax;
++          if (aR.Vmin < Vmin) Vmin = aR.Vmin;
++          if (aR.Vmax > Vmax) Vmax = aR.Vmax;
++          if (aR.ret)
++            return;
++          if (aR.hasOrien)
++            TabOrien.Append (aR.orien);
++          if (aR.hasClass)
++          {
++            TColgp_Array1OfPnt2d aP (1, (int) aR.pnts.size());
++            for (int aK = 0; aK < (int) aR.pnts.size(); ++aK)
++              aP (aK + 1) = aR.pnts[aK];
++            TabClass.Append ((void *) new CSLib_Class2d (aP, aR.flecheU, aR.flecheV, Umin, Vmin, Umax, Vmax));
++          }
++          if (aR.bad)
++          {
++            BadWire = 1;
++            break;
++          }
++        }
++        goto theWiresDone;
++      }
++    }
++  }
++#endif
+   for( FaceExplorer.Init(Face,TopAbs_WIRE); (FaceExplorer.More() && BadWire==0); FaceExplorer.Next() )
+     {
+       Standard_Integer nbpnts = 0;
+@@ -447,6 +883,9 @@ BRepTopAdaptor_FClass2d::BRepTopAdaptor_FClass2d(const TopoDS_Face& aFace,const
+ 	    }
+ 	}//else if(WareIsNotEmpty
+   }//for(FaceExplorer
++#ifdef __EMSCRIPTEN_PTHREADS__
++theWiresDone:
++#endif
+ 
+   Standard_Integer nbtabclass = TabClass.Length();
+ 
 diff --git a/src/IFSelect/IFSelect_WorkSession.cxx b/src/IFSelect/IFSelect_WorkSession.cxx
 index 85998aeb..8b898cba 100644
 --- a/src/IFSelect/IFSelect_WorkSession.cxx
