@@ -1127,6 +1127,50 @@ index 5d762184..7c963b9c 100644
    if (!theRange.More())
    {
      return Standard_False;
+diff --git a/src/BRepMesh/BRepMesh_ModelHealer.cxx b/src/BRepMesh/BRepMesh_ModelHealer.cxx
+index e943015c..6c0f0e49 100644
+--- a/src/BRepMesh/BRepMesh_ModelHealer.cxx
++++ b/src/BRepMesh/BRepMesh_ModelHealer.cxx
+@@ -23,6 +23,7 @@
+ #include <IMeshData_Edge.hxx>
+ #include <IMeshData_PCurve.hxx>
+ #include <OSD_Parallel.hxx>
++#include <vector>
+ #include <TopExp.hxx>
+ #include <TopoDS_Vertex.hxx>
+ 
+@@ -144,6 +145,31 @@ Standard_Boolean BRepMesh_ModelHealer::performInternal(
+   }
+ 
+   // TODO: Here we can process edges in order to remove close discrete points.
++#ifdef __EMSCRIPTEN_PTHREADS__
++  // A face of many wires: checked alone first, its check then has the threads for its wires (started
++  // among the others, it found them busy and ran on one); the faces are taken in any order.
++  Standard_Boolean isChecked = Standard_False;
++  if (isParallel())
++  {
++    std::vector<Standard_Integer> aBig, aRest;
++    for (Standard_Integer aFaceIt = 0; aFaceIt < myModel->FacesNb(); ++aFaceIt)
++    {
++      if (myModel->GetFace(aFaceIt)->WiresNb() >= 64)
++        aBig.push_back (aFaceIt);
++      else
++        aRest.push_back (aFaceIt);
++    }
++    if (!aBig.empty())
++    {
++      for (const Standard_Integer aFaceIt : aBig)
++        (*this)(aFaceIt);
++      OSD_Parallel::For(0, (Standard_Integer) aRest.size(),
++                        [this, &aRest] (const Standard_Integer theI) { (*this)(aRest[theI]); }, aRest.size() < 2);
++      isChecked = Standard_True;
++    }
++  }
++  if (!isChecked)
++#endif
+   OSD_Parallel::For(0, myModel->FacesNb(), *this, !isParallel());
+   amplifyEdges();
+ 
 diff --git a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
 index 76804d51..18eeaabf 100644
 --- a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
