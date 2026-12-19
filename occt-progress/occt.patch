@@ -4091,6 +4091,74 @@ index c3fa62a6..f0117905 100644
    
    //! Performs an analysis and reorders edges in the wire using
    //! class WireOrder
+diff --git a/src/Standard/Standard_Handle.hxx b/src/Standard/Standard_Handle.hxx
+index 8b6694e6..f282c798 100644
+--- a/src/Standard/Standard_Handle.hxx
++++ b/src/Standard/Standard_Handle.hxx
+@@ -19,6 +19,45 @@
+ #include <Standard_Stream.hxx>
+ #include <Standard_Transient.hxx>
+ 
++#if defined(__EMSCRIPTEN__) && !defined(__LP64__)
++#include <atomic>
++#include <cstdint>
++#include <typeinfo>
++namespace opencascade
++{
++  namespace detail
++  {
++    //! dynamic_cast<T*>(thePtr) for T derived from T2, remembered by the most-derived type of the
++    //! object: its result is thePtr moved by an offset fixed for that type, or null.
++    template <class T, class T2>
++    __attribute__((noinline)) T* CachedDownCast (T2* thePtr)
++    {
++      if (thePtr == nullptr)
++      {
++        return nullptr;
++      }
++      static std::atomic<uint64_t> aCache[16];
++      const uint32_t aKey = (uint32_t)(uintptr_t)&typeid(*thePtr);
++      std::atomic<uint64_t>& aSlot = aCache[(aKey >> 3) & 15];
++      const uint64_t aVal = aSlot.load (std::memory_order_relaxed);
++      if ((uint32_t)aVal == aKey)
++      {
++        const int32_t aDelta = (int32_t)(uint32_t)(aVal >> 32);
++        return aDelta == INT32_MIN ? nullptr : reinterpret_cast<T*>(reinterpret_cast<char*>(thePtr) + aDelta);
++      }
++      T* aRes = dynamic_cast<T*>(thePtr);
++      const int32_t aDelta = aRes == nullptr ? INT32_MIN
++                           : (int32_t)(reinterpret_cast<char*>(aRes) - reinterpret_cast<char*>(thePtr));
++      aSlot.store (((uint64_t)(uint32_t)aDelta << 32) | aKey, std::memory_order_relaxed);
++      return aRes;
++    }
++  }
++}
++#define OCCT_HANDLE_DOWNCAST(T, T2, P) opencascade::detail::CachedDownCast<T, T2>(P)
++#else
++#define OCCT_HANDLE_DOWNCAST(T, T2, P) dynamic_cast<T*>(P)
++#endif
++
+ class Standard_Transient;
+ 
+ //! Namespace opencascade is intended for low-level template classes and functions
+@@ -186,7 +225,7 @@ namespace opencascade {
+     static typename opencascade::std::enable_if<is_base_but_not_same<T2, T>::value, handle>::type
+       DownCast (const handle<T2>& theObject)
+     {
+-      return handle (dynamic_cast<T*>(const_cast<T2*>(theObject.get())));
++      return handle (OCCT_HANDLE_DOWNCAST(T, T2, const_cast<T2*>(theObject.get())));
+     }
+ 
+     //! Down casting operator from pointer to base type
+@@ -194,7 +233,7 @@ namespace opencascade {
+     static typename opencascade::std::enable_if<is_base_but_not_same<T2, T>::value, handle>::type 
+       DownCast (const T2* thePtr)
+     {
+-      return handle (dynamic_cast<T*>(const_cast<T2*>(thePtr)));
++      return handle (OCCT_HANDLE_DOWNCAST(T, T2, const_cast<T2*>(thePtr)));
+     }
+ 
+     //! For compatibility, define down casting operator from non-base type, as deprecated
 diff --git a/src/StepData/StepData_StepReaderData.cxx b/src/StepData/StepData_StepReaderData.cxx
 index dfa0ff78..86898c32 100644
 --- a/src/StepData/StepData_StepReaderData.cxx
