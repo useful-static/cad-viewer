@@ -1081,6 +1081,52 @@ index 17a0c3fe..ac233c3c 100644
  };
  
  #endif
+diff --git a/src/BRepMesh/BRepMesh_FaceDiscret.cxx b/src/BRepMesh/BRepMesh_FaceDiscret.cxx
+index 5d762184..7c963b9c 100644
+--- a/src/BRepMesh/BRepMesh_FaceDiscret.cxx
++++ b/src/BRepMesh/BRepMesh_FaceDiscret.cxx
+@@ -20,6 +20,9 @@
+ #include <IMeshData_Edge.hxx>
+ #include <IMeshTools_MeshAlgo.hxx>
+ #include <OSD_Parallel.hxx>
++#include <IMeshData_Wire.hxx>
++#include <algorithm>
++#include <vector>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(BRepMesh_FaceDiscret, IMeshTools_ModelAlgo)
+ 
+@@ -90,7 +93,30 @@ Standard_Boolean BRepMesh_FaceDiscret::performInternal(
+   }
+ 
+   FaceListFunctor aFunctor(this, theRange);
+-  OSD_Parallel::For(0, myModel->FacesNb(), aFunctor, !(myParameters.InParallel && myModel->FacesNb() > 1));
++  const Standard_Boolean isSingle = !(myParameters.InParallel && myModel->FacesNb() > 1);
++  if (isSingle)
++  {
++    OSD_Parallel::For(0, myModel->FacesNb(), aFunctor, Standard_True);
++  }
++  else
++  {
++    // The faces with the most edges first, so that the longest are not left to the end of the loop;
++    // each face is meshed alone, so only the time at which it is meshed changes.
++    const Standard_Integer aNbFaces = myModel->FacesNb();
++    std::vector<Standard_Integer> aOrder (aNbFaces), aCost (aNbFaces, 0);
++    for (Standard_Integer aFaceIt = 0; aFaceIt < aNbFaces; ++aFaceIt)
++    {
++      aOrder[aFaceIt] = aFaceIt;
++      const IMeshData::IFaceHandle& aDFace = myModel->GetFace (aFaceIt);
++      for (Standard_Integer aWireIt = 0; aWireIt < aDFace->WiresNb(); ++aWireIt)
++      {
++        aCost[aFaceIt] += aDFace->GetWire (aWireIt)->EdgesNb();
++      }
++    }
++    std::stable_sort (aOrder.begin(), aOrder.end(),
++                      [&aCost] (Standard_Integer theA, Standard_Integer theB) { return aCost[theA] > aCost[theB]; });
++    OSD_Parallel::For(0, aNbFaces, [&aFunctor, &aOrder] (const Standard_Integer theIt) { aFunctor (aOrder[theIt]); }, Standard_False);
++  }
+   if (!theRange.More())
+   {
+     return Standard_False;
 diff --git a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
 index 76804d51..18eeaabf 100644
 --- a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx

@@ -4,7 +4,7 @@
 # The .wasm is a binary, so it is gitignored and fetched here instead, pinned
 # by sha256; a mismatch stages nothing.
 #
-# Default: OUR build, 0.0.23-progress25 -- occt-import-js 0.0.23 plus
+# Default: OUR build, 0.0.23-progress26 -- occt-import-js 0.0.23 plus
 # occt-progress/progress.patch, which reports the import's progress to the page
 # (Module.onProgress), compiles with -O3, returns the file's colours as sRGB,
 # closes open solids whose missing faces are planar and reports each body's
@@ -39,7 +39,9 @@
 # progress24 fixes a large solid's edges against their faces on several
 # threads (multi-core build); undamaged files mesh as in progress23.
 # progress25 samples a many-hole face's wires for its 2D classifier on
-# several threads (multi-core build); undamaged files mesh as in progress24. Two builds of it:
+# several threads (multi-core build); undamaged files mesh as in progress24.
+# progress26 meshes the faces with the most edges first (multi-core build), so
+# the longest are not left to the end; undamaged files mesh as in progress25. Two builds of it:
 # single-threaded, and in mt/ the
 # multi-core one (faces meshed on up to 4 threads, for cross-origin isolated
 # pages on devices with the memory: js/converter-choice.js); and in lite/ both
@@ -61,28 +63,28 @@ readonly HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly DEST="${HERE}/vendor/occt-import-js"
 readonly CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/cad-viewer"
 
-readonly PROGRESS_VERSION="0.0.23-progress25"
+readonly PROGRESS_VERSION="0.0.23-progress26"
 readonly PROGRESS_BASE="https://assets.known.name/occt-import-js/${PROGRESS_VERSION}"
 # file -> sha256 (occt-progress/build.sh prints these); mt/ is the multi-core
 # build (build.sh --threads 4), which the page uses where js/converter-choice.js
 # allows; lite/ and lite/mt/ are the same two without IGES (--no-iges);
 # occt-tables.bin is the side tables each build reads on first use
 readonly -A PROGRESS_SHA=(
-	[occt-import-js.js]="e6382dec4cd6f730ccc981503c908a24c7c0a227a79a93c28b3aa98c16339a72"
-	[occt-import-js.wasm]="1b812f425c1975ef09656a8b5150e234dd18baf057d36596d0c2a489389c88ad"
+	[occt-import-js.js]="cdeb42c0feecbe1796a2eb93fca32d1ca08c04fdbbf301c7659258db33ad27a2"
+	[occt-import-js.wasm]="d3000303d724ffb0422736e7fa98ab3e71082b3a5976b534795933e6db89f324"
 	[occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
-	[mt/occt-import-js.js]="51a3e90952500552fe10814829fcd3e8f46b0f499759989dd73ee4bf99230243"
-	[mt/occt-import-js.wasm]="57ee616684142b8e44e4a14c134c7c0015679a334be1af6569cc391b95b9bec0"
+	[mt/occt-import-js.js]="92cbb5bc8b3638b271b70c3425c3265e159d266c5c441048e0961d593a0812e7"
+	[mt/occt-import-js.wasm]="e3685a9ab33ab6b32c6ec2ab9c8535417fe63ed3414701645956da9a77e788b1"
 	[mt/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
-	[lite/occt-import-js.js]="ac2289138c86f78ffc9af02f0900be62dbd04cd5148c8721e496cc2f6a36a70d"
-	[lite/occt-import-js.wasm]="c34beeb6e4f2d824662f63986b63acf677a55be734575ec400563419fbf513cb"
+	[lite/occt-import-js.js]="6bb2f1a1df942e8fb2549930f80e49dd9420b012e46f674f376258e27e446947"
+	[lite/occt-import-js.wasm]="39b6187928f64e51b6ba6eef1e6b3862f01923c02ebbfb97b33cfb83a2ed8b8f"
 	[lite/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
-	[lite/mt/occt-import-js.js]="dc357c9034450f6b8820fbbc13763aebdec63ca92322771b96ad50193a8f9487"
-	[lite/mt/occt-import-js.wasm]="1055d1433bc26b79722a7060edb2f58d0f684c1c7ada8e82a100dee7f827c5e6"
+	[lite/mt/occt-import-js.js]="379b1eade7d90b70a65f1ee8a6ee914377ae38d8249a9ae431d73be2e58b75d6"
+	[lite/mt/occt-import-js.wasm]="36931f76137abfaae3a5d6cadb104ba3dd0f6e53acd37a47578d46182574fe78"
 	[lite/mt/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
 	[license.occt-import-js.txt]="7ffe1954587c77dfba1cf8eb9b2ea743671fa6e63f9e7a2f258119d42e14eefe"
 	[license.occt.txt]="090f8eb6ba63e72887c1f89b009fb1656cfda02d83b6e9805b20468520a5d77f"
-	[NOTICE.txt]="efb210bc21553e12bee8ba812e7bd7bb726b72e27fabff7cc5a715d945aa40cc"
+	[NOTICE.txt]="e217f3926b69994e749c5ad273a7b42f20001873d5ad4fc2216f16acb88dfd71"
 )
 
 readonly STOCK_VERSION="0.0.23"
