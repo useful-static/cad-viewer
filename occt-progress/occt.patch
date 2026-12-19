@@ -4160,7 +4160,7 @@ index 8b6694e6..f282c798 100644
  
      //! For compatibility, define down casting operator from non-base type, as deprecated
 diff --git a/src/StepData/StepData_StepReaderData.cxx b/src/StepData/StepData_StepReaderData.cxx
-index dfa0ff78..86898c32 100644
+index dfa0ff78..ee01beab 100644
 --- a/src/StepData/StepData_StepReaderData.cxx
 +++ b/src/StepData/StepData_StepReaderData.cxx
 @@ -61,7 +61,11 @@ IMPLEMENT_STANDARD_RTTIEXT(StepData_StepReaderData, Interface_FileReaderData)
@@ -4176,11 +4176,77 @@ index dfa0ff78..86898c32 100644
  
  
  static Standard_Boolean initstr = Standard_False;
+@@ -368,10 +372,17 @@ void StepData_StepReaderData::SetRecord(const Standard_Integer num,
+   //thetypes.ChangeValue(num).SetValue(1,type); gka memory
+   //============================================
+   Standard_Integer index = 0;
+-  TCollection_AsciiString strtype(type);
+-  if (thenametypes.Contains(type))
+-    index = thenametypes.FindIndex(strtype);
+-  else index = thenametypes.Add(strtype);
++  const auto aTypeIt = thetypeindex.find (type);
++  if (aTypeIt != thetypeindex.end())
++    index = aTypeIt->second;
++  else
++  {
++    TCollection_AsciiString strtype(type);
++    if (thenametypes.Contains(strtype))
++      index = thenametypes.FindIndex(strtype);
++    else index = thenametypes.Add(strtype);
++    thetypeindex.emplace (thenametypes.FindKey(index).ToCString(), index);
++  }
+   thetypes.ChangeValue(num) = index;
+   //===========================================
+ 
+diff --git a/src/StepData/StepData_StepReaderData.hxx b/src/StepData/StepData_StepReaderData.hxx
+index b46a3013..86b5bc79 100644
+--- a/src/StepData/StepData_StepReaderData.hxx
++++ b/src/StepData/StepData_StepReaderData.hxx
+@@ -33,6 +33,8 @@
+ #include <Standard_Real.hxx>
+ #include <Standard_Type.hxx>
+ #include <StepData_Logical.hxx>
++#include <cstring>
++#include <unordered_map>
+ class Interface_Check;
+ class TCollection_AsciiString;
+ class StepData_PDescr;
+@@ -363,6 +365,22 @@ private:
+   TColStd_Array1OfInteger theidents;
+   TColStd_Array1OfInteger thetypes;
+   Interface_IndexedMapOfAsciiString thenametypes;
++  //! thenametypes' index of each name, keyed by the name's text (held by thenametypes)
++  struct TypeNameHash
++  {
++    size_t operator() (const char* theS) const
++    {
++      size_t aH = 2166136261u;
++      for (; *theS != 0; ++theS)
++        aH = (aH ^ (unsigned char) *theS) * 16777619u;
++      return aH;
++    }
++  };
++  struct TypeNameEqual
++  {
++    bool operator() (const char* theA, const char* theB) const { return strcmp (theA, theB) == 0; }
++  };
++  std::unordered_map<const char*, Standard_Integer, TypeNameHash, TypeNameEqual> thetypeindex;
+   TColStd_DataMapOfIntegerInteger themults;
+   Standard_Integer thenbents;
+   Standard_Integer thelastn;
 diff --git a/src/StepFile/StepFile_Read.cxx b/src/StepFile/StepFile_Read.cxx
-index b2e2a877..032e3e21 100644
+index b2e2a877..95eec613 100644
 --- a/src/StepFile/StepFile_Read.cxx
 +++ b/src/StepFile/StepFile_Read.cxx
-@@ -52,6 +52,165 @@
+@@ -30,6 +30,7 @@
+ 
+ #include <step.tab.hxx>
+ #include <StepFile_Read.hxx>
++#include <cstring>
+ #include <StepFile_ReadData.hxx>
+ 
+ #include <Interface_Check.hxx>
+@@ -52,6 +53,197 @@
  #include <OSD_OpenFile.hxx>
  #include <OSD_Timer.hxx>
  
@@ -4247,8 +4313,39 @@ index b2e2a877..032e3e21 100644
 +    std::vector<size_t> aCuts;
 +    enum { Init, Com, Text } aState = Init;
 +    size_t aTarget = theLen / theNb;
++    // the characters the scan acts on outside a comment and a text
++    static const struct StepFile_CutTable
++    {
++      bool Act[256];
++      StepFile_CutTable() : Act()
++      {
++        Act[(unsigned char) '/'] = Act[(unsigned char) '\''] = Act[(unsigned char) '&'] = true;
++        Act[(unsigned char) 'E'] = Act[(unsigned char) 'e'] = Act[(unsigned char) ';'] = true;
++      }
++    } aTable;
 +    for (size_t i = 0; i < theLen; i++)
 +    {
++      if (aState == Init)
++      {
++        while (i < theLen && !aTable.Act[(unsigned char) theText[i]])
++          i++;
++        if (i >= theLen)
++          break;
++      }
++      else if (aState == Com)
++      {
++        const void* aStar = memchr (theText + i, '*', theLen - i);
++        if (aStar == nullptr)
++          break;
++        i = (size_t) ((const char*) aStar - theText);
++      }
++      else
++      {
++        const void* aQuote = memchr (theText + i, '\'', theLen - i);
++        if (aQuote == nullptr)
++          break;
++        i = (size_t) ((const char*) aQuote - theText);
++      }
 +      const char c = theText[i];
 +      if (aState == Com)
 +      {
@@ -4289,7 +4386,8 @@ index b2e2a877..032e3e21 100644
 +      if (c == 'E' || c == 'e')
 +      {
 +        // after END-ISO the scanner skips everything
-+        if (StepFile_IsWordAt (theText, theLen, i, "END-ISO"))
++        if (i + 1 < theLen && (theText[i + 1] == 'N' || theText[i + 1] == 'n')
++         && StepFile_IsWordAt (theText, theLen, i, "END-ISO"))
 +          break;
 +        continue;
 +      }
@@ -4346,7 +4444,7 @@ index b2e2a877..032e3e21 100644
  #ifdef OCCT_DEBUG
  #define CHRONOMESURE
  #endif
-@@ -95,6 +254,82 @@ static Standard_Integer StepFile_Read (const char* theName,
+@@ -95,6 +287,82 @@ static Standard_Integer StepFile_Read (const char* theName,
    sout << "      ...    Step File Reading : '" << theName << "'";
  
    StepFile_ReadData aFileDataModel;
@@ -4429,7 +4527,7 @@ index b2e2a877..032e3e21 100644
    try {
      OCC_CATCH_SIGNALS
      int aLetat = 0;
-@@ -120,25 +355,38 @@ static Standard_Integer StepFile_Read (const char* theName,
+@@ -120,25 +388,38 @@ static Standard_Integer StepFile_Read (const char* theName,
    sout << "      ...    STEP File   Read    ...\n";
  
    Standard_Integer nbhead, nbrec, nbpar;
@@ -4481,7 +4579,7 @@ index b2e2a877..032e3e21 100644
    Standard_Integer anFailsCount = undirec->GlobalCheck()->NbFails();
    if (anFailsCount > 0)
    {
-@@ -146,7 +394,8 @@ static Standard_Integer StepFile_Read (const char* theName,
+@@ -146,7 +427,8 @@ static Standard_Integer StepFile_Read (const char* theName,
        << anFailsCount << " ****";
    }
  
@@ -4491,7 +4589,7 @@ index b2e2a877..032e3e21 100644
  
    sout << "      ... Step File loaded  ...\n";
    sout << "   " << undirec->NbRecords() << " records (entities,sub-lists,scopes), " << nbpar << " parameters";
-@@ -171,7 +420,8 @@ static Standard_Integer StepFile_Read (const char* theName,
+@@ -171,7 +453,8 @@ static Standard_Integer StepFile_Read (const char* theName,
  
    readtool.LoadModel(theStepModel);
    if (theStepModel->Protocol().IsNull()) theStepModel->SetProtocol (theProtocol);
