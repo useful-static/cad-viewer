@@ -4,7 +4,7 @@
 # The .wasm is a binary, so it is gitignored and fetched here instead, pinned
 # by sha256; a mismatch stages nothing.
 #
-# Default: OUR build, 0.0.23-progress26 -- occt-import-js 0.0.23 plus
+# Default: OUR build, 0.0.23-progress27 -- occt-import-js 0.0.23 plus
 # occt-progress/progress.patch, which reports the import's progress to the page
 # (Module.onProgress), compiles with -O3, returns the file's colours as sRGB,
 # closes open solids whose missing faces are planar and reports each body's
@@ -41,7 +41,9 @@
 # progress25 samples a many-hole face's wires for its 2D classifier on
 # several threads (multi-core build); undamaged files mesh as in progress24.
 # progress26 meshes the faces with the most edges first (multi-core build), so
-# the longest are not left to the end; undamaged files mesh as in progress25. Two builds of it:
+# the longest are not left to the end; undamaged files mesh as in progress25.
+# progress27 finds what each entity of a large file refers to on several threads
+# (multi-core build); undamaged files mesh as in progress26. Two builds of it:
 # single-threaded, and in mt/ the
 # multi-core one (faces meshed on up to 4 threads, for cross-origin isolated
 # pages on devices with the memory: js/converter-choice.js); and in lite/ both
@@ -63,7 +65,7 @@ readonly HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly DEST="${HERE}/vendor/occt-import-js"
 readonly CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/cad-viewer"
 
-readonly PROGRESS_VERSION="0.0.23-progress26"
+readonly PROGRESS_VERSION="0.0.23-progress27"
 readonly PROGRESS_BASE="https://assets.known.name/occt-import-js/${PROGRESS_VERSION}"
 # file -> sha256 (occt-progress/build.sh prints these); mt/ is the multi-core
 # build (build.sh --threads 4), which the page uses where js/converter-choice.js
@@ -71,20 +73,20 @@ readonly PROGRESS_BASE="https://assets.known.name/occt-import-js/${PROGRESS_VERS
 # occt-tables.bin is the side tables each build reads on first use
 readonly -A PROGRESS_SHA=(
 	[occt-import-js.js]="cdeb42c0feecbe1796a2eb93fca32d1ca08c04fdbbf301c7659258db33ad27a2"
-	[occt-import-js.wasm]="d3000303d724ffb0422736e7fa98ab3e71082b3a5976b534795933e6db89f324"
+	[occt-import-js.wasm]="aedc1b065119257ac5989f4a6535bb5214a72cc3d69909d6148e8323ad15d066"
 	[occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
-	[mt/occt-import-js.js]="92cbb5bc8b3638b271b70c3425c3265e159d266c5c441048e0961d593a0812e7"
-	[mt/occt-import-js.wasm]="e3685a9ab33ab6b32c6ec2ab9c8535417fe63ed3414701645956da9a77e788b1"
+	[mt/occt-import-js.js]="55ef5bdea7550f4dee5b2d4302ea3c182b8ae44ed89704ed05983b7a7ff2429f"
+	[mt/occt-import-js.wasm]="7a234fc2b508fad3147c40f89bf3ba5b1fa82b3609b20e297a5b2dc4f9b95ade"
 	[mt/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
 	[lite/occt-import-js.js]="6bb2f1a1df942e8fb2549930f80e49dd9420b012e46f674f376258e27e446947"
-	[lite/occt-import-js.wasm]="39b6187928f64e51b6ba6eef1e6b3862f01923c02ebbfb97b33cfb83a2ed8b8f"
+	[lite/occt-import-js.wasm]="9dc2954e88371dee46b054ec6e391cd361981592561000edd8667858718c43f5"
 	[lite/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
-	[lite/mt/occt-import-js.js]="379b1eade7d90b70a65f1ee8a6ee914377ae38d8249a9ae431d73be2e58b75d6"
-	[lite/mt/occt-import-js.wasm]="36931f76137abfaae3a5d6cadb104ba3dd0f6e53acd37a47578d46182574fe78"
+	[lite/mt/occt-import-js.js]="5067e32c018825e5a0f4222aaf0fe9d0e6b4907693ddbe8f904f238bdc0a6929"
+	[lite/mt/occt-import-js.wasm]="a684b6ae410d9a7b76aeff95ce6ff93a3f231227dfd879aa878d9d2a59a6afce"
 	[lite/mt/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
 	[license.occt-import-js.txt]="7ffe1954587c77dfba1cf8eb9b2ea743671fa6e63f9e7a2f258119d42e14eefe"
 	[license.occt.txt]="090f8eb6ba63e72887c1f89b009fb1656cfda02d83b6e9805b20468520a5d77f"
-	[NOTICE.txt]="e217f3926b69994e749c5ad273a7b42f20001873d5ad4fc2216f16acb88dfd71"
+	[NOTICE.txt]="c76266f44510b67ec956d230f34f0a04e969b945b92612d1aa7abf8f02f82aae"
 )
 
 readonly STOCK_VERSION="0.0.23"

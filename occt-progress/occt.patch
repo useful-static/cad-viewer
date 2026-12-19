@@ -1798,10 +1798,139 @@ index 1351fd6f..90673a67 100644
      Standard_Integer ierr = 0;  // erreur sur analyse d une entite
      Handle(Standard_Transient) anent;
 diff --git a/src/Interface/Interface_Graph.cxx b/src/Interface/Interface_Graph.cxx
-index c1debc0b..783af01d 100644
+index c1debc0b..10934c55 100644
 --- a/src/Interface/Interface_Graph.cxx
 +++ b/src/Interface/Interface_Graph.cxx
-@@ -155,7 +155,8 @@ void Interface_Graph::Evaluate()
+@@ -28,6 +28,16 @@
+ #include <TColStd_Array1OfInteger.hxx>
+ #include <TColStd_HSequenceOfTransient.hxx>
+ #include <TColStd_ListIteratorOfListOfInteger.hxx>
++#ifdef __EMSCRIPTEN_PTHREADS__
++#include <OSD_Parallel.hxx>
++#include <OSD_ThreadPool.hxx>
++#include <Standard_ProgramError.hxx>
++#include <algorithm>
++#include <atomic>
++#include <unordered_map>
++#include <utility>
++#include <vector>
++#endif
+ 
+ // Flags : 0 = Presence, 1 = Sharing Error
+ #define Graph_Present 0
+@@ -147,6 +157,111 @@ void Interface_Graph::Evaluate()
+     return;
+   
+ 
++#ifdef __EMSCRIPTEN_PTHREADS__
++  // The multi-core build, a large model: each entity's shared entities found on the converter's threads
++  // (after the type cache is filled here, finding them only reads), then taken in the entities' order.
++  if (n >= 16384)
++  {
++    // each type's module and case number, as Select gives them (null: none); the tool keeps the modules
++    const Handle(Interface_GTool)& aGTool = themodel->GTool();
++    std::unordered_map<const Standard_Type*, std::pair<Interface_GeneralModule*, Standard_Integer>> aTypes;
++    for (Standard_Integer k = 1; k <= n; k++)
++    {
++      const Handle(Standard_Transient)& aEnt = themodel->Value (k);
++      const Standard_Transient* aCur = aEnt.get();
++      Handle(Standard_Transient) aContent;
++      if (themodel->IsRedefinedContent (k))
++      {
++        aContent = themodel->ReportEntity (k)->Content();
++        aCur = aContent.get();
++      }
++      if (aCur == NULL || aTypes.count (aCur->DynamicType().get()))
++        continue;
++      Handle(Interface_GeneralModule) aModule;
++      Standard_Integer aCN = 0;
++      const Handle(Standard_Transient) aSel = aContent.IsNull() ? aEnt : aContent;
++      if (aGTool->Select (aSel, aModule, aCN))
++        aTypes[aCur->DynamicType().get()] = std::make_pair (aModule.get(), aCN);
++      else
++        aTypes[aCur->DynamicType().get()] = std::make_pair ((Interface_GeneralModule*) NULL, 0);
++    }
++    const int aNbRuns = 64;
++    // per run, for each of its entities: the count of numbers, then the numbers (0: not in the model)
++    std::vector<std::vector<int>> aRuns (aNbRuns);
++    std::atomic<int> aThrown (0);
++    OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
++    OSD_Parallel::For (0, aNbRuns, [&] (const int theRun)
++    {
++      const int aFrom = 1 + (int) ((long long) n * theRun / aNbRuns);
++      const int aTo = 1 + (int) ((long long) n * (theRun + 1) / aNbRuns);
++      std::vector<int>& aOut = aRuns[theRun];
++      try
++      {
++        for (int k = aFrom; k < aTo; k++)
++        {
++          // Shareds (ent), with the module from the table
++          const Handle(Standard_Transient)& ent = themodel->Value (k);
++          Interface_EntityIterator iter;
++          const Standard_Integer aNum = EntityNumber (ent);
++          if (aNum)
++          {
++            Handle(Standard_Transient) aContent;
++            if (themodel->IsRedefinedContent (aNum))
++              aContent = themodel->ReportEntity (aNum)->Content();
++            const Handle(Standard_Transient)& aCurEnt = aContent.IsNull() ? ent : aContent;
++            if (aCurEnt.IsNull())
++              throw Standard_ProgramError ("Interface_Graph: a null content");
++            const auto aType = aTypes.find (aCurEnt->DynamicType().get());
++            if (aType == aTypes.end())
++              throw Standard_ProgramError ("Interface_Graph: a type left out of the table");
++            if (aType->second.first != NULL)
++              aType->second.first->FillShared (themodel, aType->second.second, aCurEnt, iter);
++          }
++          const size_t aAt = aOut.size();
++          aOut.push_back (0);
++          for (iter.Start(); iter.More(); iter.Next())
++          {
++            const Handle(Standard_Transient)& entshare = iter.Value();
++            if (entshare == ent)
++              continue;
++            aOut.push_back (EntityNumber (entshare));
++          }
++          aOut[aAt] = (int) (aOut.size() - aAt - 1);
++        }
++      }
++      catch (...)
++      {
++        aThrown = 1;
++      }
++    });
++    if (aThrown == 0)
++    {
++      for (int theRun = 0; theRun < aNbRuns; theRun++)
++      {
++        const int aFrom = 1 + (int) ((long long) n * theRun / aNbRuns);
++        const int aTo = 1 + (int) ((long long) n * (theRun + 1) / aNbRuns);
++        const std::vector<int>& aOut = aRuns[theRun];
++        size_t aPos = 0;
++        for (int k = aFrom; k < aTo; k++)
++        {
++          const int aCount = aOut[aPos++];
++          for (int j = 0; j < aCount; j++)
++          {
++            const int num = aOut[aPos++];
++            if (!num)
++            {
++              if (!thestats.IsNull())
++                theflags.SetTrue (k, Graph_ShareError);
++              continue;
++            }
++            thesharings->ChangeValue (num).Append (k);
++          }
++        }
++      }
++      return;
++    }
++  }
++#endif
+   Standard_Integer i; // svv Jan11 2000 : porting on DEC
+   for (i = 1; i <= n; i ++) {
+      //    ATTENTION : Si Entite non chargee donc illisible, basculer sur son
+@@ -155,7 +270,8 @@ void Interface_Graph::Evaluate()
    
  
      //    Resultat obtenu via GeneralLib
