@@ -1247,6 +1247,84 @@ index 5d762184..7c963b9c 100644
    if (!theRange.More())
    {
      return Standard_False;
+diff --git a/src/BRepMesh/BRepMesh_ModelBuilder.cxx b/src/BRepMesh/BRepMesh_ModelBuilder.cxx
+index 79c25f8d..f1d650e0 100644
+--- a/src/BRepMesh/BRepMesh_ModelBuilder.cxx
++++ b/src/BRepMesh/BRepMesh_ModelBuilder.cxx
+@@ -24,6 +24,22 @@
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(BRepMesh_ModelBuilder, IMeshTools_ModelBuilder)
+ 
++namespace
++{
++  thread_local BRepMesh_ModelBuilder::KnownBoxScope* theKnownBox = nullptr;
++}
++
++BRepMesh_ModelBuilder::KnownBoxScope::KnownBoxScope (const TopoDS_Shape& theShape, const Bnd_Box& theBox)
++: Shape (theShape), Box (theBox), Prev (theKnownBox)
++{
++  theKnownBox = this;
++}
++
++BRepMesh_ModelBuilder::KnownBoxScope::~KnownBoxScope ()
++{
++  theKnownBox = Prev;
++}
++
+ //=======================================================================
+ // Function: Constructor
+ // Purpose : 
+@@ -51,7 +67,14 @@ Handle (IMeshData_Model) BRepMesh_ModelBuilder::performInternal (
+   Handle (BRepMeshData_Model) aModel;
+ 
+   Bnd_Box aBox;
+-  BRepBndLib::Add (theShape, aBox, Standard_False);
++  if (theKnownBox != nullptr && theKnownBox->Shape.IsEqual (theShape))
++  {
++    aBox = theKnownBox->Box; // the caller's BRepBndLib::Add (theShape, box, false)
++  }
++  else
++  {
++    BRepBndLib::Add (theShape, aBox, Standard_False);
++  }
+ 
+   if (!aBox.IsVoid ())
+   {
+diff --git a/src/BRepMesh/BRepMesh_ModelBuilder.hxx b/src/BRepMesh/BRepMesh_ModelBuilder.hxx
+index 3855a776..28ef9a87 100644
+--- a/src/BRepMesh/BRepMesh_ModelBuilder.hxx
++++ b/src/BRepMesh/BRepMesh_ModelBuilder.hxx
+@@ -19,6 +19,7 @@
+ #include <IMeshTools_ModelBuilder.hxx>
+ #include <Standard_Type.hxx>
+ #include <TopoDS_Shape.hxx>
++#include <Bnd_Box.hxx>
+ 
+ //! Class implements interface representing tool for discrete model building.
+ //! 
+@@ -38,6 +39,22 @@ public:
+ 
+   DEFINE_STANDARD_RTTIEXT(BRepMesh_ModelBuilder, IMeshTools_ModelBuilder)
+ 
++  //! While alive, on its thread: the box BRepBndLib::Add (theShape, box, false)
++  //! gives, already computed by the caller, which the model builder takes
++  //! instead of computing it again for a shape equal to theShape.
++  class KnownBoxScope
++  {
++  public:
++    Standard_EXPORT KnownBoxScope (const TopoDS_Shape& theShape, const Bnd_Box& theBox);
++    Standard_EXPORT ~KnownBoxScope ();
++    const TopoDS_Shape& Shape;
++    const Bnd_Box&      Box;
++    KnownBoxScope*      Prev;
++  private:
++    KnownBoxScope (const KnownBoxScope&);
++    KnownBoxScope& operator= (const KnownBoxScope&);
++  };
++
+ protected:
+ 
+   //! Creates discrete model for the given shape.
 diff --git a/src/BRepMesh/BRepMesh_ModelHealer.cxx b/src/BRepMesh/BRepMesh_ModelHealer.cxx
 index e943015c..6c0f0e49 100644
 --- a/src/BRepMesh/BRepMesh_ModelHealer.cxx
@@ -1291,6 +1369,168 @@ index e943015c..6c0f0e49 100644
    OSD_Parallel::For(0, myModel->FacesNb(), *this, !isParallel());
    amplifyEdges();
  
+diff --git a/src/BRepMesh/BRepMesh_ShapeVisitor.cxx b/src/BRepMesh/BRepMesh_ShapeVisitor.cxx
+index 0c4727ab..edfd99d9 100644
+--- a/src/BRepMesh/BRepMesh_ShapeVisitor.cxx
++++ b/src/BRepMesh/BRepMesh_ShapeVisitor.cxx
+@@ -32,6 +32,45 @@
+ #include <IMeshData_Status.hxx>
+ #include <IMeshTools_Context.hxx>
+ #include <BRepTools.hxx>
++#include <OSD_Parallel.hxx>
++#include <Standard_Failure.hxx>
++#include <atomic>
++#include <vector>
++
++namespace
++{
++  //! What addWire reads of a wire before it changes the model: its edges,
++  //! the order check's statuses and the order.
++  struct BRepMesh_WireAnalysis
++  {
++    Handle(ShapeExtend_WireData) Data;
++    Standard_Boolean             IsFail;
++    Standard_Boolean             IsUnoriented;
++    std::vector<Standard_Integer> Order;
++    BRepMesh_WireAnalysis() : IsFail (Standard_False), IsUnoriented (Standard_False) {}
++  };
++
++  void BRepMesh_AnalyseWire (const TopoDS_Wire& theWire, const TopoDS_Face& theFace, BRepMesh_WireAnalysis& theA)
++  {
++    theA.Data = new ShapeExtend_WireData(theWire, Standard_True, Standard_False);
++    ShapeAnalysis_Wire aWireTool (theA.Data, theFace, Precision::Confusion ());
++
++    ShapeAnalysis_WireOrder aOrderTool;
++    aWireTool.CheckOrder (aOrderTool, Standard_True, Standard_False);
++    if (aWireTool.LastCheckStatus(ShapeExtend_FAIL))
++    {
++      theA.IsFail = Standard_True;
++      return;
++    }
++    theA.IsUnoriented = aWireTool.LastCheckStatus(ShapeExtend_DONE3);
++    const Standard_Integer aEdgesNb = aOrderTool.NbEdges ();
++    theA.Order.resize ((size_t) aEdgesNb);
++    for (Standard_Integer i = 1; i <= aEdgesNb; ++i)
++    {
++      theA.Order[(size_t) (i - 1)] = aOrderTool.Ordered (i);
++    }
++  }
++}
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(BRepMesh_ShapeVisitor, IMeshTools_ShapeVisitor)
+ 
+@@ -83,6 +122,10 @@ void BRepMesh_ShapeVisitor::Visit (const TopoDS_Face& theFace)
+     return;
+   }
+   
++  // the other wires, in the explorer's order; a face of many wires has
++  // their edge orders analysed first on the threads (reads only), then
++  // added one after another as before
++  std::vector<TopoDS_Wire> aWires;
+   TopExp_Explorer aWireIt (theFace, TopAbs_WIRE);
+   for (; aWireIt.More (); aWireIt.Next ())
+   {
+@@ -91,8 +134,42 @@ void BRepMesh_ShapeVisitor::Visit (const TopoDS_Face& theFace)
+     {
+       continue;
+     }
+-
+-    if (!addWire (aWire, aDFace))
++    aWires.push_back (aWire);
++  }
++  std::vector<BRepMesh_WireAnalysis> anAnalyses;
++#ifdef __EMSCRIPTEN_PTHREADS__
++  if (aWires.size () >= 64)
++  {
++    anAnalyses.resize (aWires.size ());
++    std::atomic<bool> isThrown (false);
++    const TopoDS_Face& aFace = aDFace->GetFace ();
++    OSD_Parallel::For (0, (Standard_Integer) aWires.size (), [&] (const Standard_Integer i)
++    {
++      try
++      {
++        if (!aWires[(size_t) i].IsNull ())
++        {
++          BRepMesh_AnalyseWire (aWires[(size_t) i], aFace, anAnalyses[(size_t) i]);
++        }
++      }
++      catch (...)
++      {
++        isThrown = true;
++      }
++    });
++    if (isThrown)
++    {
++      anAnalyses.clear (); // the serial path
++    }
++  }
++#endif
++  for (size_t k = 0; k < aWires.size (); ++k)
++  {
++    const TopoDS_Wire& aWire = aWires[k];
++    myAnalysis = anAnalyses.empty () ? nullptr : &anAnalyses[k];
++    const Standard_Boolean isAdded = addWire (aWire, aDFace);
++    myAnalysis = nullptr;
++    if (!isAdded)
+     {
+       // If there is a failure on internal wire, just skip it.
+       // The most significant is an outer wire.
+@@ -114,22 +191,25 @@ Standard_Boolean BRepMesh_ShapeVisitor::addWire (
+     return Standard_False;
+   }
+ 
+-  Handle(ShapeExtend_WireData) aWireData = new ShapeExtend_WireData(theWire, Standard_True, Standard_False);
+-  ShapeAnalysis_Wire aWireTool (aWireData, theDFace->GetFace (), Precision::Confusion ());
+-
+-  ShapeAnalysis_WireOrder aOrderTool;
+-  aWireTool.CheckOrder (aOrderTool, Standard_True, Standard_False);
+-  if (aWireTool.LastCheckStatus(ShapeExtend_FAIL))
++  BRepMesh_WireAnalysis aOwn;
++  const BRepMesh_WireAnalysis* aA = static_cast<const BRepMesh_WireAnalysis*> (myAnalysis);
++  if (aA == nullptr)
++  {
++    BRepMesh_AnalyseWire (theWire, theDFace->GetFace (), aOwn);
++    aA = &aOwn;
++  }
++  const Handle(ShapeExtend_WireData)& aWireData = aA->Data;
++  if (aA->IsFail)
+   {
+     return Standard_False;
+   }
+ 
+-  if (aWireTool.LastCheckStatus(ShapeExtend_DONE3))
++  if (aA->IsUnoriented)
+   {
+     theDFace->SetStatus(IMeshData_UnorientedWire);
+   }
+ 
+-  const Standard_Integer aEdgesNb = aOrderTool.NbEdges ();
++  const Standard_Integer aEdgesNb = (Standard_Integer) aA->Order.size ();
+   if (aEdgesNb != aWireData->NbEdges())
+   {
+     return Standard_False;
+@@ -138,7 +218,7 @@ Standard_Boolean BRepMesh_ShapeVisitor::addWire (
+   const IMeshData::IWireHandle& aDWire = theDFace->AddWire (theWire, aEdgesNb);
+   for (Standard_Integer i = 1; i <= aEdgesNb; ++i)
+   {
+-    const Standard_Integer aEdgeIndex = aOrderTool.Ordered (i);
++    const Standard_Integer aEdgeIndex = aA->Order[(size_t) (i - 1)];
+     const TopoDS_Edge& aEdge = aWireData->Edge (aEdgeIndex);
+     if (aEdge.Orientation() != TopAbs_EXTERNAL)
+     {
+diff --git a/src/BRepMesh/BRepMesh_ShapeVisitor.hxx b/src/BRepMesh/BRepMesh_ShapeVisitor.hxx
+index 5e96aa1b..b77e2e27 100644
+--- a/src/BRepMesh/BRepMesh_ShapeVisitor.hxx
++++ b/src/BRepMesh/BRepMesh_ShapeVisitor.hxx
+@@ -60,6 +60,7 @@ private:
+ 
+   Handle (IMeshData_Model)      myModel;
+   IMeshData::DMapOfShapeInteger myDEdgeMap;
++  const void*                   myAnalysis = nullptr; //!< the wire's analysis made before addWire, if any
+ };
+ 
+ #endif
+\ No newline at end of file
 diff --git a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
 index 76804d51..92460725 100644
 --- a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx

@@ -137,10 +137,10 @@ index a580b47..69c53af 100644
      return true;
  }
 diff --git a/occt-import-js/src/importer-utils.cpp b/occt-import-js/src/importer-utils.cpp
-index a1a7c77..01a1cc4 100644
+index a1a7c77..76c8f36 100644
 --- a/occt-import-js/src/importer-utils.cpp
 +++ b/occt-import-js/src/importer-utils.cpp
-@@ -1,16 +1,495 @@
+@@ -1,16 +1,496 @@
  #include "importer-utils.hpp"
 +#include <algorithm>
 +#include <OSD_Parallel.hxx>
@@ -156,6 +156,7 @@ index a1a7c77..01a1cc4 100644
  #include <Bnd_Box.hxx>
  #include <BRepBndLib.hxx>
  #include <BRepMesh_IncrementalMesh.hxx>
++#include <BRepMesh_ModelBuilder.hxx>
  #include <UnitsMethods.hxx>
  
 +#include <BRepBuilderAPI_MakeFace.hxx>
@@ -636,7 +637,7 @@ index a1a7c77..01a1cc4 100644
  VectorBuffer::VectorBuffer (const std::vector<uint8_t>& v)
  {
      setg ((char*) v.data (), (char*) v.data (), (char*) (v.data () + v.size ()));
-@@ -24,7 +503,11 @@ OcctFace::OcctFace (const TopoDS_Face& face) :
+@@ -24,7 +504,11 @@ OcctFace::OcctFace (const TopoDS_Face& face) :
  {
      triangulation = BRep_Tool::Triangulation (face, location);
      if (HasTriangulation ()) {
@@ -649,7 +650,7 @@ index a1a7c77..01a1cc4 100644
      }
  }
  
-@@ -115,7 +598,7 @@ UnitsMethods_LengthUnit LinearUnitToLengthUnit (ImportParams::LinearUnit linearU
+@@ -115,14 +599,18 @@ UnitsMethods_LengthUnit LinearUnitToLengthUnit (ImportParams::LinearUnit linearU
      }
  }
  
@@ -658,7 +659,19 @@ index a1a7c77..01a1cc4 100644
  {
      Standard_Real linDeflection = params.linearDeflection;
      Standard_Real angDeflection = params.angularDeflection;
-@@ -141,6 +624,26 @@ bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params)
+ 
++    // the box, when computed, is also the mesher's model builder's: it
++    // computes the same one of the same shape
++    Bnd_Box boundingBox;
++    bool haveBox = false;
+     if (params.linearDeflectionType == ImportParams::LinearDeflectionType::BoundingBoxRatio) {
+-        Bnd_Box boundingBox;
+         BRepBndLib::Add (shape, boundingBox, false);
++        haveBox = true;
+         if (boundingBox.IsVoid ()) {
+             return false;
+         }
+@@ -141,6 +629,31 @@ bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params)
          }
      }
  
@@ -683,7 +696,12 @@ index a1a7c77..01a1cc4 100644
 +#else
 +    meshParams.InParallel = Standard_False;
 +#endif
-+    BRepMesh_IncrementalMesh mesh (shape, meshParams, progress);
++    if (haveBox) {
++        BRepMesh_ModelBuilder::KnownBoxScope knownBox (shape, boundingBox);
++        BRepMesh_IncrementalMesh mesh (shape, meshParams, progress);
++    } else {
++        BRepMesh_IncrementalMesh mesh (shape, meshParams, progress);
++    }
      return true;
  }
 diff --git a/occt-import-js/src/importer-utils.hpp b/occt-import-js/src/importer-utils.hpp
