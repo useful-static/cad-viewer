@@ -3120,10 +3120,10 @@ index 89b9d692..43dbddb9 100644
        B.Add ( result, newsh );
        continue;
 diff --git a/src/ShapeFix/ShapeFix.cxx b/src/ShapeFix/ShapeFix.cxx
-index cb148525..c98ca0f3 100644
+index cb148525..14a947f8 100644
 --- a/src/ShapeFix/ShapeFix.cxx
 +++ b/src/ShapeFix/ShapeFix.cxx
-@@ -71,6 +71,174 @@
+@@ -71,6 +71,224 @@
  #include <Message_Msg.hxx>
  #include <ShapeExtend_BasicMsgRegistrator.hxx>
  
@@ -3189,6 +3189,56 @@ index cb148525..c98ca0f3 100644
 +      }
 +    }
 +  };
++
++  // One edge of a planar face as the tolerance stage of ShapeFix::SameParameter measures it.
++  struct ShapeFix_PlaneEdgeDist
++  {
++    TopoDS_Edge Edge;
++    bool Skip = true; // no 3d curve or no pcurve on the face: the loop goes on to the next edge
++    Standard_Real Dist[23];
++  };
++
++  // That stage's loop body for one face, without the tolerances: the face's edges in its explorer's
++  // order (empty, and theIsPlane false, for a face not on a plane).
++  static void ShapeFix_MeasurePlaneEdges (const TopoDS_Face& face, bool& theIsPlane, std::vector<ShapeFix_PlaneEdgeDist>& theR)
++  {
++    theIsPlane = false;
++    Handle(Geom_Surface) Surf = BRep_Tool::Surface ( face );
++    Handle(Geom_Plane) plane = Handle(Geom_Plane)::DownCast ( Surf );
++    if ( plane.IsNull() ) {
++      Handle(Geom_RectangularTrimmedSurface) GRTS =
++        Handle(Geom_RectangularTrimmedSurface)::DownCast ( Surf );
++      if ( ! GRTS.IsNull() )
++        plane = Handle(Geom_Plane)::DownCast ( GRTS->BasisSurface() );
++      if ( plane.IsNull() )
++        return;
++    }
++    theIsPlane = true;
++    Handle(GeomAdaptor_Surface) AS = new GeomAdaptor_Surface ( plane );
++    for ( TopExp_Explorer ed ( face, TopAbs_EDGE ); ed.More(); ed.Next() ) {
++      theR.emplace_back();
++      ShapeFix_PlaneEdgeDist& aR = theR.back();
++      TopoDS_Edge edge = TopoDS::Edge ( ed.Current() );
++      aR.Edge = edge;
++      Standard_Real f, l;
++      Handle(Geom_Curve) crv = BRep_Tool::Curve ( edge, f, l );
++      if ( crv.IsNull() )
++        continue;
++      Handle(Geom2d_Curve) c2d = BRep_Tool::CurveOnSurface ( edge, face, f, l );
++      if ( c2d.IsNull() ) continue;
++      Handle(Geom2dAdaptor_Curve) GHPC = new Geom2dAdaptor_Curve ( c2d, f, l );
++      Adaptor3d_CurveOnSurface ACS(GHPC,AS);
++      const Standard_Integer NCONTROL = 23;
++      for ( Standard_Integer i = 0; i < NCONTROL; i++ )
++      {
++        Standard_Real par = ( f * ( NCONTROL - 1 - i ) + l * i ) / ( NCONTROL - 1 );
++        gp_Pnt pnt = crv->Value ( par );
++        gp_Pnt prj = ACS.Value( par );
++        aR.Dist[i] = pnt.SquareDistance(prj);
++      }
++      aR.Skip = false;
++    }
++  }
 +
 +  // The edge loop of ShapeFix::SameParameter in levels on the converter's threads (see the visit
 +  // above). 0: not done (a shape this does not pay for: the caller runs the loop); 1: done;
@@ -3298,7 +3348,7 @@ index cb148525..c98ca0f3 100644
  //=======================================================================
  //function : SameParameter
  //purpose  : 
-@@ -112,6 +280,13 @@ Standard_Boolean ShapeFix::SameParameter(const TopoDS_Shape& shape,
+@@ -112,6 +330,13 @@ Standard_Boolean ShapeFix::SameParameter(const TopoDS_Shape& shape,
      // Start progress scope (no need to check if progress exists -- it is safe)
      Message_ProgressScope aPS (aPSForSameParam.Next(), "Fixing edge", aNbEdges);
  
@@ -3312,6 +3362,91 @@ index cb148525..c98ca0f3 100644
      while ( ex.More() )
      {
        TopoDS_Edge E;
+@@ -177,8 +402,84 @@ Standard_Boolean ShapeFix::SameParameter(const TopoDS_Shape& shape,
+ 
+     //:i2 abv 21 Aug 98: ProSTEP TR8 Motor.rle face 710:
+     // Update tolerance of edges on planes (no pcurves are stored)
++#ifdef __EMSCRIPTEN_PTHREADS__
++    // A shape of many faces (multi-core build): each face's edges measured first on the threads (curves,
++    // ranges and the 23 squared distances, which this loop does not change: it raises only tolerances);
++    // the loop then takes them, each tolerance read and raised in the loop's order as before.
++    std::vector<std::vector<ShapeFix_PlaneEdgeDist>> aPre;
++    std::vector<char> aPrePlane;
++    bool aPreDone = false;
++    if (aNbFaces >= 64)
++    {
++      std::vector<TopoDS_Face> aPF;
++      aPF.reserve (aNbFaces);
++      for ( TopExp_Explorer exp ( shape, TopAbs_FACE ); exp.More(); exp.Next() )
++        aPF.push_back (TopoDS::Face ( exp.Current() ));
++      aPre.resize (aPF.size());
++      aPrePlane.assign (aPF.size(), 0);
++      std::vector<char> aThrew (aPF.size(), 0);
++      OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
++      OSD_Parallel::For (0, (int) aPF.size(), [&] (int theI)
++      {
++        try
++        {
++          bool isPlane = false;
++          ShapeFix_MeasurePlaneEdges (aPF[theI], isPlane, aPre[theI]);
++          aPrePlane[theI] = isPlane ? 1 : 0;
++        }
++        catch (...)
++        {
++          aThrew[theI] = 1;
++        }
++      });
++      aPreDone = std::find (aThrew.begin(), aThrew.end(), (char) 1) == aThrew.end();
++    }
++    size_t aPreFace = 0;
++#endif
+     for ( TopExp_Explorer exp ( shape, TopAbs_FACE ); exp.More() && aPS.More(); exp.Next(), aPS.Next() )
+     {
++#ifdef __EMSCRIPTEN_PTHREADS__
++      if (aPreDone)
++      {
++        const size_t aThisFace = aPreFace++;
++        if (!aPrePlane[aThisFace])
++          continue;
++        for (const ShapeFix_PlaneEdgeDist& aE : aPre[aThisFace])
++        {
++          if (aE.Skip)
++            continue;
++          const TopoDS_Edge& edge = aE.Edge;
++          Standard_Real tol0 = BRep_Tool::Tolerance(edge);
++          tol = tol0;
++          Standard_Real tol2 = tol*tol;
++          Standard_Boolean isChanged = Standard_False;
++          const Standard_Integer NCONTROL = 23;
++          for ( Standard_Integer i = 0; i < NCONTROL; i++ )
++          {
++            Standard_Real dist = aE.Dist[i];
++            if ( tol2 < dist )
++            {
++              tol2 = dist;
++              isChanged = Standard_True;
++            }
++          }
++          if ( isChanged )
++          {
++            tol = 1.00005 * sqrt(tol2); // coeff: see trj3_pm1-ct-203.stp #19681, edge 10
++            if ( tol >= tol0 )
++            {
++              B.UpdateEdge ( edge, tol );
++              for ( TopoDS_Iterator itV(edge); itV.More(); itV.Next() )
++              {
++                TopoDS_Shape S = itV.Value();
++                B.UpdateVertex ( TopoDS::Vertex ( S ), tol );
++              }
++            }
++          }
++        }
++        continue;
++      }
++#endif
+       TopoDS_Face face = TopoDS::Face ( exp.Current() );
+       Handle(Geom_Surface) Surf = BRep_Tool::Surface ( face );
+         
 diff --git a/src/ShapeFix/ShapeFix_Face.cxx b/src/ShapeFix/ShapeFix_Face.cxx
 index 71b46ebe..80a66f10 100644
 --- a/src/ShapeFix/ShapeFix_Face.cxx
