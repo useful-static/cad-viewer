@@ -337,8 +337,69 @@ index 8daba788..76fba8ec 100644
  
  
  };
+diff --git a/src/BRepMesh/BRepMesh_CircleInspector.hxx b/src/BRepMesh/BRepMesh_CircleInspector.hxx
+index f185f508..66cb05c1 100644
+--- a/src/BRepMesh/BRepMesh_CircleInspector.hxx
++++ b/src/BRepMesh/BRepMesh_CircleInspector.hxx
+@@ -22,6 +22,7 @@
+ #include <gp_XY.hxx>
+ #include <gp_XYZ.hxx>
+ #include <NCollection_CellFilter.hxx>
++#include <vector>
+ 
+ //! Auxiliary class to find circles shot by the given point.
+ class BRepMesh_CircleInspector : public NCollection_CellFilter_InspectorXY
+@@ -50,6 +51,20 @@ public:
+             const BRepMesh_Circle& theCircle)
+   {
+     myCircles.SetValue(theIndex, theCircle);
++    // the same circle in the flat array Inspect reads
++    if ((size_t) theIndex >= myFlat.size() / 3)
++      myFlat.resize (((size_t) theIndex + 1) * 3, 0.0);
++    double* aF = &myFlat[(size_t) theIndex * 3];
++    aF[0] = theCircle.Location().X();
++    aF[1] = theCircle.Location().Y();
++    aF[2] = theCircle.Radius();
++  }
++
++  //! Sets the radius of the circle with the given index (both copies).
++  void SetRadius(const Standard_Integer theIndex, const Standard_Real theRadius)
++  {
++    myCircles(theIndex).SetRadius(theRadius);
++    myFlat[(size_t) theIndex * 3 + 2] = theRadius;
+   }
+ 
+   //! Resutns vector of registered circles.
+@@ -86,15 +101,13 @@ public:
+   NCollection_CellFilter_Action Inspect(
+     const Standard_Integer theTargetIndex)
+   {
+-    BRepMesh_Circle& aCircle = myCircles(theTargetIndex);
+-    const Standard_Real& aRadius = aCircle.Radius();
++    const double* aF = &myFlat[(size_t) theTargetIndex * 3];
++    const Standard_Real aRadius = aF[2];
+     if (aRadius < 0.)
+       return CellFilter_Purge;
+ 
+-    gp_XY& aLoc = const_cast<gp_XY&>(aCircle.Location());
+-
+-    const Standard_Real aDX = myPoint.ChangeCoord(1) - aLoc.ChangeCoord(1);
+-    const Standard_Real aDY = myPoint.ChangeCoord(2) - aLoc.ChangeCoord(2);
++    const Standard_Real aDX = myPoint.ChangeCoord(1) - aF[0];
++    const Standard_Real aDY = myPoint.ChangeCoord(2) - aF[1];
+ 
+     //This check is wrong. It is better to use 
+     //  
+@@ -131,6 +144,7 @@ private:
+   Standard_Real             mySqTolerance;
+   IMeshData::ListOfInteger  myResIndices;
+   IMeshData::VectorOfCircle myCircles;
++  std::vector<double>       myFlat; //!< x, y, radius of each circle, by index
+   gp_XY                     myPoint;
+ };
+ 
 diff --git a/src/BRepMesh/BRepMesh_CircleTool.cxx b/src/BRepMesh/BRepMesh_CircleTool.cxx
-index 67aa20ee..50760083 100644
+index 67aa20ee..c1bcadda 100644
 --- a/src/BRepMesh/BRepMesh_CircleTool.cxx
 +++ b/src/BRepMesh/BRepMesh_CircleTool.cxx
 @@ -21,6 +21,10 @@
@@ -481,8 +542,9 @@ index 67aa20ee..50760083 100644
  {
    BRepMesh_Circle& aCircle = mySelector.Circle(theIndex);
    if(aCircle.Radius() > 0.)
+-    aCircle.SetRadius(-1);
 +  {
-     aCircle.SetRadius(-1);
++    mySelector.SetRadius(theIndex, -1);
 +    setDeleted (theIndex, true);
 +  }
  }
