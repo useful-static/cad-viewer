@@ -246,6 +246,19 @@ index 5d308fc2..57d4d5c5 100644
    return pc;
  }
  
+diff --git a/src/BRepClass3d/BRepClass3d_SClassifier.cxx b/src/BRepClass3d/BRepClass3d_SClassifier.cxx
+index 675bbd99..fc69e33d 100644
+--- a/src/BRepClass3d/BRepClass3d_SClassifier.cxx
++++ b/src/BRepClass3d/BRepClass3d_SClassifier.cxx
+@@ -112,6 +112,8 @@ void BRepClass3d_SClassifier::PerformInfinitePoint(BRepClass3d_SolidExplorer& aS
+   gp_Pnt aPoint;
+   gp_Dir aDN;
+ 
++  // the classifiers this check makes of a face of many wires sample its wires once (see the class)
++  BRepTopAdaptor_FClass2dSamplingScope aSamplingScope;
+   math_BullardGenerator aRandomGenerator;
+   myFace.Nullify();
+   myState=2;
 diff --git a/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx b/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx
 index 07a45b61..099c4849 100644
 --- a/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx
@@ -1217,10 +1230,10 @@ index e943015c..6c0f0e49 100644
    amplifyEdges();
  
 diff --git a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
-index 76804d51..18eeaabf 100644
+index 76804d51..92460725 100644
 --- a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
 +++ b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
-@@ -83,6 +83,381 @@ static StatistiquesFClass2d STAT;
+@@ -83,6 +83,427 @@ static StatistiquesFClass2d STAT;
  
  
  
@@ -1229,6 +1242,8 @@ index 76804d51..18eeaabf 100644
 +#include <OSD_Parallel.hxx>
 +#include <OSD_ThreadPool.hxx>
 +#include <limits>
++#include <memory>
++#include <utility>
 +#include <vector>
 +
 +namespace
@@ -1236,6 +1251,7 @@ index 76804d51..18eeaabf 100644
 +  // What the constructor's loop body does with one wire, kept for the constructor to apply in the loop's order.
 +  struct BRepTopAdaptor_FClass2dWire
 +  {
++    bool clamp = false; // its deflections are floored by the classifier's tolerance where it is taken
 +    bool ret = false, bad = false, threw = false, hasClass = false, hasOrien = false;
 +    int orien = 0;
 +    std::vector<gp_Pnt2d> pnts;
@@ -1561,9 +1577,9 @@ index 76804d51..18eeaabf 100644
 +                R.setOrien(((square < 0.0)? 1 : 0));
 +              }
 +	      
-+	      if(FlecheU<Toluv) FlecheU = Toluv;
-+	      if(FlecheV<Toluv) FlecheV = Toluv;
-+	      //-- std::cout<<" U:"<<FlecheU<<" V:"<<FlecheV<<std::endl;
++	      // (the floor of Toluv applied where the wire is taken: the sampling serves any tolerance)
++	      (void) Toluv;
++	      R.clamp = true;
 +	      R.setClass (PClass, FlecheU, FlecheV);
 +
 +//	      if((angle<2 && angle>-2)||(angle>10)||(angle<-10))
@@ -1599,10 +1615,53 @@ index 76804d51..18eeaabf 100644
 +}
 +#endif
 +
++#ifdef __EMSCRIPTEN_PTHREADS__
++namespace
++{
++  // the samplings a BRepTopAdaptor_FClass2dSamplingScope keeps, per face
++  struct BRepTopAdaptor_FClass2dScopeData
++  {
++    std::vector<std::pair<TopoDS_Face, std::shared_ptr<std::vector<BRepTopAdaptor_FClass2dWire>>>> faces;
++  };
++  thread_local BRepTopAdaptor_FClass2dScopeData* theFClass2dScope = nullptr;
++
++  std::shared_ptr<std::vector<BRepTopAdaptor_FClass2dWire>> BRepTopAdaptor_FClass2dFind (const TopoDS_Face& theF)
++  {
++    if (theFClass2dScope != nullptr)
++      for (const auto& anE : theFClass2dScope->faces)
++        if (anE.first.TShape() == theF.TShape() && anE.first.Location().IsEqual (theF.Location()))
++          return anE.second;
++    return nullptr;
++  }
++
++  void BRepTopAdaptor_FClass2dKeep (const TopoDS_Face& theF, const std::shared_ptr<std::vector<BRepTopAdaptor_FClass2dWire>>& theR)
++  {
++    if (theFClass2dScope != nullptr)
++      theFClass2dScope->faces.emplace_back (theF, theR);
++  }
++}
++
++BRepTopAdaptor_FClass2dSamplingScope::BRepTopAdaptor_FClass2dSamplingScope()
++: myPrev (theFClass2dScope),
++  myData (new BRepTopAdaptor_FClass2dScopeData())
++{
++  theFClass2dScope = (BRepTopAdaptor_FClass2dScopeData*) myData;
++}
++
++BRepTopAdaptor_FClass2dSamplingScope::~BRepTopAdaptor_FClass2dSamplingScope()
++{
++  theFClass2dScope = (BRepTopAdaptor_FClass2dScopeData*) myPrev;
++  delete (BRepTopAdaptor_FClass2dScopeData*) myData;
++}
++#else
++BRepTopAdaptor_FClass2dSamplingScope::BRepTopAdaptor_FClass2dSamplingScope() : myPrev (NULL), myData (NULL) {}
++BRepTopAdaptor_FClass2dSamplingScope::~BRepTopAdaptor_FClass2dSamplingScope() {}
++#endif
++
  BRepTopAdaptor_FClass2d::BRepTopAdaptor_FClass2d(const TopoDS_Face& aFace,const Standard_Real TolUV) 
  : Toluv(TolUV),
    Face(aFace),
-@@ -114,6 +489,67 @@ BRepTopAdaptor_FClass2d::BRepTopAdaptor_FClass2d(const TopoDS_Face& aFace,const
+@@ -114,6 +535,80 @@ BRepTopAdaptor_FClass2d::BRepTopAdaptor_FClass2d(const TopoDS_Face& aFace,const
    Standard_Integer aNbE = 0;
    Standard_Real eps = 1.e-10;
    Standard_Integer BadWire=0;
@@ -1618,10 +1677,15 @@ index 76804d51..18eeaabf 100644
 +      aWires.reserve (aNbW);
 +      for (TopExp_Explorer aWExp (Face, TopAbs_WIRE); aWExp.More(); aWExp.Next())
 +        aWires.push_back (aWExp.Current());
-+      std::vector<BRepTopAdaptor_FClass2dWire> aRes (aNbW);
++      std::shared_ptr<std::vector<BRepTopAdaptor_FClass2dWire>> aResP = BRepTopAdaptor_FClass2dFind (Face);
++      const bool isCached = (bool) aResP;
++      if (!isCached)
++        aResP = std::make_shared<std::vector<BRepTopAdaptor_FClass2dWire>> (aNbW);
++      std::vector<BRepTopAdaptor_FClass2dWire>& aRes = *aResP;
 +      OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
 +      const TopoDS_Face& aFaceF = Face;
 +      const Standard_Real aTolUV = Toluv;
++      if (!isCached)
 +      OSD_Parallel::For (0, aNbW, [&] (int theI)
 +      {
 +        try
@@ -1638,6 +1702,8 @@ index 76804d51..18eeaabf 100644
 +        aThrew = aThrew || aR.threw;
 +      if (!aThrew)
 +      {
++        if (!isCached)
++          BRepTopAdaptor_FClass2dKeep (Face, aResP);
 +        for (int aW = 0; aW < aNbW; ++aW)
 +        {
 +          const BRepTopAdaptor_FClass2dWire& aR = aRes[aW];
@@ -1654,7 +1720,13 @@ index 76804d51..18eeaabf 100644
 +            TColgp_Array1OfPnt2d aP (1, (int) aR.pnts.size());
 +            for (int aK = 0; aK < (int) aR.pnts.size(); ++aK)
 +              aP (aK + 1) = aR.pnts[aK];
-+            TabClass.Append ((void *) new CSLib_Class2d (aP, aR.flecheU, aR.flecheV, Umin, Vmin, Umax, Vmax));
++            Standard_Real aFU = aR.flecheU, aFV = aR.flecheV;
++            if (aR.clamp)
++            {
++              if (aFU < Toluv) aFU = Toluv;
++              if (aFV < Toluv) aFV = Toluv;
++            }
++            TabClass.Append ((void *) new CSLib_Class2d (aP, aFU, aFV, Umin, Vmin, Umax, Vmax));
 +          }
 +          if (aR.bad)
 +          {
@@ -1670,7 +1742,7 @@ index 76804d51..18eeaabf 100644
    for( FaceExplorer.Init(Face,TopAbs_WIRE); (FaceExplorer.More() && BadWire==0); FaceExplorer.Next() )
      {
        Standard_Integer nbpnts = 0;
-@@ -447,6 +883,9 @@ BRepTopAdaptor_FClass2d::BRepTopAdaptor_FClass2d(const TopoDS_Face& aFace,const
+@@ -447,6 +942,9 @@ BRepTopAdaptor_FClass2d::BRepTopAdaptor_FClass2d(const TopoDS_Face& aFace,const
  	    }
  	}//else if(WareIsNotEmpty
    }//for(FaceExplorer
@@ -1680,6 +1752,33 @@ index 76804d51..18eeaabf 100644
  
    Standard_Integer nbtabclass = TabClass.Length();
  
+diff --git a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.hxx b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.hxx
+index 0288f53b..564dcae0 100644
+--- a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.hxx
++++ b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.hxx
+@@ -29,6 +29,22 @@
+ #include <Standard_Boolean.hxx>
+ class gp_Pnt2d;
+ 
++//! While one lives on a thread, the wire samplings that the classifiers made there of faces of many wires (sampled
++//! on the converter's threads) are kept, and a later classifier of the same face (same TShape and location) made on
++//! that thread takes them again, at any tolerance: the sampling does not depend on it. The shapes must not change
++//! while it lives.
++class BRepTopAdaptor_FClass2dSamplingScope
++{
++public:
++  Standard_EXPORT BRepTopAdaptor_FClass2dSamplingScope();
++  Standard_EXPORT ~BRepTopAdaptor_FClass2dSamplingScope();
++private:
++  BRepTopAdaptor_FClass2dSamplingScope (const BRepTopAdaptor_FClass2dSamplingScope&);
++  BRepTopAdaptor_FClass2dSamplingScope& operator= (const BRepTopAdaptor_FClass2dSamplingScope&);
++  void* myPrev;
++  void* myData;
++};
++
+ 
+ 
+ class BRepTopAdaptor_FClass2d 
 diff --git a/src/IFSelect/IFSelect_WorkSession.cxx b/src/IFSelect/IFSelect_WorkSession.cxx
 index 85998aeb..8b898cba 100644
 --- a/src/IFSelect/IFSelect_WorkSession.cxx
