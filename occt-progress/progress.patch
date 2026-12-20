@@ -993,10 +993,10 @@ index 2ef8616..a05d0d7 100644
  
  class Node
 diff --git a/occt-import-js/src/js-interface.cpp b/occt-import-js/src/js-interface.cpp
-index bb382e8..f6c0a7a 100644
+index bb382e8..c5a55bf 100644
 --- a/occt-import-js/src/js-interface.cpp
 +++ b/occt-import-js/src/js-interface.cpp
-@@ -2,9 +2,22 @@
+@@ -2,9 +2,50 @@
  
  #include "js-interface.hpp"
  #include "importer-step.hpp"
@@ -1008,6 +1008,7 @@ index bb382e8..f6c0a7a 100644
  #include "importer-brep.hpp"
 +#include "importer-utils.hpp"
  #include <emscripten/bind.h>
++#include <emscripten/em_js.h>
 +#include <AdvApp2Var_Data.hxx>
 +#include <AppCont_ContMatrices.hxx>
 +#include <PLib_JacobiPolynomial.hxx>
@@ -1016,16 +1017,44 @@ index bb382e8..f6c0a7a 100644
 +#include <TCollection_ExtendedString.hxx>
 +#include <math_Matrix.hxx>
 +#include <cstring>
++
++// a mesh's brep_faces: theN objects {first, last, color}, color an array [r, g, b] where
++// theHas[i] is not 0 and null where it is; built here in one call, the same objects the
++// embind calls one property at a time made
++using emscripten::EM_VAL;
++EM_JS (EM_VAL, OcctBrepFaceArray, (EM_VAL theFirstLast, EM_VAL theRgb, EM_VAL theHas, int theN), {
++    var fl = Emval.toValue (theFirstLast);
++    var rgb = Emval.toValue (theRgb);
++    var has = Emval.toValue (theHas);
++    var arr = [];
++    for (var i = 0; i < theN; i++) {
++        var face = {};
++        face.first = fl[2 * i];
++        face.last = fl[2 * i + 1];
++        if (has[i] !== 0) {
++            var color = [];
++            color[0] = rgb[3 * i];
++            color[1] = rgb[3 * i + 1];
++            color[2] = rgb[3 * i + 2];
++            face.color = color;
++        } else {
++            face.color = null;
++        }
++        arr[i] = face;
++    }
++    return Emval.toHandle (arr);
++});
  
  class HierarchyWriter
  {
-@@ -51,30 +64,34 @@ private:
+@@ -51,63 +92,63 @@ private:
              int triangleCount = 0;
              int brepFaceCount = 0;
  
 -            emscripten::val positionArr (emscripten::val::array ());
 -            emscripten::val normalArr (emscripten::val::array ());
 -            emscripten::val indexArr (emscripten::val::array ());
+-            emscripten::val brepFaceArr (emscripten::val::array ());
 +            // the coordinates and indices gathered here and handed to JavaScript as one typed
 +            // array each (a copy out of the module's memory), not set one number at a time:
 +            // a JavaScript call per number was most of writing a large mesh. The values are
@@ -1033,7 +1062,9 @@ index bb382e8..f6c0a7a 100644
 +            std::vector<double> positions;
 +            std::vector<double> normals;
 +            std::vector<int> indices;
-             emscripten::val brepFaceArr (emscripten::val::array ());
++            std::vector<int> brepFirstLast;
++            std::vector<double> brepRgb;
++            std::vector<int> brepHasColor;
  
              mesh.EnumerateFaces ([&](const Face& face) {
                  int triangleOffset = triangleCount;
@@ -1065,8 +1096,30 @@ index bb382e8..f6c0a7a 100644
 +                    indices.push_back (vertexOffset + v2);
                      triangleCount += 1;
                  });
-                 emscripten::val brepFaceObj (emscripten::val::object ());
-@@ -97,17 +114,17 @@ private:
+-                emscripten::val brepFaceObj (emscripten::val::object ());
+-                brepFaceObj.set ("first", triangleOffset);
+-                brepFaceObj.set ("last", triangleCount - 1);
++                brepFirstLast.push_back (triangleOffset);
++                brepFirstLast.push_back (triangleCount - 1);
+                 Color faceColor;
+-                if (face.GetColor (faceColor)) {
+-                    emscripten::val colorArr (emscripten::val::array ());
+-                    colorArr.set (0, faceColor.r);
+-                    colorArr.set (1, faceColor.g);
+-                    colorArr.set (2, faceColor.b);
+-                    brepFaceObj.set ("color", colorArr);
+-                } else {
+-                    brepFaceObj.set ("color", emscripten::val::null ());
+-                }
+-                brepFaceArr.set (brepFaceCount, brepFaceObj);
++                const bool hasColor = face.GetColor (faceColor);
++                brepHasColor.push_back (hasColor ? 1 : 0);
++                brepRgb.push_back (hasColor ? faceColor.r : 0.0);
++                brepRgb.push_back (hasColor ? faceColor.g : 0.0);
++                brepRgb.push_back (hasColor ? faceColor.b : 0.0);
+                 brepFaceCount += 1;
+             });
+ 
              emscripten::val attributesObj (emscripten::val::object ());
  
              emscripten::val positionObj (emscripten::val::object ());
@@ -1087,10 +1140,19 @@ index bb382e8..f6c0a7a 100644
  
              meshObj.set ("attributes", attributesObj);
              meshObj.set ("index", indexObj);
-@@ -122,6 +139,10 @@ private:
+@@ -121,7 +162,18 @@ private:
+                 meshObj.set ("color", colorArr);
              }
  
-             meshObj.set ("brep_faces", brepFaceArr);
+-            meshObj.set ("brep_faces", brepFaceArr);
++            {
++                emscripten::val firstLastArr = TypedCopy ("Int32Array", brepFirstLast);
++                emscripten::val rgbArr = TypedCopy ("Float64Array", brepRgb);
++                emscripten::val hasArr = TypedCopy ("Int32Array", brepHasColor);
++                emscripten::val brepFaceArr = emscripten::val::take_ownership (OcctBrepFaceArray (
++                    firstLastArr.as_handle (), rgbArr.as_handle (), hasArr.as_handle (), brepFaceCount));
++                meshObj.set ("brep_faces", brepFaceArr);
++            }
 +            std::string bodyKind = mesh.GetBodyKind ();
 +            if (!bodyKind.empty ()) {
 +                meshObj.set ("brep_kind", bodyKind);
@@ -1098,7 +1160,7 @@ index bb382e8..f6c0a7a 100644
  
              mMeshesArr.set (mMeshCount, meshObj);
              nodeMeshesArr.set (nodeMeshCount, mMeshCount);
-@@ -130,6 +151,14 @@ private:
+@@ -130,6 +182,14 @@ private:
          });
      }
  
@@ -1113,7 +1175,7 @@ index bb382e8..f6c0a7a 100644
      emscripten::val& mMeshesArr;
      int mMeshCount;
  };
-@@ -149,10 +178,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -149,10 +209,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  {
      emscripten::val resultObj (emscripten::val::object ());
  
@@ -1130,7 +1192,7 @@ index bb382e8..f6c0a7a 100644
          return resultObj;
      }
  
-@@ -166,6 +200,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -166,6 +231,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  
      resultObj.set ("root", rootNodeObj);
      resultObj.set ("meshes", meshesArr);
@@ -1140,7 +1202,7 @@ index bb382e8..f6c0a7a 100644
      return resultObj;
  }
  
-@@ -222,12 +259,14 @@ emscripten::val ReadStepFile (const emscripten::val& buffer, const emscripten::v
+@@ -222,12 +290,14 @@ emscripten::val ReadStepFile (const emscripten::val& buffer, const emscripten::v
      return ImportFile (importer, buffer, importParams);
  }
  
@@ -1155,7 +1217,7 @@ index bb382e8..f6c0a7a 100644
  
  emscripten::val ReadBrepFile (const emscripten::val& buffer, const emscripten::val& params)
  {
-@@ -240,8 +279,10 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
+@@ -240,8 +310,10 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
  {
      if (format == "step") {
          return ReadStepFile (buffer, params);
@@ -1166,7 +1228,7 @@ index bb382e8..f6c0a7a 100644
      } else if (format == "brep") {
          return ReadBrepFile (buffer, params);
      } else {
-@@ -251,12 +292,51 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
+@@ -251,12 +323,51 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
      }
  }
  
