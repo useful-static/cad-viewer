@@ -761,7 +761,7 @@ index 7a307bef..31f62f7c 100644
  
  #endif
 diff --git a/src/BRepMesh/BRepMesh_Delaun.cxx b/src/BRepMesh/BRepMesh_Delaun.cxx
-index e2bb8fed..080c1489 100644
+index e2bb8fed..2bffc08f 100644
 --- a/src/BRepMesh/BRepMesh_Delaun.cxx
 +++ b/src/BRepMesh/BRepMesh_Delaun.cxx
 @@ -15,6 +15,8 @@
@@ -773,10 +773,44 @@ index e2bb8fed..080c1489 100644
  
  #include <gp.hxx>
  #include <gp_XY.hxx>
-@@ -278,6 +280,39 @@ void BRepMesh_Delaun::perform(IMeshData::VectorOfInteger& theVertexIndices,
-   ComparatorOfIndexedVertexOfDelaun aCmp(myMeshData);
-   std::make_heap(theVertexIndices.begin(), theVertexIndices.end(), aCmp);
-   std::sort_heap(theVertexIndices.begin(), theVertexIndices.end(), aCmp);
+@@ -71,6 +73,29 @@ namespace {
+     Handle(BRepMesh_DataStructureOfDelaun) myStructure;
+   };
+ 
++  //! theIndices sorted as make_heap + sort_heap with ComparatorOfIndexedVertexOfDelaun sorts them: the same
++  //! algorithm on (X+Y, index) pairs compared by the key, so the same comparisons and the same order
++  void SortIndicesByXPlusY (IMeshData::VectorOfInteger& theIndices, const Handle(BRepMesh_DataStructureOfDelaun)& theDS)
++  {
++    std::vector<std::pair<Standard_Real, Standard_Integer>> aKeys;
++    aKeys.reserve (theIndices.Size());
++    for (IMeshData::VectorOfInteger::Iterator anIt (theIndices); anIt.More(); anIt.Next())
++    {
++      const gp_XY& aXY = theDS->GetNode (anIt.Value()).Coord();
++      aKeys.push_back (std::make_pair (aXY.X() + aXY.Y(), anIt.Value()));
++    }
++    const auto aCmp = [] (const std::pair<Standard_Real, Standard_Integer>& theLeft,
++                          const std::pair<Standard_Real, Standard_Integer>& theRight)
++    {
++      return theLeft.first < theRight.first;
++    };
++    std::make_heap (aKeys.begin(), aKeys.end(), aCmp);
++    std::sort_heap (aKeys.begin(), aKeys.end(), aCmp);
++    size_t k = 0;
++    for (IMeshData::VectorOfInteger::Iterator anIt (theIndices); anIt.More(); anIt.Next(), ++k)
++      anIt.ChangeValue() = aKeys[k].second;
++  }
++
+   void UpdateBndBox(const gp_XY& thePnt1, const gp_XY& thePnt2, Bnd_B2d& theBox)
+   {
+     theBox.Add( thePnt1 );
+@@ -275,9 +300,40 @@ void BRepMesh_Delaun::perform(IMeshData::VectorOfInteger& theVertexIndices,
+   initCirclesTool (aBox, theCellsCountU, theCellsCountV);
+   superMesh       (aBox);
+ 
+-  ComparatorOfIndexedVertexOfDelaun aCmp(myMeshData);
+-  std::make_heap(theVertexIndices.begin(), theVertexIndices.end(), aCmp);
+-  std::sort_heap(theVertexIndices.begin(), theVertexIndices.end(), aCmp);
++  SortIndicesByXPlusY (theVertexIndices, myMeshData);
 +  // Insert the vertices along a Hilbert curve (65536 x 65536 cells over their box; those of one
 +  // cell in the order above). Sorted along one direction, they advance as a front whose edge keeps
 +  // a band of huge circumcircles, each tested against most of the vertices after it.
@@ -812,6 +846,17 @@ index e2bb8fed..080c1489 100644
 +  }
  
    compute( theVertexIndices );
+ }
+@@ -2251,9 +2307,7 @@ void BRepMesh_Delaun::RemoveVertex( const BRepMesh_Vertex& theVertex )
+ void BRepMesh_Delaun::AddVertices(IMeshData::VectorOfInteger&  theVertices,
+                                   const Message_ProgressRange& theRange)
+ {
+-  ComparatorOfIndexedVertexOfDelaun aCmp(myMeshData);
+-  std::make_heap(theVertices.begin(), theVertices.end(), aCmp);
+-  std::sort_heap(theVertices.begin(), theVertices.end(), aCmp);
++  SortIndicesByXPlusY (theVertices, myMeshData);
+ 
+   createTrianglesOnNewVertices(theVertices, theRange);
  }
 diff --git a/src/BRepMesh/BRepMesh_FaceChecker.cxx b/src/BRepMesh/BRepMesh_FaceChecker.cxx
 index b78238d6..6097d79f 100644
