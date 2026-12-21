@@ -3460,7 +3460,7 @@ index b7c003bc..443d6107 100644
          Standard_Boolean IsRoot = Standard_True;
          Handle(StepShape_ShapeDefinitionRepresentation) SDR =
 diff --git a/src/ShapeBuild/ShapeBuild_ReShape.cxx b/src/ShapeBuild/ShapeBuild_ReShape.cxx
-index 89b9d692..1866f6ab 100644
+index 89b9d692..1a8f3a9b 100644
 --- a/src/ShapeBuild/ShapeBuild_ReShape.cxx
 +++ b/src/ShapeBuild/ShapeBuild_ReShape.cxx
 @@ -26,6 +26,9 @@
@@ -3473,7 +3473,7 @@ index 89b9d692..1866f6ab 100644
  
  IMPLEMENT_STANDARD_RTTIEXT(ShapeBuild_ReShape,BRepTools_ReShape)
  
-@@ -148,8 +151,62 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
+@@ -148,8 +151,68 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
  //purpose  : 
  //=======================================================================
  
@@ -3503,6 +3503,12 @@ index 89b9d692..1866f6ab 100644
 +    return applyUncached (shape, until);
 +  }
 +  const Standard_Size aCount = ChangeCount();
++  if (aCount == 0 && Value (shape).IsEqual (shape))
++  {
++    // nothing recorded: the walk finds nothing (see above), its status OK
++    myStatus = ShapeExtend::EncodeStatus (ShapeExtend_OK);
++    return shape;
++  }
 +  const Standard_Boolean aLoc = ModeConsiderLocation();
 +  for (const AppliedEntry& e : myApplied)
 +  {
@@ -3537,7 +3543,7 @@ index 89b9d692..1866f6ab 100644
  {
    myStatus = ShapeExtend::EncodeStatus ( ShapeExtend_OK );
    if ( shape.IsNull() ) return shape;
-@@ -181,26 +238,42 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
+@@ -181,26 +244,42 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
  
    BRep_Builder B;
    
