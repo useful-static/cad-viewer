@@ -260,30 +260,48 @@ index 675bbd99..fc69e33d 100644
    myFace.Nullify();
    myState=2;
 diff --git a/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx b/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx
-index 07a45b61..099c4849 100644
+index 07a45b61..795c43e3 100644
 --- a/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx
 +++ b/src/BRepClass3d/BRepClass3d_SolidExplorer.cxx
-@@ -773,7 +773,8 @@ Standard_Boolean BRepClass3d_SolidExplorer::FindAPointInTheFace
+@@ -773,7 +773,9 @@ Standard_Boolean BRepClass3d_SolidExplorer::FindAPointInTheFace
  BRepClass3d_SolidExplorer::BRepClass3d_SolidExplorer()
  : myReject(Standard_True),
    myFirstFace(0),
 -  myParamOnEdge(0.0)
 +  myParamOnEdge(0.0),
-+  myIsTreeFilled(Standard_True)
++  myIsTreeFilled(Standard_True),
++  myIsBoxPending(Standard_False)
  {
  }
  
-@@ -823,6 +824,7 @@ void BRepClass3d_SolidExplorer::InitShape(const TopoDS_Shape& S)
+@@ -783,6 +785,7 @@ BRepClass3d_SolidExplorer::BRepClass3d_SolidExplorer()
+ //=======================================================================
+ 
+ BRepClass3d_SolidExplorer::BRepClass3d_SolidExplorer(const TopoDS_Shape& S)
++: myIsBoxPending(Standard_False)
+ {
+   InitShape(S);
+ }
+@@ -823,7 +826,12 @@ void BRepClass3d_SolidExplorer::InitShape(const TopoDS_Shape& S)
  {
    myMapEV.Clear();
    myTree.Clear();
 +  myIsTreeFilled = Standard_False;
  
++#if REJECTION
++  // the box is the union of every shape this explorer was given: add the one still pending
++  Box();
++#endif
    myShape = S;
    myFirstFace = 0;
-@@ -862,6 +864,19 @@ void BRepClass3d_SolidExplorer::InitShape(const TopoDS_Shape& S)
+   myParamOnEdge = 0.512345;
+@@ -860,8 +868,22 @@ void BRepClass3d_SolidExplorer::InitShape(const TopoDS_Shape& S)
+ #endif
+ 
  #if REJECTION
-   BRepBndLib::Add(myShape,myBox);
+-  BRepBndLib::Add(myShape,myBox);
++  // added at the box's first use (Box()): the classification of the infinite point never reads it
++  myIsBoxPending = Standard_True;
  #endif
 +}
 +
@@ -301,7 +319,7 @@ index 07a45b61..099c4849 100644
  
    // since the internal/external parts should be avoided in tree filler,
    // there is no need to add these parts in the EV map as well
-@@ -903,6 +918,7 @@ void BRepClass3d_SolidExplorer::InitShape(const TopoDS_Shape& S)
+@@ -903,6 +925,7 @@ void BRepClass3d_SolidExplorer::InitShape(const TopoDS_Shape& S)
      aTreeFiller.Add(i, aBox);
    }
    aTreeFiller.Fill();
@@ -309,8 +327,22 @@ index 07a45b61..099c4849 100644
  }
  
  //=======================================================================
+@@ -1052,7 +1075,12 @@ IntCurvesFace_Intersector&  BRepClass3d_SolidExplorer::Intersector(const TopoDS_
+ //purpose  : 
+ //=======================================================================
+ 
+-const Bnd_Box& BRepClass3d_SolidExplorer::Box() const { 
++const Bnd_Box& BRepClass3d_SolidExplorer::Box() const {
++  if (myIsBoxPending)
++  {
++    myIsBoxPending = Standard_False;
++    BRepBndLib::Add(myShape,myBox);
++  }
+   return(myBox);
+ }
+ 
 diff --git a/src/BRepClass3d/BRepClass3d_SolidExplorer.hxx b/src/BRepClass3d/BRepClass3d_SolidExplorer.hxx
-index 8daba788..76fba8ec 100644
+index 8daba788..91b0633e 100644
 --- a/src/BRepClass3d/BRepClass3d_SolidExplorer.hxx
 +++ b/src/BRepClass3d/BRepClass3d_SolidExplorer.hxx
 @@ -134,9 +134,9 @@ public:
@@ -325,7 +357,18 @@ index 8daba788..76fba8ec 100644
    
    Standard_EXPORT void Destroy();
  
-@@ -165,6 +165,11 @@ private:
+@@ -155,7 +155,9 @@ private:
+ 
+ 
+ 
+-  Bnd_Box myBox;
++  mutable Bnd_Box myBox;
++  //! myShape is still to be added to myBox (at the box's first use, see Box())
++  mutable Standard_Boolean myIsBoxPending;
+   TopoDS_Shape myShape;
+   Standard_Boolean myReject;
+   Standard_Integer myFirstFace;
+@@ -165,6 +167,11 @@ private:
    BRepClass3d_MapOfInter myMapOfInter;
    BRepClass3d_BndBoxTree myTree;
    TopTools_IndexedMapOfShape myMapEV;
@@ -4741,10 +4784,18 @@ index 8b6694e6..f282c798 100644
  
      //! For compatibility, define down casting operator from non-base type, as deprecated
 diff --git a/src/StepData/StepData_StepReaderData.cxx b/src/StepData/StepData_StepReaderData.cxx
-index dfa0ff78..ee01beab 100644
+index dfa0ff78..d2f9b9b0 100644
 --- a/src/StepData/StepData_StepReaderData.cxx
 +++ b/src/StepData/StepData_StepReaderData.cxx
-@@ -61,7 +61,11 @@ IMPLEMENT_STANDARD_RTTIEXT(StepData_StepReaderData, Interface_FileReaderData)
+@@ -52,6 +52,7 @@
+ #include <Resource_Unicode.hxx>
+ 
+ #include <stdio.h>
++#include <vector>
+ IMPLEMENT_STANDARD_RTTIEXT(StepData_StepReaderData, Interface_FileReaderData)
+ 
+ // Le Header est constitue d entites analogues dans leur principe a celles
+@@ -61,7 +62,11 @@ IMPLEMENT_STANDARD_RTTIEXT(StepData_StepReaderData, Interface_FileReaderData)
  //  #########################################################################
  //  ....   Creation et Acces de base aux donnees atomiques du fichier    ....
  typedef TCollection_HAsciiString String;
@@ -4757,7 +4808,7 @@ index dfa0ff78..ee01beab 100644
  
  
  static Standard_Boolean initstr = Standard_False;
-@@ -368,10 +372,17 @@ void StepData_StepReaderData::SetRecord(const Standard_Integer num,
+@@ -368,10 +373,17 @@ void StepData_StepReaderData::SetRecord(const Standard_Integer num,
    //thetypes.ChangeValue(num).SetValue(1,type); gka memory
    //============================================
    Standard_Integer index = 0;
@@ -4779,6 +4830,55 @@ index dfa0ff78..ee01beab 100644
    thetypes.ChangeValue(num) = index;
    //===========================================
  
+@@ -1757,11 +1769,31 @@ void StepData_StepReaderData::SetEntityNumbers(const Standard_Boolean withmap)
+ 
+   Standard_Boolean pbmap = Standard_False;        // au moins un conflit
+   Standard_Integer nbmap = 0;
+-  TColStd_IndexedMapOfInteger imap(thenbents);
+-  TColStd_Array1OfInteger indm(0, nbdirec);    // Index Map -> Record Number (seulement si map)
+-
+   Standard_Integer num; // svv Jan11 2000 : porting on DEC
+-  for (num = 1; num <= nbdirec; num++) {
++
++  // where the records' idents are all different and not far past their count (a file numbers its
++  // entities 1, 2, 3, ...), the record of an ident is found in a table indexed by the ident (aRecOf,
++  // 0 for none), not in the map; an ident given twice takes the map's way, as before
++  Standard_Integer aMaxId = 0;
++  for (num = 1; num <= nbdirec; num++)
++    if (theidents(num) > aMaxId) aMaxId = theidents(num);
++  std::vector<Standard_Integer> aRecOf;
++  Standard_Boolean aDirect = (aMaxId <= 8 * nbdirec + 1024);
++  if (aDirect) {
++    aRecOf.assign((size_t)aMaxId + 1, 0);
++    for (num = 1; num <= nbdirec; num++) {
++      Standard_Integer ident = theidents(num);
++      if (ident <= 0) continue;
++      if (aRecOf[ident] != 0) { aDirect = Standard_False; break; }
++      aRecOf[ident] = num;
++    }
++    if (!aDirect) std::vector<Standard_Integer>().swap(aRecOf);
++  }
++
++  TColStd_IndexedMapOfInteger imap(aDirect ? 1 : thenbents);
++  TColStd_Array1OfInteger indm(0, aDirect ? 0 : nbdirec);    // Index Map -> Record Number (seulement si map)
++
++  for (num = 1; num <= nbdirec && !aDirect; num++) {
+     Standard_Integer ident = theidents(num);
+     if (ident > 0) {      // Ident normal -> Map ?
+ //  Map : si Recouvrement, l inhiber. Sinon, noter index
+@@ -1800,9 +1832,10 @@ void StepData_StepReaderData::SetEntityNumbers(const Standard_Boolean withmap)
+         FP.SetEntityNumber(subn(numsub));
+       } else if (letype == Interface_ParamIdent) {
+         Standard_Integer id = FP.EntityNumber();
+-        Standard_Integer indmap = imap.FindIndex(id);
++        Standard_Integer indmap = aDirect ? ((id > 0 && id <= aMaxId && aRecOf[id] != 0) ? 1 : 0)
++                                          : imap.FindIndex(id);
+         if (indmap > 0) {                  // la map a trouve
+-          Standard_Integer num0 = indm(indmap);
++          Standard_Integer num0 = aDirect ? aRecOf[id] : indm(indmap);
+           if (num0 > 0) FP.SetEntityNumber(num0);  // ET VOILA, on a resolu
+           else FP.SetEntityNumber(-id);   // CONFLIT -> faudra resoudre ...
+ 	} else {                          // NON RESOLU, si pas pbmap, le dire
 diff --git a/src/StepData/StepData_StepReaderData.hxx b/src/StepData/StepData_StepReaderData.hxx
 index b46a3013..86b5bc79 100644
 --- a/src/StepData/StepData_StepReaderData.hxx
