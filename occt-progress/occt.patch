@@ -1574,6 +1574,52 @@ index 5e96aa1b..b77e2e27 100644
  
  #endif
 \ No newline at end of file
+diff --git a/src/BRepTools/BRepTools_ReShape.cxx b/src/BRepTools/BRepTools_ReShape.cxx
+index 63c00a03..d7466c53 100644
+--- a/src/BRepTools/BRepTools_ReShape.cxx
++++ b/src/BRepTools/BRepTools_ReShape.cxx
+@@ -131,6 +131,7 @@ void BRepTools_ReShape::Clear()
+ {
+   myShapeToReplacement.Clear();
+   myNewShapes.Clear();
++  myChangeCount++;
+ }
+ 
+ 
+@@ -187,6 +188,7 @@ void BRepTools_ReShape::replace (const TopoDS_Shape& ashape,
+ 
+   myShapeToReplacement.Bind(shape, TReplacement(newshape, theKind));
+   myNewShapes.Add (newshape);
++  myChangeCount++;
+ }
+ 
+ //=======================================================================
+diff --git a/src/BRepTools/BRepTools_ReShape.hxx b/src/BRepTools/BRepTools_ReShape.hxx
+index 9109072f..2eb0e983 100644
+--- a/src/BRepTools/BRepTools_ReShape.hxx
++++ b/src/BRepTools/BRepTools_ReShape.hxx
+@@ -129,6 +129,13 @@ public:
+     return myConsiderLocation;
+   }
+ 
++  //! Counts the changes to the records (each record made, each Clear): an equal count, no record
++  //! made or dropped in between
++  Standard_Size ChangeCount() const
++  {
++    return myChangeCount;
++  }
++
+   //! Returns modified copy of vertex if original one is not recorded or returns modified original vertex otherwise.
+   //@param theV - original vertex.
+   //@param theTol - new tolerance of vertex, optional.
+@@ -243,6 +250,7 @@ private:
+ 
+ 
+   Standard_Boolean myConsiderLocation;
++  Standard_Size myChangeCount = 0;
+ 
+ 
+ };
 diff --git a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
 index 76804d51..92460725 100644
 --- a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
@@ -3414,10 +3460,84 @@ index b7c003bc..443d6107 100644
          Standard_Boolean IsRoot = Standard_True;
          Handle(StepShape_ShapeDefinitionRepresentation) SDR =
 diff --git a/src/ShapeBuild/ShapeBuild_ReShape.cxx b/src/ShapeBuild/ShapeBuild_ReShape.cxx
-index 89b9d692..43dbddb9 100644
+index 89b9d692..1866f6ab 100644
 --- a/src/ShapeBuild/ShapeBuild_ReShape.cxx
 +++ b/src/ShapeBuild/ShapeBuild_ReShape.cxx
-@@ -181,26 +181,42 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
+@@ -26,6 +26,9 @@
+ #include <TopoDS_Shape.hxx>
+ #include <TopoDS_Shell.hxx>
+ #include <TopoDS_Solid.hxx>
++#include <cstdio>
++#include <cstdlib>
++#include <typeinfo>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(ShapeBuild_ReShape,BRepTools_ReShape)
+ 
+@@ -148,8 +151,62 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
+ //purpose  : 
+ //=======================================================================
+ 
++namespace
++{
++  struct DepthGuard
++  {
++    Standard_Integer& Depth;
++    DepthGuard (Standard_Integer& theDepth) : Depth (theDepth) { ++Depth; }
++    ~DepthGuard() { --Depth; }
++  };
++}
++
++// The outermost call answered from the last four whose walk recorded nothing, where nothing was
++// recorded since (ChangeCount), for the same shape (IsEqual), level and location mode: such a walk
++// reads only the records and the shapes, so it gives the same result and status again. Only this
++// class's own walk (a subclass may look up or record elsewhere: its C++ type, since a subclass
++// without its own RTTI declaration, as ShapeFix_FaceReShape, has this one's DynamicType); the
++// inner calls walk.
+ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
+-					const TopAbs_ShapeEnum until) 
++					const TopAbs_ShapeEnum until)
++{
++  if (myApplyDepth > 0 || shape.IsNull() || typeid (*this) != typeid (ShapeBuild_ReShape))
++  {
++    DepthGuard aG (myApplyDepth);
++    return applyUncached (shape, until);
++  }
++  const Standard_Size aCount = ChangeCount();
++  const Standard_Boolean aLoc = ModeConsiderLocation();
++  for (const AppliedEntry& e : myApplied)
++  {
++    if (e.Valid && e.Count == aCount && e.Until == until && e.ConsiderLocation == aLoc && e.Shape.IsEqual (shape))
++    {
++      myStatus = e.Status;
++      return e.Result;
++    }
++  }
++  TopoDS_Shape aRes;
++  {
++    DepthGuard aG (myApplyDepth);
++    aRes = applyUncached (shape, until);
++  }
++  if (ChangeCount() == aCount)
++  {
++    AppliedEntry& e = myApplied[myAppliedNext];
++    myAppliedNext = (myAppliedNext + 1) % 4;
++    e.Valid = Standard_True;
++    e.Count = aCount;
++    e.Until = until;
++    e.ConsiderLocation = aLoc;
++    e.Shape = shape;
++    e.Result = aRes;
++    e.Status = myStatus;
++  }
++  return aRes;
++}
++
++TopoDS_Shape ShapeBuild_ReShape::applyUncached (const TopoDS_Shape& shape,
++					const TopAbs_ShapeEnum until)
+ {
+   myStatus = ShapeExtend::EncodeStatus ( ShapeExtend_OK );
+   if ( shape.IsNull() ) return shape;
+@@ -181,26 +238,42 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
  
    BRep_Builder B;
    
@@ -3464,6 +3584,37 @@ index 89b9d692..43dbddb9 100644
      if ( st == TopAbs_COMPOUND || newsh.ShapeType() == sh.ShapeType()) { //fix for SAMTECH bug OCC322 about abcense internal vertices after sewing.
        B.Add ( result, newsh );
        continue;
+diff --git a/src/ShapeBuild/ShapeBuild_ReShape.hxx b/src/ShapeBuild/ShapeBuild_ReShape.hxx
+index 9c37ffbc..786615a9 100644
+--- a/src/ShapeBuild/ShapeBuild_ReShape.hxx
++++ b/src/ShapeBuild/ShapeBuild_ReShape.hxx
+@@ -111,6 +111,26 @@ public:
+ 
+ protected:
+ 
++  //! Apply (shape, until) itself: its walk, uncached
++  Standard_EXPORT TopoDS_Shape applyUncached (const TopoDS_Shape& shape, const TopAbs_ShapeEnum until);
++
++private:
++
++  //! an outermost Apply (shape, until) whose walk recorded nothing, at a change count
++  struct AppliedEntry
++  {
++    Standard_Boolean Valid = Standard_False;
++    Standard_Size    Count = 0;
++    TopAbs_ShapeEnum Until = TopAbs_SHAPE;
++    Standard_Boolean ConsiderLocation = Standard_False;
++    TopoDS_Shape     Shape;
++    TopoDS_Shape     Result;
++    Standard_Integer Status = 0;
++  };
++  AppliedEntry     myApplied[4];
++  Standard_Integer myAppliedNext = 0;
++  Standard_Integer myApplyDepth = 0; // the Apply calls under way (the inner ones are not cached)
++
+ 
+ 
+ 
 diff --git a/src/ShapeFix/ShapeFix.cxx b/src/ShapeFix/ShapeFix.cxx
 index cb148525..14a947f8 100644
 --- a/src/ShapeFix/ShapeFix.cxx

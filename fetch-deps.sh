@@ -4,7 +4,7 @@
 # The .wasm is a binary, so it is gitignored and fetched here instead, pinned
 # by sha256; a mismatch stages nothing.
 #
-# Default: OUR build, 0.0.23-progress38 -- occt-import-js 0.0.23 plus
+# Default: OUR build, 0.0.23-progress39 -- occt-import-js 0.0.23 plus
 # occt-progress/progress.patch, which reports the import's progress to the page
 # (Module.onProgress), compiles with -O3, returns the file's colours as sRGB,
 # closes open solids whose missing faces are planar and reports each body's
@@ -65,7 +65,9 @@
 # brep_faces in one JavaScript call; undamaged files mesh as in progress36.
 # progress38's solid classifier computes its box only when read, and its
 # STEP reader resolves #n references through a table indexed by the number;
-# undamaged files mesh as in progress37.
+# undamaged files mesh as in progress37. progress39's shape healing answers
+# a repeated walk of its replacement records from the last ones that recorded
+# nothing; undamaged files mesh as in progress38.
 # Two builds of it:
 # single-threaded, and in mt/ the
 # multi-core one (faces meshed on up to 4 threads, for cross-origin isolated
@@ -88,7 +90,7 @@ readonly HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly DEST="${HERE}/vendor/occt-import-js"
 readonly CACHE="${XDG_CACHE_HOME:-${HOME}/.cache}/cad-viewer"
 
-readonly PROGRESS_VERSION="0.0.23-progress38"
+readonly PROGRESS_VERSION="0.0.23-progress39"
 readonly PROGRESS_BASE="https://assets.known.name/occt-import-js/${PROGRESS_VERSION}"
 # file -> sha256 (occt-progress/build.sh prints these); mt/ is the multi-core
 # build (build.sh --threads 4), which the page uses where js/converter-choice.js
@@ -96,20 +98,20 @@ readonly PROGRESS_BASE="https://assets.known.name/occt-import-js/${PROGRESS_VERS
 # occt-tables.bin is the side tables each build reads on first use
 readonly -A PROGRESS_SHA=(
 	[occt-import-js.js]="f84f086dd657fa0642ae56a7ffd3f35969753c206a89b7595051e4172dae0731"
-	[occt-import-js.wasm]="33fcb048467b6c1a8ffe090effcafb61a747712d936bbd5f603d9a3b3229798d"
+	[occt-import-js.wasm]="d5273ff2ea9277b379d1eb6caaa83ee577ab5ae1e1918c85e0f420227da5042f"
 	[occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
 	[mt/occt-import-js.js]="72c454501d26bc8d195015851200124430c85a3e94e432abaf4a88203314535a"
-	[mt/occt-import-js.wasm]="2e37746d1151fdd75dbe317e75d24a466025592445e47c104d4e77c337f9a9d4"
+	[mt/occt-import-js.wasm]="25b06fd9f50a57d61343628243b3cbabc87c5b0ce58782e2496f4a922fe84e30"
 	[mt/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
 	[lite/occt-import-js.js]="95423892ec4c40c76f288bae11f264eb1448ea4203638492126bc79b26c6b8dc"
-	[lite/occt-import-js.wasm]="e5a9d8ef15405bb97155b2bb4580a98e76fe340a6f75537f2138e422c0923f45"
+	[lite/occt-import-js.wasm]="4a436a6035b8733c45178e9942332e127b846ec6444428a14841169fa976545d"
 	[lite/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
 	[lite/mt/occt-import-js.js]="dffad09bbb9e704deab503b28fa482e3c9375d1facafec17e83cd48e4ace667c"
-	[lite/mt/occt-import-js.wasm]="f18b8a915be2bf49d568131d3333f6db926236fc5ff83bc00c1d1fd1b674df42"
+	[lite/mt/occt-import-js.wasm]="f60d5f485c901a70d2fe20826244ec210724cd5b7841b22aece18791091bca13"
 	[lite/mt/occt-tables.bin]="aa914d96591a2e0ce2c4d35dcb3fce13fcc727a2bc86e51cbb9a5a9e505c4445"
 	[license.occt-import-js.txt]="7ffe1954587c77dfba1cf8eb9b2ea743671fa6e63f9e7a2f258119d42e14eefe"
 	[license.occt.txt]="090f8eb6ba63e72887c1f89b009fb1656cfda02d83b6e9805b20468520a5d77f"
-	[NOTICE.txt]="8ccf9036a1eafd0d1b282e8c6c62b217f5970ef83e64692d4cfcd336e73b4ae0"
+	[NOTICE.txt]="ff74e1e391ae4c1a5830e3ebe6347e347dce0456a3a75c5a18f17ac20e7f0b39"
 )
 
 readonly STOCK_VERSION="0.0.23"
