@@ -740,7 +740,7 @@ index ed45c39..626045b 100644
 -bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params);
 +bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params, const Message_ProgressRange& progress = Message_ProgressRange ());
 diff --git a/occt-import-js/src/importer-xcaf.cpp b/occt-import-js/src/importer-xcaf.cpp
-index 820f3a7..55fcced 100644
+index 820f3a7..2219d7f 100644
 --- a/occt-import-js/src/importer-xcaf.cpp
 +++ b/occt-import-js/src/importer-xcaf.cpp
 @@ -1,5 +1,7 @@
@@ -777,7 +777,7 @@ index 820f3a7..55fcced 100644
              return true;
          }
      }
-@@ -79,10 +90,84 @@ static bool GetLabelColor (const TDF_Label& label, const Handle (XCAFDoc_ShapeTo
+@@ -79,10 +90,89 @@ static bool GetLabelColor (const TDF_Label& label, const Handle (XCAFDoc_ShapeTo
      return false;
  }
  
@@ -796,12 +796,17 @@ index 820f3a7..55fcced 100644
 +    const XCAFDoc_ShapeTool* tool = nullptr;
 +    NCollection_DataMap<TopoDS_Shape, TDF_Label, TopTools_ShapeMapHasher> map;
 +};
++static ComponentIndex componentIndex;
++void ResetComponentIndex ()
++{
++    componentIndex.tool = nullptr;
++    componentIndex.map.Clear ();
++}
 +static ComponentIndex& ComponentsOf (const Handle (XCAFDoc_ShapeTool)& shapeTool)
 +{
-+    static ComponentIndex index;
-+    if (index.tool != shapeTool.get ()) {
-+        index.tool = shapeTool.get ();
-+        index.map.Clear ();
++    if (componentIndex.tool != shapeTool.get ()) {
++        componentIndex.tool = shapeTool.get ();
++        componentIndex.map.Clear ();
 +        TDF_LabelSequence labels;
 +        shapeTool->GetShapes (labels);
 +        for (Standard_Integer i = 1; i <= labels.Length (); i++) {
@@ -810,11 +815,11 @@ index 820f3a7..55fcced 100644
 +            XCAFDoc_ShapeTool::GetComponents (labels.Value (i), comp);
 +            for (Standard_Integer j = 1; j <= comp.Length (); j++) {
 +                TopoDS_Shape c = XCAFDoc_ShapeTool::GetShape (comp.Value (j));
-+                if (!index.map.IsBound (c)) index.map.Bind (c, comp.Value (j));
++                if (!componentIndex.map.IsBound (c)) componentIndex.map.Bind (c, comp.Value (j));
 +            }
 +        }
 +    }
-+    return index;
++    return componentIndex;
 +}
 +
 +// the shape tool's top-level labels that are simple shapes, in their order (FindMainShape's candidates)
@@ -864,7 +869,7 @@ index 820f3a7..55fcced 100644
          return false;
      }
      return GetLabelColor (shapeLabel, shapeTool, colorTool, color);
-@@ -97,22 +182,25 @@ static bool IsFreeShape (const TDF_Label& label, const Handle (XCAFDoc_ShapeTool
+@@ -97,22 +187,25 @@ static bool IsFreeShape (const TDF_Label& label, const Handle (XCAFDoc_ShapeTool
  class XcafFace : public OcctFace
  {
  public:
@@ -893,7 +898,7 @@ index 820f3a7..55fcced 100644
  };
  
  class XcafShapeMesh : public Mesh
-@@ -139,13 +227,19 @@ public:
+@@ -139,13 +232,19 @@ public:
  
      virtual void EnumerateFaces (const std::function<void (const Face& face)>& onFace) const override
      {
@@ -914,7 +919,7 @@ index 820f3a7..55fcced 100644
  private:
      const TopoDS_Shape& shape;
      const Handle (XCAFDoc_ShapeTool)& shapeTool;
-@@ -182,13 +276,26 @@ public:
+@@ -182,13 +281,26 @@ public:
  
      virtual void EnumerateFaces (const std::function<void (const Face& face)>& onFace) const override
      {
@@ -942,7 +947,7 @@ index 820f3a7..55fcced 100644
  private:
      const TopoDS_Shape& shape;
      const Handle (XCAFDoc_ShapeTool)& shapeTool;
-@@ -324,12 +431,26 @@ public:
+@@ -324,12 +436,26 @@ public:
      {
          TDF_Label mainLabel = shapeTool->Label ();
  
@@ -970,7 +975,7 @@ index 820f3a7..55fcced 100644
                      continue;
                  }
                  children.push_back (std::make_shared<const XcafNode> (
-@@ -338,6 +459,7 @@ public:
+@@ -338,6 +464,7 @@ public:
              }
          }
  
@@ -978,6 +983,21 @@ index 820f3a7..55fcced 100644
          return children;
      }
  
+diff --git a/occt-import-js/src/importer-xcaf.hpp b/occt-import-js/src/importer-xcaf.hpp
+index 7cfa675..7451e04 100644
+--- a/occt-import-js/src/importer-xcaf.hpp
++++ b/occt-import-js/src/importer-xcaf.hpp
+@@ -6,6 +6,10 @@
+ #include <XCAFDoc_ColorTool.hxx>
+ #include <XCAFDoc_ShapeTool.hxx>
+ 
++// the assembly components' index let go: it is known by its document's address, which another import's
++// may be given
++void ResetComponentIndex ();
++
+ class ImporterXcaf : public Importer
+ {
+ public:
 diff --git a/occt-import-js/src/importer.hpp b/occt-import-js/src/importer.hpp
 index 2ef8616..a05d0d7 100644
 --- a/occt-import-js/src/importer.hpp
@@ -993,10 +1013,10 @@ index 2ef8616..a05d0d7 100644
  
  class Node
 diff --git a/occt-import-js/src/js-interface.cpp b/occt-import-js/src/js-interface.cpp
-index bb382e8..c5a55bf 100644
+index bb382e8..6abc7aa 100644
 --- a/occt-import-js/src/js-interface.cpp
 +++ b/occt-import-js/src/js-interface.cpp
-@@ -2,9 +2,50 @@
+@@ -2,9 +2,56 @@
  
  #include "js-interface.hpp"
  #include "importer-step.hpp"
@@ -1007,16 +1027,22 @@ index bb382e8..c5a55bf 100644
 +#endif
  #include "importer-brep.hpp"
 +#include "importer-utils.hpp"
++#include "importer-xcaf.hpp"
  #include <emscripten/bind.h>
 +#include <emscripten/em_js.h>
 +#include <AdvApp2Var_Data.hxx>
++#include <BRep_Tool.hxx>
 +#include <AppCont_ContMatrices.hxx>
 +#include <PLib_JacobiPolynomial.hxx>
++#include <ShapeFix.hxx>
++#include <Standard_OutOfMemory.hxx>
 +#include <TColStd_Array2OfReal.hxx>
 +#include <Resource_Unicode.hxx>
 +#include <TCollection_ExtendedString.hxx>
 +#include <math_Matrix.hxx>
++#include <atomic>
 +#include <cstring>
++#include <new>
 +
 +// a mesh's brep_faces: theN objects {first, last, color}, color an array [r, g, b] where
 +// theHas[i] is not 0 and null where it is; built here in one call, the same objects the
@@ -1047,7 +1073,7 @@ index bb382e8..c5a55bf 100644
  
  class HierarchyWriter
  {
-@@ -51,63 +92,63 @@ private:
+@@ -51,63 +98,63 @@ private:
              int triangleCount = 0;
              int brepFaceCount = 0;
  
@@ -1140,7 +1166,7 @@ index bb382e8..c5a55bf 100644
  
              meshObj.set ("attributes", attributesObj);
              meshObj.set ("index", indexObj);
-@@ -121,7 +162,18 @@ private:
+@@ -121,7 +168,18 @@ private:
                  meshObj.set ("color", colorArr);
              }
  
@@ -1160,7 +1186,7 @@ index bb382e8..c5a55bf 100644
  
              mMeshesArr.set (mMeshCount, meshObj);
              nodeMeshesArr.set (nodeMeshCount, mMeshCount);
-@@ -130,6 +182,14 @@ private:
+@@ -130,6 +188,14 @@ private:
          });
      }
  
@@ -1175,34 +1201,79 @@ index bb382e8..c5a55bf 100644
      emscripten::val& mMeshesArr;
      int mMeshCount;
  };
-@@ -149,10 +209,15 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -145,14 +211,59 @@ static void EnumerateNodeMeshes (const NodePtr& node, const std::function<void (
+     }
+ }
+ 
++// what an import keeps in statics, let go before another and after it
++static void ForgetModel ()
++{
++    ResetCaps ();
++    ResetComponentIndex ();
++    BRep_Tool::ForgetPlaneCurves ();
++}
++
++// The file read and its shapes healed. On threads, healing that met what depends on the order of the
++// faces is done again without them, as the one-thread converter does it (ShapeFix::WantOrder). Memory
++// that ran out there is said as an error, for the page's second try on one thread: an exception on a
++// pool's thread reaches the transfer as a part that failed.
++static Importer::Result LoadModel (const ImporterPtr& importer, const std::vector<uint8_t>& content, const ImportParams& params)
++{
++#ifdef __EMSCRIPTEN_PTHREADS__
++    static std::atomic<bool> outOfMemory;
++    outOfMemory = false;
++    const std::new_handler before = std::set_new_handler ([] () {
++        outOfMemory = true;
++        throw std::bad_alloc ();
++    });
++    const Standard_Integer nbMade = Standard_OutOfMemory::NbMade ();
++    ShapeFix::AllowThreads (Standard_True);
++    Importer::Result result = importer->LoadFile (content, params);
++    if (ShapeFix::IsOrderWanted () && !outOfMemory && Standard_OutOfMemory::NbMade () == nbMade) {
++        ShapeFix::AllowThreads (Standard_False);
++        ForgetModel ();
++        result = importer->LoadFile (content, params);
++        ShapeFix::AllowThreads (Standard_True);
++    }
++    std::set_new_handler (before);
++    if (outOfMemory || Standard_OutOfMemory::NbMade () != nbMade) {
++        emscripten::val::global ("Error").new_ (std::string ("out of memory")).throw_ ();
++    }
++    return result;
++#else
++    return importer->LoadFile (content, params);
++#endif
++}
++
+ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val& buffer, const ImportParams& params)
  {
      emscripten::val resultObj (emscripten::val::object ());
  
 -    const std::vector<uint8_t>& bufferArr = emscripten::vecFromJSArray<std::uint8_t> (buffer);
+-    Importer::Result importResult = importer->LoadFile (bufferArr, params);
 +    // one typed-array copy of the file: vecFromJSArray read it one element
 +    // (one JS call) at a time, about 3 s for a 25 MB file before the import
 +    // could start
 +    const std::vector<uint8_t> bufferArr = emscripten::convertJSArrayToNumberVector<std::uint8_t> (buffer);
-+    ResetCaps ();
-     Importer::Result importResult = importer->LoadFile (bufferArr, params);
++    ForgetModel ();
++    Importer::Result importResult = LoadModel (importer, bufferArr, params);
      resultObj.set ("success", importResult == Importer::Result::Success);
      if (importResult != Importer::Result::Success) {
-+        ResetCaps (); // no model's shapes kept alive past a failed import
++        ForgetModel (); // no model's shapes kept alive past a failed import
          return resultObj;
      }
  
-@@ -166,6 +231,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
+@@ -166,6 +277,9 @@ static emscripten::val ImportFile (ImporterPtr importer, const emscripten::val&
  
      resultObj.set ("root", rootNodeObj);
      resultObj.set ("meshes", meshesArr);
 +    // faces the importer added to close planar holes (CapPlanarHoles)
 +    resultObj.set ("brep_caps", CapsAdded ());
-+    ResetCaps ();
++    ForgetModel ();
      return resultObj;
  }
  
-@@ -222,12 +290,14 @@ emscripten::val ReadStepFile (const emscripten::val& buffer, const emscripten::v
+@@ -222,12 +336,14 @@ emscripten::val ReadStepFile (const emscripten::val& buffer, const emscripten::v
      return ImportFile (importer, buffer, importParams);
  }
  
@@ -1217,7 +1288,7 @@ index bb382e8..c5a55bf 100644
  
  emscripten::val ReadBrepFile (const emscripten::val& buffer, const emscripten::val& params)
  {
-@@ -240,8 +310,10 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
+@@ -240,8 +356,10 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
  {
      if (format == "step") {
          return ReadStepFile (buffer, params);
@@ -1228,7 +1299,7 @@ index bb382e8..c5a55bf 100644
      } else if (format == "brep") {
          return ReadBrepFile (buffer, params);
      } else {
-@@ -251,12 +323,51 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
+@@ -251,12 +369,51 @@ emscripten::val ReadFile (const std::string& format, const emscripten::val& buff
      }
  }
  

@@ -185,18 +185,170 @@ index 7cc15f2d..df3ba52c 100644
  
  
 diff --git a/src/BRep/BRep_Tool.cxx b/src/BRep/BRep_Tool.cxx
-index 5d308fc2..57d4d5c5 100644
+index 5d308fc2..0a972e88 100644
 --- a/src/BRep/BRep_Tool.cxx
 +++ b/src/BRep/BRep_Tool.cxx
-@@ -55,6 +55,7 @@
+@@ -33,9 +33,19 @@
+ #include <BRep_TVertex.hxx>
+ #include <ElSLib.hxx>
+ #include <Geom2d_Curve.hxx>
++#include <Geom2d_OffsetCurve.hxx>
++#include <Geom2d_BSplineCurve.hxx>
++#include <Geom2d_BezierCurve.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
+ #include <Geom2dAdaptor.hxx>
+ #include <Geom_Curve.hxx>
++#include <Geom_BezierCurve.hxx>
++#include <Geom_BSplineCurve.hxx>
++#include <Geom_Circle.hxx>
++#include <Geom_Ellipse.hxx>
++#include <Geom_Hyperbola.hxx>
++#include <Geom_Line.hxx>
++#include <Geom_Parabola.hxx>
+ #include <Geom_OffsetSurface.hxx>
+ #include <Geom_Plane.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+@@ -55,6 +65,9 @@
  #include <Precision.hxx>
  #include <ProjLib_ProjectedCurve.hxx>
  #include <Standard_NoSuchObject.hxx>
++#include <atomic>
 +#include <unordered_map>
++#include <vector>
  #include <Standard_NullObject.hxx>
  #include <TopExp.hxx>
  #include <TopExp_Explorer.hxx>
-@@ -386,6 +387,37 @@ Handle(Geom2d_Curve) BRep_Tool::CurveOnPlane(const TopoDS_Edge& E,
+@@ -353,6 +366,129 @@ Handle(Geom2d_Curve) BRep_Tool::CurveOnSurface(const TopoDS_Edge& E,
+ //function : CurveOnPlane
+ //purpose  : For planar surface returns projection of the edge on the plane
+ //=======================================================================
++static std::atomic<int> THE_PLANE_CURVES_MODEL (0);
++
++void BRep_Tool::ForgetPlaneCurves()
++{
++  ++THE_PLANE_CURVES_MODEL;
++}
++
++// The numbers that define theCurve, each given to theVisit in turn; false for a kind of curve not known here.
++template <class Visit>
++static bool visitCurve (const Handle(Geom_Curve)& theCurve, Visit& theVisit)
++{
++  auto aPos = [&theVisit] (const gp_Ax2& theA)
++  {
++    const gp_XYZ aP[3] = { theA.Location().XYZ(), theA.XDirection().XYZ(), theA.YDirection().XYZ() };
++    for (const gp_XYZ& aC : aP) { theVisit (aC.X()); theVisit (aC.Y()); theVisit (aC.Z()); }
++  };
++  auto aPoles = [&theVisit] (const TColgp_Array1OfPnt& theP, const TColStd_Array1OfReal* theW)
++  {
++    theVisit (theP.Length());
++    for (Standard_Integer i = theP.Lower(); i <= theP.Upper(); i++)
++    { theVisit (theP(i).X()); theVisit (theP(i).Y()); theVisit (theP(i).Z()); }
++    theVisit (theW != NULL ? 1. : 0.);
++    if (theW != NULL)
++      for (Standard_Integer i = theW->Lower(); i <= theW->Upper(); i++)
++        theVisit ((*theW)(i));
++  };
++  const Handle(Standard_Type)& aType = theCurve->DynamicType();
++  if (aType == STANDARD_TYPE(Geom_Line))
++  {
++    const gp_Ax1& anA = static_cast<const Geom_Line*> (theCurve.get())->Position();
++    theVisit (1.);
++    theVisit (anA.Location().X());  theVisit (anA.Location().Y());  theVisit (anA.Location().Z());
++    theVisit (anA.Direction().X()); theVisit (anA.Direction().Y()); theVisit (anA.Direction().Z());
++  }
++  else if (aType == STANDARD_TYPE(Geom_Circle))
++  {
++    const gp_Circ aC = static_cast<const Geom_Circle*> (theCurve.get())->Circ();
++    theVisit (2.); aPos (aC.Position()); theVisit (aC.Radius());
++  }
++  else if (aType == STANDARD_TYPE(Geom_Ellipse))
++  {
++    const gp_Elips aC = static_cast<const Geom_Ellipse*> (theCurve.get())->Elips();
++    theVisit (3.); aPos (aC.Position()); theVisit (aC.MajorRadius()); theVisit (aC.MinorRadius());
++  }
++  else if (aType == STANDARD_TYPE(Geom_Hyperbola))
++  {
++    const gp_Hypr aC = static_cast<const Geom_Hyperbola*> (theCurve.get())->Hypr();
++    theVisit (4.); aPos (aC.Position()); theVisit (aC.MajorRadius()); theVisit (aC.MinorRadius());
++  }
++  else if (aType == STANDARD_TYPE(Geom_Parabola))
++  {
++    const gp_Parab aC = static_cast<const Geom_Parabola*> (theCurve.get())->Parab();
++    theVisit (5.); aPos (aC.Position()); theVisit (aC.Focal());
++  }
++  else if (aType == STANDARD_TYPE(Geom_BSplineCurve))
++  {
++    const Geom_BSplineCurve* aC = static_cast<const Geom_BSplineCurve*> (theCurve.get());
++    theVisit (6.); theVisit (aC->Degree()); theVisit (aC->IsPeriodic() ? 1. : 0.);
++    aPoles (aC->Poles(), aC->Weights());
++    const TColStd_Array1OfReal& aK = aC->Knots();
++    const TColStd_Array1OfInteger& aM = aC->Multiplicities();
++    for (Standard_Integer i = aK.Lower(); i <= aK.Upper(); i++) theVisit (aK(i));
++    for (Standard_Integer i = aM.Lower(); i <= aM.Upper(); i++) theVisit (aM(i));
++  }
++  else if (aType == STANDARD_TYPE(Geom_BezierCurve))
++  {
++    const Geom_BezierCurve* aC = static_cast<const Geom_BezierCurve*> (theCurve.get());
++    theVisit (7.); aPoles (aC->Poles(), aC->Weights());
++  }
++  else if (aType == STANDARD_TYPE(Geom_TrimmedCurve))
++  {
++    const Geom_TrimmedCurve* aC = static_cast<const Geom_TrimmedCurve*> (theCurve.get());
++    theVisit (8.); theVisit (aC->FirstParameter()); theVisit (aC->LastParameter());
++    return visitCurve (aC->BasisCurve(), theVisit);
++  }
++  else
++    return false;
++  return true;
++}
++
++template <class Visit>
++static bool visitCurveAndPlane (const Handle(Geom_Curve)& theCurve, const Handle(Geom_Plane)& thePlane, Visit& theVisit)
++{
++  const gp_Ax3& anA = thePlane->Position();
++  const gp_XYZ aP[4] = { anA.Location().XYZ(), anA.XDirection().XYZ(), anA.YDirection().XYZ(), anA.Direction().XYZ() };
++  for (const gp_XYZ& aC : aP) { theVisit (aC.X()); theVisit (aC.Y()); theVisit (aC.Z()); }
++  return visitCurve (theCurve, theVisit);
++}
++
++struct PlaneCurveRecorder
++{
++  std::vector<Standard_Real> Numbers;
++  void operator() (const Standard_Real theV) { Numbers.push_back (theV); }
++};
++
++struct PlaneCurveComparer
++{
++  const std::vector<Standard_Real>& Numbers;
++  size_t At;
++  bool   IsSame;
++  void operator() (const Standard_Real theV) { IsSame = IsSame && At < Numbers.size() && Numbers[At] == theV; ++At; }
++};
++
++// what a kept curve weighs: 1, and its poles
++static Standard_Size planeCurveWeight (const Handle(Geom2d_Curve)& theCurve)
++{
++  Handle(Geom2d_Curve) aCurve = theCurve;
++  while (!aCurve.IsNull())
++  {
++    if (aCurve->IsKind (STANDARD_TYPE(Geom2d_TrimmedCurve)))
++      aCurve = Handle(Geom2d_TrimmedCurve)::DownCast (aCurve)->BasisCurve();
++    else if (aCurve->IsKind (STANDARD_TYPE(Geom2d_OffsetCurve)))
++      aCurve = Handle(Geom2d_OffsetCurve)::DownCast (aCurve)->BasisCurve();
++    else if (aCurve->IsKind (STANDARD_TYPE(Geom2d_BSplineCurve)))
++      return 1 + Handle(Geom2d_BSplineCurve)::DownCast (aCurve)->NbPoles();
++    else if (aCurve->IsKind (STANDARD_TYPE(Geom2d_BezierCurve)))
++      return 1 + Handle(Geom2d_BezierCurve)::DownCast (aCurve)->NbPoles();
++    else
++      break;
++  }
++  return 1;
++}
++
+ Handle(Geom2d_Curve) BRep_Tool::CurveOnPlane(const TopoDS_Edge& E,
+                                              const Handle(Geom_Surface)& S,
+                                              const TopLoc_Location& L,
+@@ -386,6 +522,57 @@ Handle(Geom2d_Curve) BRep_Tool::CurveOnPlane(const TopoDS_Edge& E,
    aCurveLocation = aCurveLocation.Predivided(L);
    First = f; Last = l;
  
@@ -204,9 +356,12 @@ index 5d308fc2..57d4d5c5 100644
 +  // location relative to the plane, and the plane; the same edge is asked
 +  // for again and again while a shape is healed (about 15 callers). Kept per
 +  // thread (the mesher's threads ask too), holding the curve and the plane so
-+  // a freed object's address cannot come back as another's, and handed out
-+  // as a copy, so a caller that changes its curve changes only its own.
-+  // Emptied past a bound: a cache, never a store.
++  // a freed object's address cannot come back as another's, with the numbers
++  // that defined them (healing changes some curves in place: such a curve is
++  // projected again), and handed out as a copy, so a caller that changes its
++  // curve changes only its own.
++  // Emptied past a bound (entries and their poles), and for the next model
++  // (ForgetPlaneCurves): a cache, never a store.
 +  struct PlaneCurveEntry
 +  {
 +    Handle(Geom_Curve)   Curve;
@@ -214,8 +369,19 @@ index 5d308fc2..57d4d5c5 100644
 +    Standard_Real        First, Last;
 +    TopLoc_Location      Loc;
 +    Handle(Geom2d_Curve) PCurve;
++    std::vector<Standard_Real> Numbers;
++    Standard_Size        Weight;
 +  };
 +  static thread_local std::unordered_multimap<const Standard_Transient*, PlaneCurveEntry> aPlaneCurveCache;
++  static thread_local Standard_Size aPlaneCurveWeight = 0;
++  static thread_local int aPlaneCurveModel = 0;
++  const int aModel = THE_PLANE_CURVES_MODEL.load (std::memory_order_relaxed);
++  if (aPlaneCurveModel != aModel)
++  {
++    aPlaneCurveCache.clear();
++    aPlaneCurveWeight = 0;
++    aPlaneCurveModel = aModel;
++  }
 +  const Handle(Geom_Curve) aCurveKey = C3D;
 +  {
 +    auto aRange = aPlaneCurveCache.equal_range(aCurveKey.get());
@@ -224,7 +390,13 @@ index 5d308fc2..57d4d5c5 100644
 +      const PlaneCurveEntry& anEntry = anIt->second;
 +      if (anEntry.Plane == GP && anEntry.First == f && anEntry.Last == l && anEntry.Loc.IsEqual(aCurveLocation))
 +      {
-+        return Handle(Geom2d_Curve)::DownCast(anEntry.PCurve->Copy());
++        PlaneCurveComparer aComparer = { anEntry.Numbers, 0, true };
++        visitCurveAndPlane (aCurveKey, GP, aComparer);
++        if (aComparer.IsSame && aComparer.At == anEntry.Numbers.size())
++          return Handle(Geom2d_Curve)::DownCast(anEntry.PCurve->Copy());
++        aPlaneCurveWeight -= anEntry.Weight;
++        aPlaneCurveCache.erase (anIt);
++        break;
 +      }
 +    }
 +  }
@@ -234,18 +406,38 @@ index 5d308fc2..57d4d5c5 100644
    // Transform curve and update parameters in account of scale factor
    if (!aCurveLocation.IsIdentity())
    {
-@@ -413,6 +445,11 @@ Handle(Geom2d_Curve) BRep_Tool::CurveOnPlane(const TopoDS_Edge& E,
+@@ -413,6 +600,17 @@ Handle(Geom2d_Curve) BRep_Tool::CurveOnPlane(const TopoDS_Edge& E,
      pc = TC->BasisCurve();
    }
  
-+  if (aPlaneCurveCache.size() > 100000)
++  PlaneCurveRecorder aRecorder;
++  if (!visitCurveAndPlane (aCurveKey, GP, aRecorder))
++    return pc;
++  const Standard_Size aWeight = 4 * planeCurveWeight (pc) + aRecorder.Numbers.size(); // (numbers held)
++  aPlaneCurveWeight += aWeight;
++  if (aPlaneCurveCache.size() > 100000 || aPlaneCurveWeight > 8000000)
 +  {
 +    aPlaneCurveCache.clear();
++    aPlaneCurveWeight = aWeight;
 +  }
-+  aPlaneCurveCache.emplace(aCurveKey.get(), PlaneCurveEntry{aCurveKey, GP, aKeyF, aKeyL, aKeyLoc, Handle(Geom2d_Curve)::DownCast(pc->Copy())});
++  aPlaneCurveCache.emplace(aCurveKey.get(), PlaneCurveEntry{aCurveKey, GP, aKeyF, aKeyL, aKeyLoc, Handle(Geom2d_Curve)::DownCast(pc->Copy()), std::move (aRecorder.Numbers), aWeight});
    return pc;
  }
  
+diff --git a/src/BRep/BRep_Tool.hxx b/src/BRep/BRep_Tool.hxx
+index 2b38ee71..64197cfc 100644
+--- a/src/BRep/BRep_Tool.hxx
++++ b/src/BRep/BRep_Tool.hxx
+@@ -144,6 +144,9 @@ public:
+                                                             const TopLoc_Location& L,
+                                                             Standard_Real& First,
+                                                             Standard_Real& Last);
++
++  //! The curves CurveOnPlane keeps are let go, on each thread at its next call: before another model.
++  Standard_EXPORT static void ForgetPlaneCurves();
+   
+   //! Returns in <C>, <S>, <L> a 2d curve, a surface and
+   //! a location for the edge <E>. <C> and <S>  are null
 diff --git a/src/BRepClass3d/BRepClass3d_SClassifier.cxx b/src/BRepClass3d/BRepClass3d_SClassifier.cxx
 index 675bbd99..fc69e33d 100644
 --- a/src/BRepClass3d/BRepClass3d_SClassifier.cxx
@@ -1620,6 +1812,157 @@ index 9109072f..2eb0e983 100644
  
  
  };
+diff --git a/src/BRepTools/BRepTools_ShapeSet.cxx b/src/BRepTools/BRepTools_ShapeSet.cxx
+index 3d3026b5..c1f11c3c 100644
+--- a/src/BRepTools/BRepTools_ShapeSet.cxx
++++ b/src/BRepTools/BRepTools_ShapeSet.cxx
+@@ -16,6 +16,7 @@
+ 
+ // Modified:     Portage NT 7-5-97 DPF (strcasecmp)
+ 
++#include <iomanip>
+ #include <BRep_Builder.hxx>
+ #include <BRep_CurveOnClosedSurface.hxx>
+ #include <BRep_CurveOnSurface.hxx>
+@@ -714,8 +715,8 @@ void  BRepTools_ShapeSet::WriteGeometry (const TopoDS_Shape& S, Standard_OStream
+ 
+ static GeomAbs_Shape ReadRegularity(Standard_IStream& IS)
+ {
+-  char buffer[255];
+-  IS >> buffer;
++  char buffer[255] = "";
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   switch (buffer[0]) {
+ 
+   case 'C' :
+@@ -764,9 +765,9 @@ void  BRepTools_ShapeSet::ReadGeometry (const TopAbs_ShapeEnum T,
+ {
+   // Read the geometry
+ 
+-  Standard_Integer val,c,pc,pc2 = 0,s,s2,l,l2,t, pt, pt2 = 0;
+-  Standard_Real tol,X,Y,Z,first,last,p1,p2;
+-  Standard_Real PfX,PfY,PlX,PlY;
++  Standard_Integer val = 0, c = 0, pc = 0, pc2 = 0, s = 0, s2 = 0, l = 0, l2 = 0, t = 0, pt = 0, pt2 = 0;
++  Standard_Real tol = 0., X = 0., Y = 0., Z = 0., first = 0., last = 0., p1 = 0., p2 = 0.;
++  Standard_Real PfX = 0., PfY = 0., PlX = 0., PlY = 0.;
+   gp_Pnt2d aPf, aPl;
+   Standard_Boolean closed;
+   GeomAbs_Shape reg = GeomAbs_C0;
+@@ -861,7 +862,7 @@ void  BRepTools_ShapeSet::ReadGeometry (const TopAbs_ShapeEnum T,
+ 	    lpr.Append(PR);
+ 	  }
+         }
+-      } while (val > 0);
++      } while (val > 0 && !IS.fail());
+     }
+     break;
+       
+@@ -1033,7 +1034,7 @@ void  BRepTools_ShapeSet::ReadGeometry (const TopAbs_ShapeEnum T,
+             break;
+             
+           }
+-        } while (val > 0);
++        } while (val > 0 && !IS.fail());
+       }
+     break;
+ 
+@@ -1085,7 +1086,7 @@ void  BRepTools_ShapeSet::ReadGeometry (const TopAbs_ShapeEnum T,
+ 
+     if(val == 2) break;
+ 
+-    char string[260];
++    char string[260] = "";
+     IS.getline ( string, 256, '\n' );
+     IS.getline ( string, 256, '\n' );
+ 
+@@ -1244,25 +1245,25 @@ void BRepTools_ShapeSet::DumpPolygonOnTriangulation(Standard_OStream& OS)const
+ void BRepTools_ShapeSet::ReadPolygonOnTriangulation(Standard_IStream& IS,
+                                                     const Message_ProgressRange& theProgress)
+ {
+-  char buffer[255];
+-  IS >> buffer;
++  char buffer[255] = "";
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   if (strstr(buffer,"PolygonOnTriangulations") == NULL) return;
+-  Standard_Integer i, j, val, nbpol = 0, nbnodes =0;
+-  Standard_Integer hasparameters;
++  Standard_Integer i, j, val = 0, nbpol = 0, nbnodes =0;
++  Standard_Integer hasparameters = 0;
+   Standard_Real par;
+   Handle(TColStd_HArray1OfReal) Param;
+   Handle(Poly_PolygonOnTriangulation) Poly;
+   IS >> nbpol;
+   //OCC19559
+   Message_ProgressScope aPS(theProgress, "Polygons On Triangulation", nbpol);
+-  for (i=1; i<=nbpol&& aPS.More(); i++, aPS.Next()) {
++  for (i=1; i<=nbpol&& aPS.More() && !IS.fail(); i++, aPS.Next()) {
+     IS >> nbnodes;
+     TColStd_Array1OfInteger Nodes(1, nbnodes);
+     for (j = 1; j <= nbnodes; j++) {
+       IS >> val;
+       Nodes(j) = val;
+     }
+-    IS >> buffer;
++    IS >> std::setw (sizeof (buffer)) >> buffer;
+ //      if (!strcasecmp(buffer, "p")) {
+       Standard_Real def;
+       GeomTools::GetReal(IS, def);
+@@ -1375,18 +1376,18 @@ void BRepTools_ShapeSet::DumpPolygon3D(Standard_OStream& OS)const
+ 
+ void BRepTools_ShapeSet::ReadPolygon3D(Standard_IStream& IS, const Message_ProgressRange& theProgress)
+ {
+-  char buffer[255];
++  char buffer[255] = "";
+   //  Standard_Integer i, j, p, val, nbpol, nbnodes, hasparameters;
+   Standard_Integer i, j, p, nbpol=0, nbnodes =0, hasparameters = Standard_False;
+   Standard_Real d, x, y, z;
+ 
+-  IS >> buffer;
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   if (strstr(buffer,"Polygon3D") == NULL) return;
+   Handle(Poly_Polygon3D) P;
+   IS >> nbpol;
+   //OCC19559
+   Message_ProgressScope aPS(theProgress, "3D Polygons", nbpol);
+-  for (i=1; i<=nbpol && aPS.More(); i++, aPS.Next()) {
++  for (i=1; i<=nbpol && aPS.More() && !IS.fail(); i++, aPS.Next()) {
+     IS >> nbnodes;
+     IS >> hasparameters;
+     TColgp_Array1OfPnt Nodes(1, nbnodes);
+@@ -1556,7 +1557,7 @@ void BRepTools_ShapeSet::DumpTriangulation(Standard_OStream& OS)const
+ 
+ void BRepTools_ShapeSet::ReadTriangulation(Standard_IStream& IS, const Message_ProgressRange& theProgress)
+ {
+-  char buffer[255];
++  char buffer[255] = "";
+   Standard_Integer i, j, nbtri =0;
+   Standard_Real d, x, y, z;
+   Standard_Integer nbNodes =0, nbTriangles=0;
+@@ -1565,13 +1566,13 @@ void BRepTools_ShapeSet::ReadTriangulation(Standard_IStream& IS, const Message_P
+ 
+   Handle(Poly_Triangulation) T;
+ 
+-  IS >> buffer;
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   if (strstr(buffer,"Triangulations") == NULL) return;
+ 
+   IS >> nbtri;
+   //OCC19559
+   Message_ProgressScope aPS(theProgress, "Triangulations", nbtri);
+-  for (i=1; i<=nbtri && aPS.More();i++, aPS.Next()) {
++  for (i=1; i<=nbtri && aPS.More() && !IS.fail();i++, aPS.Next()) {
+ 
+     IS >> nbNodes >> nbTriangles >> hasUV;
+     if (FormatNb() >= TopTools_FormatVersion_VERSION_3)
+@@ -1598,7 +1599,7 @@ void BRepTools_ShapeSet::ReadTriangulation(Standard_IStream& IS, const Message_P
+     }
+       
+     // read the triangles
+-    Standard_Integer n1,n2,n3;
++    Standard_Integer n1 = 0, n2 = 0, n3 = 0;
+     for (j = 1; j <= nbTriangles; j++) {
+       IS >> n1 >> n2 >> n3;
+       T->SetTriangle (j, Poly_Triangle (n1, n2, n3));
 diff --git a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx b/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
 index 76804d51..92460725 100644
 --- a/src/BRepTopAdaptor/BRepTopAdaptor_FClass2d.cxx
@@ -2170,6 +2513,173 @@ index 0288f53b..564dcae0 100644
  
  
  class BRepTopAdaptor_FClass2d 
+diff --git a/src/BSplCLib/BSplCLib.cxx b/src/BSplCLib/BSplCLib.cxx
+index ed00af0c..b5bb42d0 100644
+--- a/src/BSplCLib/BSplCLib.cxx
++++ b/src/BSplCLib/BSplCLib.cxx
+@@ -404,6 +404,7 @@ Standard_Integer BSplCLib::NbPoles(const Standard_Integer Degree,
+   pmu -= f;
+   Standard_Integer Mf = pmu[f];
+   Standard_Integer Ml = pmu[l];
++  if (f >= l) return 0;
+   if (Mf <= 0) return 0;
+   if (Ml <= 0) return 0;
+   if (Periodic) {
+diff --git a/src/GeomAdaptor/GeomAdaptor_Surface.cxx b/src/GeomAdaptor/GeomAdaptor_Surface.cxx
+index 3c912b8a..bbf5f183 100644
+--- a/src/GeomAdaptor/GeomAdaptor_Surface.cxx
++++ b/src/GeomAdaptor/GeomAdaptor_Surface.cxx
+@@ -97,7 +97,7 @@ GeomAbs_Shape LocalContinuity(Standard_Integer         Degree,
+   if ( (IsPeriodic) && (Index1 == Nb) )
+     Index1 = 1;
+ 
+-  if (Index2!=Index1)
++  if (Index2!=Index1 && Index1 < Nb)
+   {
+     Standard_Integer i, Multmax = TM(Index1+1);
+ 	for (i = Index1+1; i<=Index2; i++) {
+diff --git a/src/GeomLib/GeomLib.cxx b/src/GeomLib/GeomLib.cxx
+index e1646bc0..57dacf52 100644
+--- a/src/GeomLib/GeomLib.cxx
++++ b/src/GeomLib/GeomLib.cxx
+@@ -1050,7 +1050,7 @@ void GeomLib_CurveOnSurfaceEvaluator::Evaluate (Standard_Integer *,/*Dimension*/
+   gp_Pnt Point;
+ 
+   //Gestion des positionnements gauche / droite
+-  if ((DebutFin[0] != FirstParam) || (DebutFin[1] != LastParam)) 
++  if (TrimCurve.IsNull() || (DebutFin[0] != FirstParam) || (DebutFin[1] != LastParam)) 
+     { 
+       TrimCurve = CurveOnSurface.Trim(DebutFin[0], DebutFin[1], Precision::PConfusion());
+       FirstParam = DebutFin[0];
+diff --git a/src/GeomTools/GeomTools_Curve2dSet.cxx b/src/GeomTools/GeomTools_Curve2dSet.cxx
+index d83bd206..d61b8b0a 100644
+--- a/src/GeomTools/GeomTools_Curve2dSet.cxx
++++ b/src/GeomTools/GeomTools_Curve2dSet.cxx
+@@ -15,6 +15,7 @@
+ // commercial license or contractual agreement.
+ 
+ 
++#include <iomanip>
+ #include <Geom2d_BezierCurve.hxx>
+ #include <Geom2d_BSplineCurve.hxx>
+ #include <Geom2d_Circle.hxx>
+@@ -733,7 +734,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+ 
+ Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
+ {
+-  Standard_Integer ctype;
++  Standard_Integer ctype = 0;
+ 
+   Handle(Geom2d_Curve) C;
+   try {
+@@ -839,17 +840,17 @@ Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
+ 
+ void  GeomTools_Curve2dSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
+ {
+-  char buffer[255];
+-  IS >> buffer;
++  char buffer[255] = "";
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   if (strcmp(buffer,"Curve2ds")) {
+     std::cout << "Not a Curve2d table"<<std::endl;
+     return;
+   }
+ 
+-  Standard_Integer i, nbcurve;
++  Standard_Integer i, nbcurve = 0;
+   IS >> nbcurve;
+   Message_ProgressScope aPS(theProgress, "2D Curves", nbcurve);
+-  for (i = 1; i <= nbcurve && aPS.More(); i++, aPS.Next()) {
++  for (i = 1; i <= nbcurve && aPS.More() && !IS.fail(); i++, aPS.Next()) {
+     Handle(Geom2d_Curve) C = GeomTools_Curve2dSet::ReadCurve2d (IS);
+     myMap.Add(C);
+   }
+diff --git a/src/GeomTools/GeomTools_CurveSet.cxx b/src/GeomTools/GeomTools_CurveSet.cxx
+index 0a32f59e..e2b016c2 100644
+--- a/src/GeomTools/GeomTools_CurveSet.cxx
++++ b/src/GeomTools/GeomTools_CurveSet.cxx
+@@ -15,6 +15,7 @@
+ // commercial license or contractual agreement.
+ 
+ 
++#include <iomanip>
+ #include <Geom_BezierCurve.hxx>
+ #include <Geom_BSplineCurve.hxx>
+ #include <Geom_Circle.hxx>
+@@ -755,7 +756,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+ 
+ Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
+ {
+-  Standard_Integer ctype;
++  Standard_Integer ctype = 0;
+ 
+   Handle(Geom_Curve) C;
+   try {
+@@ -860,17 +861,17 @@ Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
+ 
+ void  GeomTools_CurveSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
+ {
+-  char buffer[255];
+-  IS >> buffer;
++  char buffer[255] = "";
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   if (strcmp(buffer,"Curves")) {
+     std::cout << "Not a Curve table"<<std::endl;
+     return;
+   }
+ 
+-  Standard_Integer i, nbcurve;
++  Standard_Integer i, nbcurve = 0;
+   IS >> nbcurve;
+   Message_ProgressScope aPS(theProgress, "3D Curves", nbcurve);
+-  for (i = 1; i <= nbcurve && aPS.More(); i++, aPS.Next()) {
++  for (i = 1; i <= nbcurve && aPS.More() && !IS.fail(); i++, aPS.Next()) {
+     Handle(Geom_Curve) C = GeomTools_CurveSet::ReadCurve (IS);
+     myMap.Add(C);
+   }
+diff --git a/src/GeomTools/GeomTools_SurfaceSet.cxx b/src/GeomTools/GeomTools_SurfaceSet.cxx
+index 03dadb6a..9c1b5c5d 100644
+--- a/src/GeomTools/GeomTools_SurfaceSet.cxx
++++ b/src/GeomTools/GeomTools_SurfaceSet.cxx
+@@ -15,6 +15,7 @@
+ // commercial license or contractual agreement.
+ 
+ 
++#include <iomanip>
+ #include <Geom_BezierSurface.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_ConicalSurface.hxx>
+@@ -929,7 +930,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+ 
+ Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
+ {
+-  Standard_Integer stype;
++  Standard_Integer stype = 0;
+ 
+   Handle(Geom_Surface) S;
+   try {
+@@ -1051,17 +1052,17 @@ Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
+ 
+ void  GeomTools_SurfaceSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
+ {
+-  char buffer[255];
+-  IS >> buffer;
++  char buffer[255] = "";
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   if (strcmp(buffer,"Surfaces")) {
+     std::cout << "Not a surface table"<<std::endl;
+     return;
+   }
+ 
+-  Standard_Integer i, nbsurf;
++  Standard_Integer i, nbsurf = 0;
+   IS >> nbsurf;
+   Message_ProgressScope aPS(theProgress, "Surfaces", nbsurf);
+-  for (i = 1; i <= nbsurf && aPS.More(); i++, aPS.Next()) {
++  for (i = 1; i <= nbsurf && aPS.More() && !IS.fail(); i++, aPS.Next()) {
+     Handle(Geom_Surface) S = GeomTools_SurfaceSet::ReadSurface (IS);
+     myMap.Add(S);
+   }
 diff --git a/src/IFSelect/IFSelect_WorkSession.cxx b/src/IFSelect/IFSelect_WorkSession.cxx
 index 85998aeb..8b898cba 100644
 --- a/src/IFSelect/IFSelect_WorkSession.cxx
@@ -2265,7 +2775,7 @@ index e7558a87..6473a40a 100644
    if (thenm0 != num) {  thenp0 = thenumpar(num-1);  thenm0 = num;  }
    return theparams->ChangeParam (thenp0+nump);
 diff --git a/src/Interface/Interface_FileReaderTool.cxx b/src/Interface/Interface_FileReaderTool.cxx
-index 1351fd6f..90673a67 100644
+index 1351fd6f..62076d76 100644
 --- a/src/Interface/Interface_FileReaderTool.cxx
 +++ b/src/Interface/Interface_FileReaderTool.cxx
 @@ -48,6 +48,13 @@
@@ -2376,6 +2886,15 @@ index 1351fd6f..90673a67 100644
    while (num > 0) {
      Standard_Integer ierr = 0;  // erreur sur analyse d une entite
      Handle(Standard_Transient) anent;
+@@ -527,6 +621,8 @@ Handle(Standard_Transient) Interface_FileReaderTool::LoadedEntity
+        (const Standard_Integer num)
+ {
+   Handle(Standard_Transient) anent = thereader->BoundEntity(num);
++  if (anent.IsNull())
++    return anent;
+   Handle(Interface_Check) ach = new Interface_Check(anent);
+   Handle(Interface_ReportEntity) rep;    // entite Report, s il y a lieu
+   Standard_Integer irep = 0;
 diff --git a/src/Interface/Interface_Graph.cxx b/src/Interface/Interface_Graph.cxx
 index c1debc0b..10934c55 100644
 --- a/src/Interface/Interface_Graph.cxx
@@ -2519,6 +3038,20 @@ index c1debc0b..10934c55 100644
  
      //    Mise en forme : liste d entiers
      for (iter.Start(); iter.More(); iter.Next()) {
+diff --git a/src/NCollection/NCollection_Array2.hxx b/src/NCollection/NCollection_Array2.hxx
+index 65115eab..080f0848 100644
+--- a/src/NCollection/NCollection_Array2.hxx
++++ b/src/NCollection/NCollection_Array2.hxx
+@@ -395,6 +395,9 @@ public:
+     if (myDeletable)
+     {
+       // allocation of the data in the array
++      // (size_t is 32 bits in WebAssembly: a product past it allocated too little)
++      if (size_t(aNbRows) > size_t(-1) / sizeof(TheItemType) / size_t(aNbCols > 0 ? aNbCols : 1))
++        throw Standard_OutOfMemory ("NCollection_Array2 : Allocation failed");
+       myStart = new TheItemType[size_t(aNbRows) * size_t(aNbCols)];
+       Standard_OutOfMemory_Raise_if (!myStart, "NCollection_Array2 : Allocation failed");
+     }
 diff --git a/src/PLib/PLib_JacobiPolynomial_Data.pxx b/src/PLib/PLib_JacobiPolynomial_Data.pxx
 index f2cf9935..b0e9b5f8 100644
 --- a/src/PLib/PLib_JacobiPolynomial_Data.pxx
@@ -2639,6 +3172,100 @@ index f2cf9935..b0e9b5f8 100644
  
  
  //
+diff --git a/src/ProjLib/ProjLib_ComputeApprox.cxx b/src/ProjLib/ProjLib_ComputeApprox.cxx
+index e4745113..f786b024 100644
+--- a/src/ProjLib/ProjLib_ComputeApprox.cxx
++++ b/src/ProjLib/ProjLib_ComputeApprox.cxx
+@@ -1172,6 +1172,8 @@ void ProjLib_ComputeApprox::Perform
+ 
+       Standard_Real Tol3d,Tol2d;
+       for (i = 1; i <= NbCurves; i++) {
++        if (Fit.Value(i).NbPoles() == 0)
++          return;
+ 	      Fit.Error(i,Tol3d, Tol2d);
+               aNewTol2d = Max(aNewTol2d, Tol2d);
+ 	      AppParCurves_MultiCurve MC = Fit.Value( i);       //Charge la Ieme Curve
+diff --git a/src/ProjLib/ProjLib_ComputeApproxOnPolarSurface.cxx b/src/ProjLib/ProjLib_ComputeApproxOnPolarSurface.cxx
+index 0d44135c..19624210 100644
+--- a/src/ProjLib/ProjLib_ComputeApproxOnPolarSurface.cxx
++++ b/src/ProjLib/ProjLib_ComputeApproxOnPolarSurface.cxx
+@@ -1924,6 +1924,8 @@ Handle(Geom2d_BSplineCurve)
+     // Bezier constituing it have the same degree -> Calculation of MaxDeg
+     Standard_Integer NbPoles  = 1;
+     for (j = 1; j <= NbCurves; j++) {
++      if (Fit.Value(j).NbPoles() == 0)
++        return Handle(Geom2d_BSplineCurve)();
+       Standard_Integer Deg = Fit.Value(j).Degree();
+       MaxDeg = Max ( MaxDeg, Deg);
+       Fit.Error(j,Tol3d, Tol2d);
+diff --git a/src/ProjLib/ProjLib_ProjectOnPlane.cxx b/src/ProjLib/ProjLib_ProjectOnPlane.cxx
+index 07d32923..ec8a4fe0 100644
+--- a/src/ProjLib/ProjLib_ProjectOnPlane.cxx
++++ b/src/ProjLib/ProjLib_ProjectOnPlane.cxx
+@@ -336,6 +336,8 @@ static void  PerformApprox (const Handle(Adaptor3d_Curve)& C,
+   // les Bezier la constituant aient le meme degre -> Calcul de MaxDeg
+   Standard_Integer NbPoles  = 1;
+   for (i = 1; i <= NbCurves; i++) {
++    if (Fit.Value(i).NbPoles() == 0)
++      return;
+     Standard_Integer Deg = Fit.Value(i).Degree();
+     MaxDeg = Max ( MaxDeg, Deg);
+   }
+diff --git a/src/ProjLib/ProjLib_ProjectOnSurface.cxx b/src/ProjLib/ProjLib_ProjectOnSurface.cxx
+index 329edd91..77a5e56b 100644
+--- a/src/ProjLib/ProjLib_ProjectOnSurface.cxx
++++ b/src/ProjLib/ProjLib_ProjectOnSurface.cxx
+@@ -201,6 +201,8 @@ void ProjLib_ProjectOnSurface::Load(const Handle(Adaptor3d_Curve)& C,
+     // les Bezier la constituant aient le meme degre -> Calcul de MaxDeg
+     Standard_Integer NbPoles  = 1;
+     for (i = 1; i <= NbCurves; i++) {
++      if (Fit.Value(i).NbPoles() == 0)
++        return;
+       Standard_Integer Deg = Fit.Value(i).Degree();
+       MaxDeg = Max ( MaxDeg, Deg);
+     }
+diff --git a/src/RWStepDimTol/RWStepDimTol_RWDatumReferenceCompartment.cxx b/src/RWStepDimTol/RWStepDimTol_RWDatumReferenceCompartment.cxx
+index 591e284c..fd14a7e3 100644
+--- a/src/RWStepDimTol/RWStepDimTol_RWDatumReferenceCompartment.cxx
++++ b/src/RWStepDimTol/RWStepDimTol_RWDatumReferenceCompartment.cxx
+@@ -111,7 +111,8 @@ void RWStepDimTol_RWDatumReferenceCompartment::ReadStep (const Handle(StepData_S
+       }
+       else {
+         Handle(StepData_SelectMember) aMember;
+-        data->ReadMember(nbSub, i, "simple_datum_reference_modifier", ach, aMember);
++        if (!data->ReadMember(nbSub, i, "simple_datum_reference_modifier", ach, aMember) || aMember.IsNull())
++          continue; // (nothing to read a modifier from)
+         Standard_CString anEnumText = aMember->EnumText();
+         Handle(StepDimTol_SimpleDatumReferenceModifierMember) aSDRM = new StepDimTol_SimpleDatumReferenceModifierMember();
+         aSDRM->SetEnumText(0, anEnumText);
+diff --git a/src/RWStepDimTol/RWStepDimTol_RWDatumReferenceElement.cxx b/src/RWStepDimTol/RWStepDimTol_RWDatumReferenceElement.cxx
+index 2c266402..d00df597 100644
+--- a/src/RWStepDimTol/RWStepDimTol_RWDatumReferenceElement.cxx
++++ b/src/RWStepDimTol/RWStepDimTol_RWDatumReferenceElement.cxx
+@@ -112,7 +112,8 @@ void RWStepDimTol_RWDatumReferenceElement::ReadStep (const Handle(StepData_StepR
+       }
+       else {
+         Handle(StepData_SelectMember) aMember;
+-        data->ReadMember(nbSub, i, "simple_datum_reference_modifier", ach, aMember);
++        if (!data->ReadMember(nbSub, i, "simple_datum_reference_modifier", ach, aMember) || aMember.IsNull())
++          continue; // (nothing to read a modifier from)
+         Standard_CString anEnumText = aMember->EnumText();
+         Handle(StepDimTol_SimpleDatumReferenceModifierMember) aSDRM = new StepDimTol_SimpleDatumReferenceModifierMember();
+         aSDRM->SetEnumText(0, anEnumText);
+diff --git a/src/RWStepDimTol/RWStepDimTol_RWGeneralDatumReference.cxx b/src/RWStepDimTol/RWStepDimTol_RWGeneralDatumReference.cxx
+index abf4d3a4..40383ccd 100644
+--- a/src/RWStepDimTol/RWStepDimTol_RWGeneralDatumReference.cxx
++++ b/src/RWStepDimTol/RWStepDimTol_RWGeneralDatumReference.cxx
+@@ -111,7 +111,8 @@ void RWStepDimTol_RWGeneralDatumReference::ReadStep (const Handle(StepData_StepR
+       }
+       else {
+         Handle(StepData_SelectMember) aMember;
+-        data->ReadMember(nbSub, i, "simple_datum_reference_modifier", ach, aMember);
++        if (!data->ReadMember(nbSub, i, "simple_datum_reference_modifier", ach, aMember) || aMember.IsNull())
++          continue; // (nothing to read a modifier from)
+         Standard_CString anEnumText = aMember->EnumText();
+         Handle(StepDimTol_SimpleDatumReferenceModifierMember) aSDRM = new StepDimTol_SimpleDatumReferenceModifierMember();
+         aSDRM->SetEnumText(0, anEnumText);
 diff --git a/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnots.cxx b/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnots.cxx
 index 0a64fd3d..e29bcbbc 100644
 --- a/src/RWStepGeom/RWStepGeom_RWBSplineCurveWithKnots.cxx
@@ -2692,10 +3319,32 @@ index 3335d0ec..026312c6 100644
  	      aWeightsData->SetValue(i9,aWeightsDataItem);
  	  }
  	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWBSplineSurface.cxx
+index b8a62f80..301eebd2 100644
+--- a/src/RWStepGeom/RWStepGeom_RWBSplineSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWBSplineSurface.cxx
+@@ -76,7 +76,7 @@ void RWStepGeom_RWBSplineSurface::ReadStep
+ 	Standard_Integer nsub4;
+ 	if (data->ReadSubList (num,4,"control_points_list",ach,nsub4)) {
+ 	  Standard_Integer nbi4 = data->NbParams(nsub4);
+-	  Standard_Integer nbj4 = data->NbParams(data->ParamNumber(nsub4,1));
++	  Standard_Integer nbj4 = data->NbColumns(nsub4);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi4, 1, nbj4);
+ 	  for (Standard_Integer i4 = 1; i4 <= nbi4; i4 ++) {
+ 	    Standard_Integer nsi4;
 diff --git a/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnots.cxx b/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnots.cxx
-index a15faef3..6dbca0b2 100644
+index a15faef3..b69ec97d 100644
 --- a/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnots.cxx
 +++ b/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnots.cxx
+@@ -87,7 +87,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnots::ReadStep
+ 	Standard_Integer nsub4;
+ 	if (data->ReadSubList (num,4,"control_points_list",ach,nsub4)) {
+ 	  Standard_Integer nbi4 = data->NbParams(nsub4);
+-	  Standard_Integer nbj4 = data->NbParams(data->ParamNumber(nsub4,1));
++	  Standard_Integer nbj4 = data->NbColumns(nsub4);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi4, 1, nbj4);
+ 	  for (Standard_Integer i4 = 1; i4 <= nbi4; i4 ++) {
+ 	    Standard_Integer nsi4;
 @@ -150,7 +150,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnots::ReadStep
  	  aUMultiplicities = new TColStd_HArray1OfInteger (1, nb9);
  	  for (Standard_Integer i9 = 1; i9 <= nb9; i9 ++) {
@@ -2733,9 +3382,18 @@ index a15faef3..6dbca0b2 100644
  	  }
  	}
 diff --git a/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface.cxx
-index adc7ba26..43b492ad 100644
+index adc7ba26..a6051d58 100644
 --- a/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface.cxx
 +++ b/src/RWStepGeom/RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface.cxx
+@@ -89,7 +89,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub3;
+ 	if (data->ReadSubList (num,3,"control_points_list",ach,nsub3)) {
+ 	  Standard_Integer nbi3 = data->NbParams(nsub3);
+-	  Standard_Integer nbj3 = data->NbParams(data->ParamNumber(nsub3,1));
++	  Standard_Integer nbj3 = data->NbColumns(nsub3);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi3, 1, nbj3);
+ 	  for (Standard_Integer i3 = 1; i3 <= nbi3; i3 ++) {
+ 	    Standard_Integer nsi3temp;
 @@ -161,7 +161,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
  	  aUMultiplicities = new TColStd_HArray1OfInteger (1, nb8);
  	  for (Standard_Integer i8 = 1; i8 <= nb8; i8 ++) {
@@ -2772,7 +3430,17 @@ index adc7ba26..43b492ad 100644
  	      aVKnots->SetValue(i11,aVKnotsItem);
  	  }
  	}
-@@ -249,7 +249,7 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
+@@ -241,15 +241,15 @@ void RWStepGeom_RWBSplineSurfaceWithKnotsAndRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub13;
+ 	if (data->ReadSubList (num,1,"weights_data",ach,nsub13)) {
+ 	  Standard_Integer nbi13 = data->NbParams(nsub13);
+-	  Standard_Integer nbj13 = data->NbParams(data->ParamNumber(nsub13,1));
+-	  aWeightsData = new TColStd_HArray2OfReal (1,nbi13,1,nbj13);
++	  Standard_Integer nbj13 = data->NbColumns(nsub13);
++	  aWeightsData = new TColStd_HArray2OfReal (1,nbi13,1,nbj13,0.);
+ 	  for (Standard_Integer i13 = 1; i13 <= nbi13; i13 ++) {
+ 	    Standard_Integer nsi13temp;
+ 	    if (data->ReadSubList (nsub13,i13,"sub-part(weights_data)",ach,nsi13temp)) {
  	      Standard_Integer nsi13 = data->ParamNumber(nsub13,i13);
  	      for (Standard_Integer j13 =1; j13 <= nbj13; j13 ++) {
  		//szv#4:S4163:12Mar99 `Standard_Boolean stat13 =` not needed
@@ -2794,11 +3462,42 @@ index 1ae4bac3..0b7df505 100644
  	      aWeightsData->SetValue(i6,aWeightsDataItem);
  	  }
  	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWBezierSurface.cxx b/src/RWStepGeom/RWStepGeom_RWBezierSurface.cxx
+index eb0d0aaf..2a93d981 100644
+--- a/src/RWStepGeom/RWStepGeom_RWBezierSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWBezierSurface.cxx
+@@ -75,7 +75,7 @@ void RWStepGeom_RWBezierSurface::ReadStep
+ 	Standard_Integer nsub4;
+ 	if (data->ReadSubList (num,4,"control_points_list",ach,nsub4)) {
+ 	  Standard_Integer nbi4 = data->NbParams(nsub4);
+-	  Standard_Integer nbj4 = data->NbParams(data->ParamNumber(nsub4,1));
++	  Standard_Integer nbj4 = data->NbColumns(nsub4);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi4, 1, nbj4);
+ 	  for (Standard_Integer i4 = 1; i4 <= nbi4; i4 ++) {
+ 	    Standard_Integer nsi4;
 diff --git a/src/RWStepGeom/RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface.cxx
-index 9a7369dc..7085e3ff 100644
+index 9a7369dc..b2ab7d05 100644
 --- a/src/RWStepGeom/RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface.cxx
 +++ b/src/RWStepGeom/RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface.cxx
-@@ -166,7 +166,7 @@ void RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface::ReadStep
+@@ -86,7 +86,7 @@ void RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub3;
+ 	if (data->ReadSubList (num,3,"control_points_list",ach,nsub3)) {
+ 	  Standard_Integer nbi3 = data->NbParams(nsub3);
+-	  Standard_Integer nbj3 = data->NbParams(data->ParamNumber(nsub3,1));
++	  Standard_Integer nbj3 = data->NbColumns(nsub3);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi3, 1, nbj3);
+ 	  for (Standard_Integer i3 = 1; i3 <= nbi3; i3 ++) {
+ 	    Standard_Integer nsi3;
+@@ -159,14 +159,14 @@ void RWStepGeom_RWBezierSurfaceAndRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub8;
+ 	if (data->ReadSubList (num,1,"items",ach,nsub8)) {
+ 	  Standard_Integer nbi8 = data->NbParams(nsub8);
+-	  Standard_Integer nbj8 = data->NbParams(data->ParamNumber(nsub8,1));
+-	  aWeightsData = new TColStd_HArray2OfReal (1,nbi8,1,nbj8);
++	  Standard_Integer nbj8 = data->NbColumns(nsub8);
++	  aWeightsData = new TColStd_HArray2OfReal (1,nbi8,1,nbj8,0.);
+ 	  for (Standard_Integer i8 = 1; i8 <= nbi8; i8 ++) {
+ 	    Standard_Integer nsi8;
  	    if (data->ReadSubList(nsub8,i8,"sub-part(weights_data)",ach,nsi8)){
  	      for (Standard_Integer j8 =1; j8 <= nbj8; j8 ++) {
  		//szv#4:S4163:12Mar99 `Standard_Boolean stat8 =` not needed
@@ -2833,11 +3532,42 @@ index a26853ca..ea032289 100644
  	      aWeightsData->SetValue(i6,aWeightsDataItem);
  	  }
  	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurface.cxx b/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurface.cxx
+index 906c4972..31175ba8 100644
+--- a/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurface.cxx
+@@ -75,7 +75,7 @@ void RWStepGeom_RWQuasiUniformSurface::ReadStep
+ 	Standard_Integer nsub4;
+ 	if (data->ReadSubList (num,4,"control_points_list",ach,nsub4)) {
+ 	  Standard_Integer nbi4 = data->NbParams(nsub4);
+-	  Standard_Integer nbj4 = data->NbParams(data->ParamNumber(nsub4,1));
++	  Standard_Integer nbj4 = data->NbColumns(nsub4);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi4, 1, nbj4);
+ 	  for (Standard_Integer i4 = 1; i4 <= nbi4; i4 ++) {
+ 	    Standard_Integer nsi4;
 diff --git a/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface.cxx
-index bdb5d5e6..bf283645 100644
+index bdb5d5e6..56f0570b 100644
 --- a/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface.cxx
 +++ b/src/RWStepGeom/RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface.cxx
-@@ -166,7 +166,7 @@ void RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface::ReadStep
+@@ -80,7 +80,7 @@ void RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub3;
+ 	if (data->ReadSubList (num,3,"control_points_list",ach,nsub3)) {
+ 	  Standard_Integer nbi3 = data->NbParams(nsub3);
+-	  Standard_Integer nbj3 = data->NbParams(data->ParamNumber(nsub3,1));
++	  Standard_Integer nbj3 = data->NbColumns(nsub3);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi3, 1, nbj3);
+ 	  for (Standard_Integer i3 = 1; i3 <= nbi3; i3 ++) {
+ 	    Standard_Integer nsi3;
+@@ -159,14 +159,14 @@ void RWStepGeom_RWQuasiUniformSurfaceAndRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub8;
+ 	if (data->ReadSubList (num,1,"weights_data",ach,nsub8)) {
+ 	  Standard_Integer nbi8 = data->NbParams(nsub8);
+-	  Standard_Integer nbj8 = data->NbParams(data->ParamNumber(nsub8,1));
+-	  aWeightsData = new TColStd_HArray2OfReal (1,nbi8,1,nbj8);
++	  Standard_Integer nbj8 = data->NbColumns(nsub8);
++	  aWeightsData = new TColStd_HArray2OfReal (1,nbi8,1,nbj8,0.);
+ 	  for (Standard_Integer i8 = 1; i8 <= nbi8; i8 ++) {
+ 	    Standard_Integer nsi8;
  	    if (data->ReadSubList (nsub8,i8,"sub-part(weights_data)",ach,nsi8)) {
  	      for (Standard_Integer j8 =1; j8 <= nbj8; j8 ++) {
  		//szv#4:S4163:12Mar99 `Standard_Boolean stat8 =` not needed
@@ -2860,10 +3590,28 @@ index e4df6369..4b11f289 100644
  	  }
  	}
 diff --git a/src/RWStepGeom/RWStepGeom_RWRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWRationalBSplineSurface.cxx
-index 26bd6403..12e0cb31 100644
+index 26bd6403..e8c0d0fc 100644
 --- a/src/RWStepGeom/RWStepGeom_RWRationalBSplineSurface.cxx
 +++ b/src/RWStepGeom/RWStepGeom_RWRationalBSplineSurface.cxx
-@@ -144,7 +144,7 @@ void RWStepGeom_RWRationalBSplineSurface::ReadStep
+@@ -77,7 +77,7 @@ void RWStepGeom_RWRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub4;
+ 	if (data->ReadSubList (num,4,"control_points_list",ach,nsub4)) {
+ 	  Standard_Integer nbi4 = data->NbParams(nsub4);
+-	  Standard_Integer nbj4 = data->NbParams(data->ParamNumber(nsub4,1));
++	  Standard_Integer nbj4 = data->NbColumns(nsub4);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi4, 1, nbj4);
+ 	  for (Standard_Integer i4 = 1; i4 <= nbi4; i4 ++) {
+ 	    Standard_Integer nsi4;
+@@ -137,14 +137,14 @@ void RWStepGeom_RWRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub9;
+ 	if (data->ReadSubList (num,9,"weights_data",ach,nsub9)) {
+ 	  Standard_Integer nbi9 = data->NbParams(nsub9);
+-	  Standard_Integer nbj9 = data->NbParams(data->ParamNumber(nsub9,1));
+-	  aWeightsData = new TColStd_HArray2OfReal (1,nbi9,1,nbj9);
++	  Standard_Integer nbj9 = data->NbColumns(nsub9);
++	  aWeightsData = new TColStd_HArray2OfReal (1,nbi9,1,nbj9,0.);
+ 	  for (Standard_Integer i9 = 1; i9 <= nbi9; i9 ++) {
+ 	    Standard_Integer nsi9;
  	    if (data->ReadSubList (nsub9,i9,"sub-part(weights_data)",ach,nsi9)) {
  	      for (Standard_Integer j9 =1; j9 <= nbj9; j9 ++) {
  		//szv#4:S4163:12Mar99 `Standard_Boolean stat9 =` not needed
@@ -2872,6 +3620,19 @@ index 26bd6403..12e0cb31 100644
  		  aWeightsData->SetValue(i9,j9,aWeightsDataItem);
  	      }
  	    }
+diff --git a/src/RWStepGeom/RWStepGeom_RWRectangularCompositeSurface.cxx b/src/RWStepGeom/RWStepGeom_RWRectangularCompositeSurface.cxx
+index 1938457b..3a4c4b5e 100644
+--- a/src/RWStepGeom/RWStepGeom_RWRectangularCompositeSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWRectangularCompositeSurface.cxx
+@@ -48,7 +48,7 @@ void RWStepGeom_RWRectangularCompositeSurface::ReadStep
+ 	Standard_Integer nsub2;
+ 	if (data->ReadSubList (num,2,"segments",ach,nsub2)) {
+ 	  Standard_Integer nbi2 = data->NbParams(nsub2);
+-	  Standard_Integer nbj2 = data->NbParams(data->ParamNumber(nsub2,1));
++	  Standard_Integer nbj2 = data->NbColumns(nsub2);
+ 	  aSegments = new StepGeom_HArray2OfSurfacePatch (1, nbi2, 1, nbj2);
+ 	  for (Standard_Integer i2 = 1; i2 <= nbi2; i2 ++) {
+ 	    Standard_Integer nsi2;
 diff --git a/src/RWStepGeom/RWStepGeom_RWUniformCurveAndRationalBSplineCurve.cxx b/src/RWStepGeom/RWStepGeom_RWUniformCurveAndRationalBSplineCurve.cxx
 index 3b287f3b..24a1444c 100644
 --- a/src/RWStepGeom/RWStepGeom_RWUniformCurveAndRationalBSplineCurve.cxx
@@ -2885,11 +3646,42 @@ index 3b287f3b..24a1444c 100644
  	      aWeightsData->SetValue(i6,aWeightsDataItem);
  	  }
  	}
+diff --git a/src/RWStepGeom/RWStepGeom_RWUniformSurface.cxx b/src/RWStepGeom/RWStepGeom_RWUniformSurface.cxx
+index cdaee82f..bb6b3cf3 100644
+--- a/src/RWStepGeom/RWStepGeom_RWUniformSurface.cxx
++++ b/src/RWStepGeom/RWStepGeom_RWUniformSurface.cxx
+@@ -75,7 +75,7 @@ void RWStepGeom_RWUniformSurface::ReadStep
+ 	Standard_Integer nsub4;
+ 	if (data->ReadSubList (num,4,"control_points_list",ach,nsub4)) {
+ 	  Standard_Integer nbi4 = data->NbParams(nsub4);
+-	  Standard_Integer nbj4 = data->NbParams(data->ParamNumber(nsub4,1));
++	  Standard_Integer nbj4 = data->NbColumns(nsub4);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi4, 1, nbj4);
+ 	  for (Standard_Integer i4 = 1; i4 <= nbi4; i4 ++) {
+ 	    Standard_Integer nsi4;
 diff --git a/src/RWStepGeom/RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface.cxx b/src/RWStepGeom/RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface.cxx
-index 66cb836c..6316dd36 100644
+index 66cb836c..dbf2b71f 100644
 --- a/src/RWStepGeom/RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface.cxx
 +++ b/src/RWStepGeom/RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface.cxx
-@@ -160,7 +160,7 @@ void RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface::ReadStep
+@@ -80,7 +80,7 @@ void RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub3;
+ 	if (data->ReadSubList (num,3,"control_points_list",ach,nsub3)) {
+ 	  Standard_Integer nbi3 = data->NbParams(nsub3);
+-	  Standard_Integer nbj3 = data->NbParams(data->ParamNumber(nsub3,1));
++	  Standard_Integer nbj3 = data->NbColumns(nsub3);
+ 	  aControlPointsList = new StepGeom_HArray2OfCartesianPoint (1, nbi3, 1, nbj3);
+ 	  for (Standard_Integer i3 = 1; i3 <= nbi3; i3 ++) {
+ 	    Standard_Integer nsi3;
+@@ -153,14 +153,14 @@ void RWStepGeom_RWUniformSurfaceAndRationalBSplineSurface::ReadStep
+ 	Standard_Integer nsub8;
+ 	if (data->ReadSubList (num,1,"weights_data",ach,nsub8)) {
+ 	  Standard_Integer nbi8 = data->NbParams(nsub8);
+-	  Standard_Integer nbj8 = data->NbParams(data->ParamNumber(nsub8,1));
+-	  aWeightsData = new TColStd_HArray2OfReal (1,nbi8,1,nbj8);
++	  Standard_Integer nbj8 = data->NbColumns(nsub8);
++	  aWeightsData = new TColStd_HArray2OfReal (1,nbi8,1,nbj8,0.);
+ 	  for (Standard_Integer i8 = 1; i8 <= nbi8; i8 ++) {
+ 	    Standard_Integer nsi8;
  	    if (data->ReadSubList (nsub8,i8,"sub-part(weights_data)",ach,nsi8)) {
  	      for (Standard_Integer j8 =1; j8 <= nbj8; j8 ++) {
  		//szv#4:S4163:12Mar99 `Standard_Boolean stat8 =` not needed
@@ -3000,11 +3792,87 @@ index deef59fa..350ab885 100644
 +#else
 +#define sjisuni ((const char16*) Resource_SideTable (Resource_SideTable_sjisuni))
 +#endif
+diff --git a/src/STEPCAFControl/STEPCAFControl_GDTProperty.cxx b/src/STEPCAFControl/STEPCAFControl_GDTProperty.cxx
+index 6800a448..aa21c1d3 100644
+--- a/src/STEPCAFControl/STEPCAFControl_GDTProperty.cxx
++++ b/src/STEPCAFControl/STEPCAFControl_GDTProperty.cxx
+@@ -58,7 +58,7 @@ void STEPCAFControl_GDTProperty::GetDimModifiers(const Handle(StepRepr_CompoundR
+   {
+     Handle(StepRepr_DescriptiveRepresentationItem) aDRI =
+       Handle(StepRepr_DescriptiveRepresentationItem)::DownCast(theCRI->ItemElement()->Value(l));
+-    if(aDRI.IsNull()) continue;
++    if(aDRI.IsNull() || aDRI->Description().IsNull()) continue;
+     XCAFDimTolObjects_DimensionModif aModifier = XCAFDimTolObjects_DimensionModif_ControlledRadius;
+     const TCollection_AsciiString aModifStr = aDRI->Description()->String();
+     Standard_Boolean aFound = Standard_False;
+@@ -420,6 +420,8 @@ void STEPCAFControl_GDTProperty::GetDimClassOfTolerance(const Handle(StepShape_L
+ Standard_Boolean STEPCAFControl_GDTProperty::GetDimType(const Handle(TCollection_HAsciiString)& theName,
+                        XCAFDimTolObjects_DimensionType& theType)
+ {
++    if (theName.IsNull())
++      return Standard_False;
+     TCollection_AsciiString aName = theName->String();
+     aName.LowerCase();
+     theType = XCAFDimTolObjects_DimensionType_Location_None;
+@@ -536,6 +538,8 @@ Standard_Boolean STEPCAFControl_GDTProperty::GetDimType(const Handle(TCollection
+ Standard_Boolean STEPCAFControl_GDTProperty::GetDatumTargetType(const Handle(TCollection_HAsciiString)& theDescription,
+                        XCAFDimTolObjects_DatumTargetType& theType)
+ {
++    if (theDescription.IsNull())
++      return Standard_False;
+     TCollection_AsciiString aName = theDescription->String();
+     aName.LowerCase();
+     if(aName.IsEqual("area"))
+@@ -573,6 +577,8 @@ Standard_Boolean STEPCAFControl_GDTProperty::GetDatumTargetType(const Handle(TCo
+ Standard_Boolean STEPCAFControl_GDTProperty::GetDimQualifierType(const Handle(TCollection_HAsciiString)& theDescription,
+                        XCAFDimTolObjects_DimensionQualifier& theType)
+ {
++    if (theDescription.IsNull())
++      return Standard_False;
+     TCollection_AsciiString aName = theDescription->String();
+     aName.LowerCase();
+     theType = XCAFDimTolObjects_DimensionQualifier_None;
+@@ -602,6 +608,8 @@ Standard_Boolean STEPCAFControl_GDTProperty::GetDimQualifierType(const Handle(TC
+ Standard_Boolean STEPCAFControl_GDTProperty::GetTolValueType(const Handle(TCollection_HAsciiString)& theDescription,
+                        XCAFDimTolObjects_GeomToleranceTypeValue& theType)
+ {
++    if (theDescription.IsNull())
++      return Standard_False;
+     TCollection_AsciiString aName = theDescription->String();
+     aName.LowerCase();
+     theType = XCAFDimTolObjects_GeomToleranceTypeValue_None;
 diff --git a/src/STEPCAFControl/STEPCAFControl_Reader.cxx b/src/STEPCAFControl/STEPCAFControl_Reader.cxx
-index 93a952e4..bd76f366 100644
+index 93a952e4..a2982bd5 100644
 --- a/src/STEPCAFControl/STEPCAFControl_Reader.cxx
 +++ b/src/STEPCAFControl/STEPCAFControl_Reader.cxx
-@@ -1457,7 +1457,7 @@ Standard_Boolean STEPCAFControl_Reader::ReadValProps(const Handle(XSControl_Work
+@@ -1272,7 +1272,7 @@ Standard_Boolean STEPCAFControl_Reader::ReadNames(const Handle(XSControl_WorkSes
+         if (PDS.IsNull()) continue;
+         Handle(StepBasic_ProductDefinitionRelationship) PDR = PDS->Definition().ProductDefinitionRelationship();
+         if (PDR.IsNull()) continue;
+-        if (PDR->HasDescription() &&
++        if (PDR->HasDescription() && !PDR->Description().IsNull() &&
+           PDR->Description()->UsefullLength() > 0) name = PDR->Description();
+         else if (!PDR->Name().IsNull() && PDR->Name()->UsefullLength() > 0) name = PDR->Name();
+         else if (!PDR->Id().IsNull()) name = PDR->Id();
+@@ -1280,7 +1280,7 @@ Standard_Boolean STEPCAFControl_Reader::ReadNames(const Handle(XSControl_WorkSes
+       }
+       // find proper label
+       L = FindInstance(NAUO, STool, Tool, myMap);
+-      if (L.IsNull()) continue;
++      if (L.IsNull() || name.IsNull()) continue;
+ 
+       TCollection_ExtendedString str = convertName (name->String());
+       TDataStd_Name::Set(L, str);
+@@ -1426,6 +1426,8 @@ Standard_Boolean STEPCAFControl_Reader::ReadValProps(const Handle(XSControl_Work
+         if (SR.IsNull()) continue;
+         Handle(Transfer_Binder) binder;
+         for (Standard_Integer ir = 1; ir <= SR->NbItems() && binder.IsNull(); ir++) {
++          if (SR->ItemsValue(ir).IsNull())
++            continue;
+           if (SR->ItemsValue(ir)->IsKind(STANDARD_TYPE(StepShape_SolidModel))) {
+             Handle(StepShape_SolidModel) SM =
+               Handle(StepShape_SolidModel)::DownCast(SR->ItemsValue(ir));
+@@ -1457,7 +1459,7 @@ Standard_Boolean STEPCAFControl_Reader::ReadValProps(const Handle(XSControl_Work
  
      // decode validation properties
      Handle(StepRepr_Representation) rep = PDR->UsedRepresentation();
@@ -3013,8 +3881,176 @@ index 93a952e4..bd76f366 100644
        Handle(StepRepr_RepresentationItem) ent = rep->ItemsValue(j);
        Standard_Boolean isArea;
        Standard_Real val;
+@@ -1955,6 +1957,8 @@ Standard_Boolean readAnnotationPlane(const Handle(StepVisual_AnnotationPlane) th
+     return Standard_False;
+ 
+   Handle(Geom_Axis2Placement) anAxis = StepToGeom::MakeAxis2Placement(aA2P3D);
++  if (anAxis.IsNull())
++    return Standard_False;
+   thePlane = anAxis->Ax2();
+   return Standard_True;
+ }
+@@ -1982,8 +1986,9 @@ void readAnnotation(const Handle(XSControl_TransferReader)& theTR,
+       continue;
+     aDMIA = Handle(StepAP242_DraughtingModelItemAssociation)::DownCast(subs.Value());
+     Handle(TCollection_HAsciiString) aName = aDMIA->Name();
+-    aName->LowerCase();
+-    if (!aName->Search(new TCollection_HAsciiString("pmi representation to presentation link"))) {
++    if (!aName.IsNull())
++      aName->LowerCase();
++    if (!aName.IsNull() && !aName->Search(new TCollection_HAsciiString("pmi representation to presentation link"))) {
+       aDMIA = NULL;
+     }
+   }
+@@ -2503,7 +2508,7 @@ Standard_Boolean STEPCAFControl_Reader::setDatumToXCAF(const Handle(StepDimTol_D
+           if (!aSRWP.IsNull()) {
+             isValidDT = Standard_True;
+             // Collect parameters of datum target
+-            for (Standard_Integer j = aSRWP->Items()->Lower(); j <= aSRWP->Items()->Upper(); j++)
++            for (Standard_Integer j = 1; j <= aSRWP->NbItems(); j++)
+             {
+               if (aSRWP->ItemsValue(j).IsNull())
+                 continue;
+@@ -2515,7 +2520,8 @@ Standard_Boolean STEPCAFControl_Reader::setDatumToXCAF(const Handle(StepDimTol_D
+                 STEPControl_ActorRead anActor;
+                 anActor.PrepareUnits(aSRWP, aTP);
+                 Handle(Geom_Axis2Placement) anAxis = StepToGeom::MakeAxis2Placement(anAx);
+-                aDatTargetObj->SetDatumTargetAxis(anAxis->Ax2());
++                if (!anAxis.IsNull())
++                  aDatTargetObj->SetDatumTargetAxis(anAxis->Ax2());
+               }
+               else if (aSRWP->ItemsValue(j)->IsKind(STANDARD_TYPE(StepRepr_ReprItemAndLengthMeasureWithUnit)))
+               {
+@@ -3806,7 +3812,8 @@ static void setGeomTolObjectToXCAF(const Handle(Standard_Transient)& theEnt,
+     if (anIter.Value()->IsKind(STANDARD_TYPE(StepDimTol_ToleranceZone))) {
+       Handle(StepDimTol_ToleranceZoneForm) aForm
+         = Handle(StepDimTol_ToleranceZone)::DownCast(anIter.Value())->Form();
+-      STEPCAFControl_GDTProperty::GetTolValueType(aForm->Name(), aTypeV);
++      if (!aForm.IsNull())
++        STEPCAFControl_GDTProperty::GetTolValueType(aForm->Name(), aTypeV);
+       Interface_EntityIterator anIt = aGraph.Sharings(anIter.Value());
+       for (anIt.Start(); anIt.More(); anIt.Next()) {
+         if (anIt.Value()->IsKind(STANDARD_TYPE(StepDimTol_ProjectedZoneDefinition))) {
+@@ -4198,7 +4205,9 @@ Standard_Boolean STEPCAFControl_Reader::ReadMaterials(const Handle(XSControl_Wor
+               if (DU.IsNull()) continue;
+               for (Standard_Integer idu = 1; idu <= DU->NbElements(); idu++) {
+                 Handle(StepBasic_DerivedUnitElement) DUE = DU->ElementsValue(idu);
+-                Handle(StepBasic_NamedUnit) NU = DUE->Unit();
++                Handle(StepBasic_NamedUnit) NU;
++                if (!DUE.IsNull())
++                  NU = DUE->Unit();
+                 if (NU.IsNull())
+                   continue;
+                 if (NU->IsKind(STANDARD_TYPE(StepBasic_ConversionBasedUnitAndLengthUnit)) ||
+@@ -4399,16 +4408,20 @@ Standard_Boolean STEPCAFControl_Reader::ReadViews(const Handle(XSControl_WorkSes
+ 
+     anObj->SetName(aCameraModel->Name());
+     Handle(Geom_Axis2Placement) anAxis = StepToGeom::MakeAxis2Placement(aCameraModel->ViewReferenceSystem());
++    Handle(StepVisual_ViewVolume) aViewVolume = aCameraModel->PerspectiveOfVolume();
++    if (anAxis.IsNull() || aViewVolume.IsNull() || aViewVolume->ViewWindow().IsNull())
++      continue;
++    Handle(Geom_CartesianPoint) aPoint = StepToGeom::MakeCartesianPoint(aViewVolume->ProjectionPoint());
++    if (aPoint.IsNull())
++      continue;
+     anObj->SetViewDirection(anAxis->Direction());
+     anObj->SetUpDirection(anAxis->Direction() ^ anAxis->XDirection());
+-    Handle(StepVisual_ViewVolume) aViewVolume = aCameraModel->PerspectiveOfVolume();
+     XCAFView_ProjectionType aType = XCAFView_ProjectionType_NoCamera;
+     if (aViewVolume->ProjectionType() == StepVisual_copCentral)
+       aType = XCAFView_ProjectionType_Central;
+     else if (aViewVolume->ProjectionType() == StepVisual_copParallel)
+       aType = XCAFView_ProjectionType_Parallel;
+     anObj->SetType(aType);
+-    Handle(Geom_CartesianPoint) aPoint = StepToGeom::MakeCartesianPoint(aViewVolume->ProjectionPoint());
+     anObj->SetProjectionPoint(aPoint->Pnt());
+     anObj->SetZoomFactor(aViewVolume->ViewPlaneDistance());
+     anObj->SetWindowHorizontalSize(aViewVolume->ViewWindow()->SizeInX());
+@@ -4437,6 +4450,8 @@ Standard_Boolean STEPCAFControl_Reader::ReadViews(const Handle(XSControl_WorkSes
+     for (; anIter.More(); anIter.Next()) {
+       if (anIter.Value()->IsKind(STANDARD_TYPE(StepRepr_MappedItem))) {
+         Handle(StepRepr_MappedItem) anItem = Handle(StepRepr_MappedItem)::DownCast(anIter.Value());
++        if (anItem->MappingSource().IsNull())
++          continue;
+         if (Handle(StepRepr_Representation) aRepr = anItem->MappingSource()->MappedRepresentation())
+         {
+           collectViewShapes(theWS, theDoc, aRepr, aShapes);
+diff --git a/src/STEPConstruct/STEPConstruct_Assembly.cxx b/src/STEPConstruct/STEPConstruct_Assembly.cxx
+index 5bfbed9b..cfc619fc 100644
+--- a/src/STEPConstruct/STEPConstruct_Assembly.cxx
++++ b/src/STEPConstruct/STEPConstruct_Assembly.cxx
+@@ -184,6 +184,8 @@ Handle(StepRepr_NextAssemblyUsageOccurrence) STEPConstruct_Assembly::GetNAUO ()
+ Standard_Boolean STEPConstruct_Assembly::CheckSRRReversesNAUO(const Interface_Graph& theGraph,
+ 							      const Handle(StepShape_ContextDependentShapeRepresentation) &CDSR)
+ {
++  if (CDSR.IsNull() || CDSR->RepresentedProductRelation().IsNull() || CDSR->RepresentationRelation().IsNull())
++    return Standard_False;
+   Handle(StepRepr_NextAssemblyUsageOccurrence) nauo = 
+     Handle(StepRepr_NextAssemblyUsageOccurrence)::DownCast 
+ 	  ( CDSR->RepresentedProductRelation()->Definition().ProductDefinitionRelationship() );
+@@ -208,7 +210,7 @@ Standard_Boolean STEPConstruct_Assembly::CheckSRRReversesNAUO(const Interface_Gr
+     if (enti->DynamicType() == tSDR) {
+       Handle(StepShape_ShapeDefinitionRepresentation) SDR =
+         Handle(StepShape_ShapeDefinitionRepresentation)::DownCast(enti);
+-      if ( SDR->UsedRepresentation() == rep1 ) 
++      if ( SDR->UsedRepresentation() == rep1 && !SDR->Definition().PropertyDefinition().IsNull() ) 
+         pd1 = SDR->Definition().PropertyDefinition()->Definition().ProductDefinition();
+     }
+   }
+@@ -219,7 +221,7 @@ Standard_Boolean STEPConstruct_Assembly::CheckSRRReversesNAUO(const Interface_Gr
+     if (enti->DynamicType() == tSDR) {
+       Handle(StepShape_ShapeDefinitionRepresentation) SDR =
+         Handle(StepShape_ShapeDefinitionRepresentation)::DownCast(enti);
+-      if ( SDR->UsedRepresentation() == rep2 ) 
++      if ( SDR->UsedRepresentation() == rep2 && !SDR->Definition().PropertyDefinition().IsNull() ) 
+         pd2 = SDR->Definition().PropertyDefinition()->Definition().ProductDefinition();
+     }
+   }
+diff --git a/src/STEPConstruct/STEPConstruct_ExternRefs.cxx b/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
+index 78a46926..afb50964 100644
+--- a/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
++++ b/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
+@@ -495,7 +495,7 @@ Handle(TCollection_HAsciiString) STEPConstruct_ExternRefs::Format (const Standar
+   
+   Handle(StepRepr_Representation) rep = PDR->UsedRepresentation();
+   for ( Standard_Integer i=1; i <= rep->NbItems(); i++ ) {
+-    if ( rep->ItemsValue(i)->IsKind ( STANDARD_TYPE(StepRepr_DescriptiveRepresentationItem) ) ) {
++    if ( !rep->ItemsValue(i).IsNull() && rep->ItemsValue(i)->IsKind ( STANDARD_TYPE(StepRepr_DescriptiveRepresentationItem) ) ) {
+       Handle(StepRepr_DescriptiveRepresentationItem) DRI =
+         Handle(StepRepr_DescriptiveRepresentationItem)::DownCast ( rep->ItemsValue(i) );
+       Format = DRI->Description();
+diff --git a/src/STEPConstruct/STEPConstruct_Styles.cxx b/src/STEPConstruct/STEPConstruct_Styles.cxx
+index b57aa6e8..bc3edfc2 100644
+--- a/src/STEPConstruct/STEPConstruct_Styles.cxx
++++ b/src/STEPConstruct/STEPConstruct_Styles.cxx
+@@ -596,6 +596,8 @@ Standard_Boolean STEPConstruct_Styles::GetColors (const Handle(StepVisual_Styled
+       Handle(StepVisual_SurfaceStyleUsage) SSU = PSS.SurfaceStyleUsage();
+       if( !SSU.IsNull() ) {
+ 	Handle(StepVisual_SurfaceSideStyle) SSS = SSU->Style();
++	if (SSS.IsNull())
++	  continue;
+ 	for(Standard_Integer l=1; l<=SSS->NbStyles(); l++ ) {
+ 	  StepVisual_SurfaceStyleElementSelect SSES = SSS->StylesValue(l);
+ 	  // try fill color
+@@ -607,6 +609,8 @@ Standard_Boolean STEPConstruct_Styles::GetColors (const Handle(StepVisual_Styled
+ 	    for ( Standard_Integer m=1; m <= FAS->NbFillStyles(); m++ ) {
+ 	      StepVisual_FillStyleSelect FSS = FAS->FillStylesValue ( m );
+ 	      Handle(StepVisual_FillAreaStyleColour) FASC = FSS.FillAreaStyleColour();
++	      if (FASC.IsNull())
++	        continue;
+ 	      if ( SurfCol.IsNull() || SSU->Side() != StepVisual_ssNegative ) //abv 30 Mar 00: trj3_s1-pe.stp
+ 		SurfCol = FASC->FillColour();
+ 	    }
+@@ -768,6 +772,8 @@ Standard_Boolean STEPConstruct_Styles::DecodeColor (const Handle(StepVisual_Colo
+     Handle(StepVisual_PreDefinedColour) pdc = 
+       Handle(StepVisual_PreDefinedColour)::DownCast ( Colour );
+     Handle(StepVisual_PreDefinedItem) pdi = pdc->GetPreDefinedItem();
++    if (pdi.IsNull() || pdi->Name().IsNull())
++      return Standard_False;
+     const TCollection_AsciiString name = pdi->Name()->String();
+     if      ( name.IsEqual ( "red"     ) ) Col.SetValues ( Quantity_NOC_RED );
+     else if ( name.IsEqual ( "green"   ) ) Col.SetValues ( Quantity_NOC_GREEN );
 diff --git a/src/STEPConstruct/STEPConstruct_ValidationProps.cxx b/src/STEPConstruct/STEPConstruct_ValidationProps.cxx
-index 2676a871..0cf15506 100644
+index 2676a871..c46d19bb 100644
 --- a/src/STEPConstruct/STEPConstruct_ValidationProps.cxx
 +++ b/src/STEPConstruct/STEPConstruct_ValidationProps.cxx
 @@ -639,13 +639,15 @@ Standard_Boolean STEPConstruct_ValidationProps::GetPropReal (const Handle(StepRe
@@ -3034,7 +4070,16 @@ index 2676a871..0cf15506 100644
    TCollection_AsciiString Name = M->ValueComponentMember()->Name();
    StepBasic_Unit Unit = M->UnitComponent();
  
-@@ -699,7 +701,7 @@ Standard_Boolean STEPConstruct_ValidationProps::GetPropPnt (const Handle(StepRep
+@@ -654,6 +656,8 @@ Standard_Boolean STEPConstruct_ValidationProps::GetPropReal (const Handle(StepRe
+   if ( ! DU.IsNull() ) {
+     for(Standard_Integer ind = 1; ind <= DU->NbElements(); ind++) {
+       Handle(StepBasic_DerivedUnitElement) DUE = DU->ElementsValue(ind);
++      if (DUE.IsNull())
++        continue;
+       Standard_Real exp = DUE->Exponent();
+       Handle(StepBasic_NamedUnit) NU = DUE->Unit();
+       STEPConstruct_UnitContext unit;
+@@ -699,7 +703,7 @@ Standard_Boolean STEPConstruct_ValidationProps::GetPropPnt (const Handle(StepRep
  							    gp_Pnt &Pnt) const
  {
    // centroid
@@ -3044,10 +4089,10 @@ index 2676a871..0cf15506 100644
    
    Handle(StepGeom_CartesianPoint) P = Handle(StepGeom_CartesianPoint)::DownCast ( item );
 diff --git a/src/STEPControl/STEPControl_ActorRead.cxx b/src/STEPControl/STEPControl_ActorRead.cxx
-index 0ce99cd8..04eb2e03 100644
+index 0ce99cd8..ec389acc 100644
 --- a/src/STEPControl/STEPControl_ActorRead.cxx
 +++ b/src/STEPControl/STEPControl_ActorRead.cxx
-@@ -310,10 +310,322 @@ Handle(Transfer_Binder)  STEPControl_ActorRead::Transfer
+@@ -310,10 +310,456 @@ Handle(Transfer_Binder)  STEPControl_ActorRead::Transfer
    }
    // [END] Get version of preprocessor (to detect I-Deas case) (ssv; 23.11.2010)
    Standard_Boolean aTrsfUse = (Interface_Static::IVal("read.step.root.transformation") == 1);
@@ -3064,11 +4109,18 @@ index 0ce99cd8..04eb2e03 100644
  
  
 +#ifdef __EMSCRIPTEN_PTHREADS__
++static void getSDR (const Handle(StepRepr_ProductDefinitionShape)& PDS,
++                    Handle(TColStd_HSequenceOfTransient)& listSDR,
++                    Handle(TColStd_HSequenceOfTransient)& listNAUO,
++                    Handle(TColStd_HSequenceOfTransient)& listSDRAspect,
++                    const Handle(Transfer_TransientProcess)& TP);
++
 +#include <OSD_Parallel.hxx>
 +#include <OSD_ThreadPool.hxx>
 +#include <Resource_Manager.hxx>
 +#include <ShapeBuild.hxx>
 +#include <ShapeExtend.hxx>
++#include <ShapeFix.hxx>
 +#include <ShapeProcess_ShapeContext.hxx>
 +#include <StepShape_ClosedShell.hxx>
 +#include <algorithm>
@@ -3186,8 +4238,16 @@ index 0ce99cd8..04eb2e03 100644
 +    }
 +    void Heal (const HealAhead_Group& theG) const
 +    {
-+      for (HealAhead_Solid* aS : theG.Solids)
-+        Heal (*aS);
++      try
++      {
++        for (HealAhead_Solid* aS : theG.Solids)
++          Heal (*aS);
++      }
++      catch (...)
++      {
++        ShapeFix::WantOrder(); // (one that healing itself does not catch)
++        throw;
++      }
 +    }
 +    void operator() (int theThread, int) const
 +    {
@@ -3199,6 +4259,121 @@ index 0ce99cd8..04eb2e03 100644
 +        Heal ((*Groups)[0]);
 +    }
 +  };
++
++  // Marks what the transfer comes to from its roots (theSeen, by number in the model), found by the
++  // steps of the TransferEntity methods. A solid it does not come to makes no shape: healing one is
++  // for nothing, and in a damaged file may not end. (One missed here is healed by the transfer.)
++  static void HealAhead_Reach (const Handle(Transfer_TransientProcess)& theTP, std::vector<bool>& theSeen)
++  {
++    const Interface_Graph& aGraph = theTP->Graph();
++    const Handle(Interface_InterfaceModel) aModel = theTP->Model();
++    std::vector<Handle(Standard_Transient)> aStack;
++    std::vector<bool> aUsed (theSeen.size(), false);
++    auto aCome = [&] (const Handle(Standard_Transient)& theE)
++    {
++      const Standard_Integer aNum = theE.IsNull() ? 0 : aModel->Number (theE);
++      if (aNum < 1 || aNum >= (Standard_Integer) theSeen.size() || theSeen[aNum])
++        return;
++      theSeen[aNum] = true;
++      aStack.push_back (theE);
++    };
++    // the representation and those a plain relationship ties to it
++    auto aComeRep = [&] (const Handle(StepRepr_Representation)& theRep)
++    {
++      aCome (theRep);
++      if (theRep.IsNull())
++        return;
++      Interface_EntityIterator aSubs = aGraph.Sharings (theRep);
++      for (aSubs.Start(); aSubs.More(); aSubs.Next())
++        if (aSubs.Value()->DynamicType() == STANDARD_TYPE(StepRepr_ShapeRepresentationRelationship))
++        {
++          Handle(StepRepr_ShapeRepresentationRelationship) aSRR =
++            Handle(StepRepr_ShapeRepresentationRelationship)::DownCast (aSubs.Value());
++          aCome (aSRR->Rep1());
++          aCome (aSRR->Rep2());
++        }
++    };
++
++    Handle(TColStd_HSequenceOfTransient) aRoots = theTP->RootsForTransfer();
++    for (Standard_Integer i = 1; i <= aRoots->Length(); i++)
++      aCome (aRoots->Value (i));
++    while (!aStack.empty())
++    {
++      const Handle(Standard_Transient) anE = aStack.back();
++      aStack.pop_back();
++      if (Handle(StepBasic_ProductDefinition) aPD = Handle(StepBasic_ProductDefinition)::DownCast (anE))
++      {
++        Handle(TColStd_HSequenceOfTransient) aSDRs = new TColStd_HSequenceOfTransient,
++          aNAUOs = new TColStd_HSequenceOfTransient, anAspects = new TColStd_HSequenceOfTransient;
++        Interface_EntityIterator aSubs = aGraph.Sharings (aPD);
++        for (aSubs.Start(); aSubs.More(); aSubs.Next())
++        {
++          Handle(StepRepr_ProductDefinitionShape) aPDS = Handle(StepRepr_ProductDefinitionShape)::DownCast (aSubs.Value());
++          Handle(StepRepr_NextAssemblyUsageOccurrence) aNAUO = Handle(StepRepr_NextAssemblyUsageOccurrence)::DownCast (aSubs.Value());
++          if (!aPDS.IsNull())
++            getSDR (aPDS, aSDRs, aNAUOs, anAspects, theTP);
++          else if (!aNAUO.IsNull() && aNAUO->RelatingProductDefinition() == aPD)
++            aNAUOs->Append (aNAUO);
++        }
++        aSDRs->Append (anAspects);
++        for (Standard_Integer i = 1; i <= aNAUOs->Length(); i++)
++          aCome (aNAUOs->Value (i));
++        for (Standard_Integer i = 1; i <= aSDRs->Length(); i++)
++          aComeRep (Handle(StepShape_ShapeDefinitionRepresentation)::DownCast (aSDRs->Value (i))->UsedRepresentation());
++      }
++      else if (Handle(StepRepr_NextAssemblyUsageOccurrence) aNAUO = Handle(StepRepr_NextAssemblyUsageOccurrence)::DownCast (anE))
++      {
++        Interface_EntityIterator aSubs = aGraph.Sharings (aNAUO);
++        for (aSubs.Start(); aSubs.More(); aSubs.Next())
++        {
++          if (!aSubs.Value()->IsKind (STANDARD_TYPE(StepRepr_ProductDefinitionShape)))
++            continue;
++          Interface_EntityIterator aSubs2 = aGraph.Sharings (aSubs.Value());
++          for (aSubs2.Start(); aSubs2.More(); aSubs2.Next())
++          {
++            Handle(StepShape_ContextDependentShapeRepresentation) aCDSR =
++              Handle(StepShape_ContextDependentShapeRepresentation)::DownCast (aSubs2.Value());
++            if (aCDSR.IsNull() || aCDSR->RepresentationRelation().IsNull())
++              continue;
++            Handle(StepRepr_RepresentationRelationship) aRR = aCDSR->RepresentationRelation();
++            const Handle(StepRepr_Representation) aRep =
++              STEPConstruct_Assembly::CheckSRRReversesNAUO (aGraph, aCDSR) ? aRR->Rep2() : aRR->Rep1();
++            const Standard_Integer aNum = aRep.IsNull() ? 0 : aModel->Number (aRep);
++            if (aNum < 1 || aNum >= (Standard_Integer) aUsed.size() || aUsed[aNum])
++              continue;
++            aUsed[aNum] = true; // (a part's, once for all its places)
++            Interface_EntityIterator aSubs3 = aGraph.Sharings (aRep);
++            for (aSubs3.Start(); aSubs3.More(); aSubs3.Next())
++            {
++              if (Handle(StepShape_ShapeDefinitionRepresentation) aSDR =
++                    Handle(StepShape_ShapeDefinitionRepresentation)::DownCast (aSubs3.Value()))
++              {
++                Handle(StepRepr_PropertyDefinition) aProp = aSDR->Definition().PropertyDefinition();
++                if (!aProp.IsNull() && aProp->IsKind (STANDARD_TYPE(StepRepr_ProductDefinitionShape)))
++                  aCome (aProp->Definition().ProductDefinition());
++              }
++              else if (Handle(StepRepr_ShapeRepresentationRelationship) aSRR =
++                         Handle(StepRepr_ShapeRepresentationRelationship)::DownCast (aSubs3.Value()))
++              {
++                aCome (aSRR->Rep1());
++                aCome (aSRR->Rep2());
++              }
++            }
++          }
++        }
++      }
++      else if (Handle(StepShape_ShapeRepresentation) aRep = Handle(StepShape_ShapeRepresentation)::DownCast (anE))
++      {
++        for (Standard_Integer i = 1; i <= aRep->NbItems(); i++)
++          aCome (aRep->ItemsValue (i));
++      }
++      else if (Handle(StepRepr_MappedItem) aMapped = Handle(StepRepr_MappedItem)::DownCast (anE))
++      {
++        if (!aMapped->MappingSource().IsNull())
++          aCome (aMapped->MappingSource()->MappedRepresentation());
++      }
++    }
++  }
 +
 +  struct HealAhead_Nothing
 +  {
@@ -3221,7 +4396,7 @@ index 0ce99cd8..04eb2e03 100644
 +{
 +  myHealed.Clear();
 +  myHealedFor = theTP;
-+  if (myNMTool.IsIDEASCase() || !mySRContext.IsNull())
++  if (myNMTool.IsIDEASCase() || !mySRContext.IsNull() || !ShapeFix::IsThreadsAllowed())
 +    return;
 +  const Handle(OSD_ThreadPool)& aPool = OSD_ThreadPool::DefaultPool (std::min (OSD_Parallel::NbLogicalProcessors(), 4));
 +  if (aPool->NbDefaultThreadsToLaunch() < 2)
@@ -3231,8 +4406,12 @@ index 0ce99cd8..04eb2e03 100644
 +  // may list a solid again for its validation properties)
 +  std::vector<HealAhead_Solid> aSolids;
 +  const Handle(Interface_InterfaceModel) aModel = theTP->Model();
++  std::vector<bool> aSeen (aModel->NbEntities() + 1, false);
++  HealAhead_Reach (theTP, aSeen);
 +  for (Standard_Integer i = 1; i <= aModel->NbEntities(); i++)
 +  {
++    if (!aSeen[i])
++      continue;
 +    Handle(StepShape_ManifoldSolidBrep) aBrep = Handle(StepShape_ManifoldSolidBrep)::DownCast (aModel->Value (i));
 +    if (aBrep.IsNull() || aBrep->IsKind (STANDARD_TYPE(StepShape_FacetedBrepAndBrepWithVoids)))
 +      continue;
@@ -3370,7 +4549,7 @@ index 0ce99cd8..04eb2e03 100644
  // ============================================================================
  // auxiliary function : ApplyTransformation
  // ============================================================================
-@@ -1371,6 +1683,13 @@ Handle(TransferBRep_ShapeBinder) STEPControl_ActorRead::TransferEntity
+@@ -1371,6 +1817,13 @@ Handle(TransferBRep_ShapeBinder) STEPControl_ActorRead::TransferEntity
    Standard_Boolean found = Standard_False;
    StepToTopoDS_Builder myShapeBuilder;
    TopoDS_Shape mappedShape;
@@ -3384,6 +4563,43 @@ index 0ce99cd8..04eb2e03 100644
    Standard_Integer nbTPitems = TP->NbMapped();
  #ifdef TRANSLOG
    OSD_Timer chrono;
+@@ -1490,6 +1943,10 @@ Handle(TransferBRep_ShapeBinder) STEPControl_ActorRead::TransferEntity
+   //:S4136: abv 20 Apr 99: as1ug.stp: MAPPED_ITEM transformation computed
+   //        taking into account units of origin and target SHAPE_REPRESENTATIONs
+   
++  if (mapit->MappingSource().IsNull()) {
++    TP->AddWarning(mapit,"No Shape Produced");
++    return shbinder;
++  }
+   //  La Shape, et la mise en position
+   Handle(StepShape_ShapeRepresentation) maprep =  Handle(StepShape_ShapeRepresentation)::
+     DownCast(mapit->MappingSource()->MappedRepresentation());
+@@ -1819,14 +2276,14 @@ Standard_Boolean STEPControl_ActorRead::ComputeTransformation (const Handle(Step
+   Handle(StepGeom_Axis2Placement3d) trg = Target;
+   Standard_Boolean isOKOrigin = Standard_False, isSwapOrigin = Standard_False;
+   Standard_Boolean isOKTarget = Standard_False, isSwapTarget = Standard_False;
+-  for (Standard_Integer i=1; i <= OrigContext->NbItems(); i++)
++  for (Standard_Integer i=1; !OrigContext.IsNull() && i <= OrigContext->NbItems(); i++)
+   {
+     if (OrigContext->ItemsValue(i) == org) 
+       isOKOrigin = Standard_True;
+     else if (OrigContext->ItemsValue(i) == trg) 
+       isSwapTarget = Standard_True;
+   }
+-  for (Standard_Integer i=1; i <= TargContext->NbItems(); i++)
++  for (Standard_Integer i=1; !TargContext.IsNull() && i <= TargContext->NbItems(); i++)
+   {
+     if (TargContext->ItemsValue(i) == trg)
+       isOKTarget = Standard_True;
+@@ -1855,6 +2312,8 @@ Standard_Boolean STEPControl_ActorRead::ComputeTransformation (const Handle(Step
+   Handle(Geom_Axis2Placement) theTarg = StepToGeom::MakeAxis2Placement (trg);
+   if ( oldSRContext != TargContext  ) PrepareUnits(oldSRContext,TP);
+ 
++  if (theOrig.IsNull() || theTarg.IsNull())
++    return Standard_False;
+   gp_Ax3 ax3Orig(theOrig->Ax2());
+   gp_Ax3 ax3Targ(theTarg->Ax2());
+ 
 diff --git a/src/STEPControl/STEPControl_ActorRead.hxx b/src/STEPControl/STEPControl_ActorRead.hxx
 index cebac501..a5e03d77 100644
 --- a/src/STEPControl/STEPControl_ActorRead.hxx
@@ -3460,20 +4676,18 @@ index b7c003bc..443d6107 100644
          Standard_Boolean IsRoot = Standard_True;
          Handle(StepShape_ShapeDefinitionRepresentation) SDR =
 diff --git a/src/ShapeBuild/ShapeBuild_ReShape.cxx b/src/ShapeBuild/ShapeBuild_ReShape.cxx
-index 89b9d692..1a8f3a9b 100644
+index 89b9d692..d98f6d94 100644
 --- a/src/ShapeBuild/ShapeBuild_ReShape.cxx
 +++ b/src/ShapeBuild/ShapeBuild_ReShape.cxx
-@@ -26,6 +26,9 @@
+@@ -26,6 +26,7 @@
  #include <TopoDS_Shape.hxx>
  #include <TopoDS_Shell.hxx>
  #include <TopoDS_Solid.hxx>
-+#include <cstdio>
-+#include <cstdlib>
 +#include <typeinfo>
  
  IMPLEMENT_STANDARD_RTTIEXT(ShapeBuild_ReShape,BRepTools_ReShape)
  
-@@ -148,8 +151,68 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
+@@ -148,8 +149,68 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
  //purpose  : 
  //=======================================================================
  
@@ -3543,7 +4757,7 @@ index 89b9d692..1a8f3a9b 100644
  {
    myStatus = ShapeExtend::EncodeStatus ( ShapeExtend_OK );
    if ( shape.IsNull() ) return shape;
-@@ -181,26 +244,42 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
+@@ -181,26 +242,42 @@ TopoDS_Shape ShapeBuild_ReShape::Apply (const TopoDS_Shape& shape,
  
    BRep_Builder B;
    
@@ -3622,10 +4836,10 @@ index 9c37ffbc..786615a9 100644
  
  
 diff --git a/src/ShapeFix/ShapeFix.cxx b/src/ShapeFix/ShapeFix.cxx
-index cb148525..14a947f8 100644
+index cb148525..b9e59fee 100644
 --- a/src/ShapeFix/ShapeFix.cxx
 +++ b/src/ShapeFix/ShapeFix.cxx
-@@ -71,6 +71,224 @@
+@@ -71,6 +71,263 @@
  #include <Message_Msg.hxx>
  #include <ShapeExtend_BasicMsgRegistrator.hxx>
  
@@ -3638,8 +4852,32 @@ index cb148525..14a947f8 100644
 +#include <ShapeBuild.hxx>
 +#include <ShapeExtend.hxx>
 +#include <algorithm>
++#include <atomic>
 +#include <unordered_map>
 +#include <vector>
++
++static std::atomic<bool> THE_THREADS_ALLOWED (true), THE_ORDER_WANTED (false);
++
++void ShapeFix::AllowThreads (const Standard_Boolean theToAllow)
++{
++  THE_THREADS_ALLOWED = theToAllow;
++  THE_ORDER_WANTED = false;
++}
++
++Standard_Boolean ShapeFix::IsThreadsAllowed()
++{
++  return THE_THREADS_ALLOWED;
++}
++
++void ShapeFix::WantOrder()
++{
++  THE_ORDER_WANTED = true;
++}
++
++Standard_Boolean ShapeFix::IsOrderWanted()
++{
++  return THE_ORDER_WANTED;
++}
 +
 +namespace
 +{
@@ -3655,6 +4893,19 @@ index cb148525..14a947f8 100644
 +    std::vector<char>* Msg;
 +
 +    void operator() (const int theI) const
++    {
++      try
++      {
++        Visit (theI);
++      }
++      catch (...)
++      {
++        ShapeFix::WantOrder();
++        throw;
++      }
++    }
++
++    void Visit (const int theI) const
 +    {
 +      const int aV = (*Level)[theI];
 +      const TopoDS_Edge& E = (*Edges)[aV];
@@ -3754,6 +5005,8 @@ index cb148525..14a947f8 100644
 +                                             Standard_Integer& theNbFail,
 +                                             Standard_Boolean& theStatus)
 +  {
++    if (!ShapeFix::IsThreadsAllowed())
++      return 0;
 +    std::vector<TopoDS_Edge> anEdges;
 +    for (TopExp_Explorer anEx (theShape, TopAbs_EDGE); anEx.More(); anEx.Next())
 +      anEdges.push_back (TopoDS::Edge (anEx.Current()));
@@ -3850,7 +5103,7 @@ index cb148525..14a947f8 100644
  //=======================================================================
  //function : SameParameter
  //purpose  : 
-@@ -112,6 +330,13 @@ Standard_Boolean ShapeFix::SameParameter(const TopoDS_Shape& shape,
+@@ -112,6 +369,13 @@ Standard_Boolean ShapeFix::SameParameter(const TopoDS_Shape& shape,
      // Start progress scope (no need to check if progress exists -- it is safe)
      Message_ProgressScope aPS (aPSForSameParam.Next(), "Fixing edge", aNbEdges);
  
@@ -3864,7 +5117,7 @@ index cb148525..14a947f8 100644
      while ( ex.More() )
      {
        TopoDS_Edge E;
-@@ -177,8 +402,84 @@ Standard_Boolean ShapeFix::SameParameter(const TopoDS_Shape& shape,
+@@ -177,8 +441,84 @@ Standard_Boolean ShapeFix::SameParameter(const TopoDS_Shape& shape,
  
      //:i2 abv 21 Aug 98: ProSTEP TR8 Motor.rle face 710:
      // Update tolerance of edges on planes (no pcurves are stored)
@@ -3949,6 +5202,48 @@ index cb148525..14a947f8 100644
        TopoDS_Face face = TopoDS::Face ( exp.Current() );
        Handle(Geom_Surface) Surf = BRep_Tool::Surface ( face );
          
+diff --git a/src/ShapeFix/ShapeFix.hxx b/src/ShapeFix/ShapeFix.hxx
+index 5e41db05..b3bc90f2 100644
+--- a/src/ShapeFix/ShapeFix.hxx
++++ b/src/ShapeFix/ShapeFix.hxx
+@@ -66,6 +66,21 @@ public:
+ 
+   DEFINE_STANDARD_ALLOC
+ 
++#ifdef __EMSCRIPTEN_PTHREADS__
++  //! Allows (the default) or stops healing on several threads: a shell's faces and a shape's edges in
++  //! levels (ShapeFix_Shell, SameParameter), solids beside each other (STEPControl_ActorRead).
++  //! Either forgets IsOrderWanted.
++  Standard_EXPORT static void AllowThreads (const Standard_Boolean theToAllow);
++  Standard_EXPORT static Standard_Boolean IsThreadsAllowed();
++
++  //! Healing on threads met what the sequential loop carries on to the shapes after it: a segment
++  //! removed from a wire (every later face of the shape then has its wires tried for a split) or an
++  //! exception (which leaves the later shapes as they were). The result may not be the sequential
++  //! one: the caller heals again, with threads stopped.
++  Standard_EXPORT static void WantOrder();
++  Standard_EXPORT static Standard_Boolean IsOrderWanted();
++#endif
++
+   
+   //! Runs SameParameter from BRepLib with these adaptations :
+   //! <enforce> forces computations, else they are made only on
+diff --git a/src/ShapeFix/ShapeFix_Edge.cxx b/src/ShapeFix/ShapeFix_Edge.cxx
+index c33d2308..5ecfcbf8 100644
+--- a/src/ShapeFix/ShapeFix_Edge.cxx
++++ b/src/ShapeFix/ShapeFix_Edge.cxx
+@@ -511,7 +511,10 @@ Standard_Boolean ShapeFix_Edge::FixAddPCurve (const TopoDS_Edge& edge,
+ 
+ //    step = 2;
+ 
+-    if (isSeam) {
++    if (isSeam && c2d.IsNull()) {
++      myStatus |= ShapeExtend::EncodeStatus (ShapeExtend_FAIL2);
++    }
++    else if (isSeam) {
+       // On ne sait pas laquelle est Forward. Au PIF. La geometrie Forward
+       // sera mise a jour dans ComputeWire
+       Handle(Geom2d_Curve) c2d2 = Handle(Geom2d_Curve)::DownCast(c2d->Copy());
 diff --git a/src/ShapeFix/ShapeFix_Face.cxx b/src/ShapeFix/ShapeFix_Face.cxx
 index 71b46ebe..80a66f10 100644
 --- a/src/ShapeFix/ShapeFix_Face.cxx
@@ -4533,10 +5828,10 @@ index e5f26872..aec7c6dd 100644
      TopoDS_Shape emptyCopied = face.EmptyCopied();
      TopoDS_Face newface = TopoDS::Face (emptyCopied);
 diff --git a/src/ShapeFix/ShapeFix_Shell.cxx b/src/ShapeFix/ShapeFix_Shell.cxx
-index fb8cd9bc..7fb0ffd1 100644
+index fb8cd9bc..09ac8618 100644
 --- a/src/ShapeFix/ShapeFix_Shell.cxx
 +++ b/src/ShapeFix/ShapeFix_Shell.cxx
-@@ -99,6 +99,266 @@ void ShapeFix_Shell::Init(const TopoDS_Shell& shell)
+@@ -99,6 +99,280 @@ void ShapeFix_Shell::Init(const TopoDS_Shell& shell)
    myNbShells =0;
  }
  
@@ -4548,6 +5843,8 @@ index fb8cd9bc..7fb0ffd1 100644
 +#include <ShapeBuild.hxx>
 +#include <ShapeExtend.hxx>
 +#include <ShapeExtend_BasicMsgRegistrator.hxx>
++#include <ShapeFix.hxx>
++#include <ShapeFix_Wire.hxx>
 +#include <Standard_ProgramError.hxx>
 +#include <TopExp_Explorer.hxx>
 +#include <algorithm>
@@ -4702,8 +5999,18 @@ index fb8cd9bc..7fb0ffd1 100644
 +      aFix->SetContext (new ShapeFix_FaceReShape (Context, *ContextLock));
 +      if (!Msg.IsNull())
 +        aFix->SetMsgRegistrator (Msg);
-+      aFix->Init ((*Faces)[aF]);
-+      (*Done)[aF] = aFix->Perform() ? 1 : 0;
++      try
++      {
++        aFix->Init ((*Faces)[aF]);
++        (*Done)[aF] = aFix->Perform() ? 1 : 0;
++      }
++      catch (...)
++      {
++        ShapeFix::WantOrder();
++        throw;
++      }
++      if (aFix->FixWireTool()->StatusRemovedSegment() && !Tool->FixWireTool()->StatusRemovedSegment())
++        ShapeFix::WantOrder();
 +    }
 +  };
 +
@@ -4718,6 +6025,8 @@ index fb8cd9bc..7fb0ffd1 100644
 +                                                    Message_ProgressScope& thePS,
 +                                                    Standard_Boolean& theDone)
 +  {
++    if (!ShapeFix::IsThreadsAllowed())
++      return Standard_False;
 +    std::vector<TopoDS_Face> aFaces;
 +    for (TopoDS_Iterator anIt (theShell); anIt.More(); anIt.Next())
 +    {
@@ -4803,7 +6112,7 @@ index fb8cd9bc..7fb0ffd1 100644
  //=======================================================================
  //function : Perform
  //purpose  : 
-@@ -121,7 +381,17 @@ Standard_Boolean ShapeFix_Shell::Perform(const Message_ProgressRange& theProgres
+@@ -121,7 +395,17 @@ Standard_Boolean ShapeFix_Shell::Perform(const Message_ProgressRange& theProgres
      // Start progress scope (no need to check if progress exists -- it is safe)
      Message_ProgressScope aPS(theProgress, "Fixing face", aNbFaces);
  
@@ -4822,6 +6131,41 @@ index fb8cd9bc..7fb0ffd1 100644
      { 
        TopoDS_Shape sh = iter.Value();
        TopoDS_Face tmpFace = TopoDS::Face(sh);
+@@ -686,12 +970,12 @@ static void CreateNonManifoldShells(TopTools_SequenceOfShape& SeqShells,
+     TopoDS_Shape aShell = SeqShells.Value(i);
+     TopTools_IndexedMapOfShape medeg;
+     TopExp::MapShapes(aShell,TopAbs_EDGE,medeg);
+-    for(TopTools_MapIteratorOfMapOfShape mit(aMapMultiConnectEdges); mit.More(); mit.Next()) {
++    for(Standard_Integer ie = 1; ie <= medeg.Extent(); ie++) {
+     //for(TopExp_Explorer aExp(aShell,TopAbs_EDGE); aExp.More(); aExp.Next(),nbe++) {
+       //TopoDS_Shape ae = aExp.Current();
+-      TopoDS_Shape ae =mit.Key();
++      TopoDS_Shape ae = medeg.FindKey(ie);
+       //if( aMapMultiConnectEdges.Contains(aExp.Current())) {
+-      if(medeg.Contains(ae)) {
++      if(aMapMultiConnectEdges.Contains(ae)) {
+         if(aMap.Contains(ae))
+          aMap.ChangeFromKey(ae).Append(aShell);
+         else {
+diff --git a/src/ShapeFix/ShapeFix_Solid.cxx b/src/ShapeFix/ShapeFix_Solid.cxx
+index 631c4c93..9fcb52ca 100644
+--- a/src/ShapeFix/ShapeFix_Solid.cxx
++++ b/src/ShapeFix/ShapeFix_Solid.cxx
+@@ -229,10 +229,10 @@ static void CollectSolids(const TopTools_SequenceOfShape& aSeqShells ,
+       continue;
+     }
+   }
+-  TopTools_DataMapIteratorOfDataMapOfShapeListOfShape aItShellHoles( aMapShellHoles);
+-  for(; aItShellHoles.More();aItShellHoles.Next()) {
+-    if(aMapHoles.Contains(aItShellHoles.Key())) continue;
+-    const TopTools_ListOfShape& lHoles =aItShellHoles.Value();
++  for(Standard_Integer iSh = 1; iSh <= aSeqShells.Length(); iSh++) {
++    const TopoDS_Shape& aKeyShell = aSeqShells.Value(iSh);
++    if(!aMapShellHoles.IsBound(aKeyShell) || aMapHoles.Contains(aKeyShell)) continue;
++    const TopTools_ListOfShape& lHoles = aMapShellHoles.Find(aKeyShell);
+     if(lHoles.IsEmpty()) continue;
+     for(TopTools_ListIteratorOfListOfShape lItHoles(lHoles);lItHoles.More(); lItHoles.Next()) {
+       if(aMapHoles.Contains(lItHoles.Value())) {
 diff --git a/src/ShapeFix/ShapeFix_Wire.cxx b/src/ShapeFix/ShapeFix_Wire.cxx
 index fcfe71b8..e75908d3 100644
 --- a/src/ShapeFix/ShapeFix_Wire.cxx
@@ -4940,8 +6284,219 @@ index 8b6694e6..f282c798 100644
      }
  
      //! For compatibility, define down casting operator from non-base type, as deprecated
+diff --git a/src/Standard/Standard_OutOfMemory.cxx b/src/Standard/Standard_OutOfMemory.cxx
+index cfb4b0e0..3decf78f 100644
+--- a/src/Standard/Standard_OutOfMemory.cxx
++++ b/src/Standard/Standard_OutOfMemory.cxx
+@@ -20,6 +20,7 @@
+ #endif
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <stdlib.h>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(Standard_OutOfMemory,Standard_ProgramError)
+@@ -29,8 +30,16 @@ IMPLEMENT_STANDARD_RTTIEXT(Standard_OutOfMemory,Standard_ProgramError)
+ //purpose  :
+ //=======================================================================
+ 
++static std::atomic<int> THE_NB_MADE (0);
++
++Standard_Integer Standard_OutOfMemory::NbMade()
++{
++  return THE_NB_MADE;
++}
++
+ Standard_OutOfMemory::Standard_OutOfMemory(const Standard_CString theMessage)
+ {
++  ++THE_NB_MADE;
+   // call explicitly own method (non-virtual call)
+   Standard_OutOfMemory::SetMessageString (theMessage);
+ }
+diff --git a/src/Standard/Standard_OutOfMemory.hxx b/src/Standard/Standard_OutOfMemory.hxx
+index ad81c267..b7a82980 100644
+--- a/src/Standard/Standard_OutOfMemory.hxx
++++ b/src/Standard/Standard_OutOfMemory.hxx
+@@ -55,6 +55,10 @@ public:
+   //! Constructor is kept public for backward compatibility
+   Standard_EXPORT Standard_OutOfMemory(const Standard_CString theMessage = 0);
+ 
++  //! The number made so far: more after a call than before it, and memory ran out in it, whoever
++  //! caught the exception.
++  Standard_EXPORT static Standard_Integer NbMade();
++
+   //! Returns error message
+   Standard_EXPORT Standard_CString GetMessageString() const Standard_OVERRIDE;
+   
+diff --git a/src/StepAP214/StepAP214_AppliedApprovalAssignment.cxx b/src/StepAP214/StepAP214_AppliedApprovalAssignment.cxx
+index 4ac9e6ac..00c13098 100644
+--- a/src/StepAP214/StepAP214_AppliedApprovalAssignment.cxx
++++ b/src/StepAP214/StepAP214_AppliedApprovalAssignment.cxx
+@@ -48,5 +48,5 @@ StepAP214_ApprovalItem StepAP214_AppliedApprovalAssignment::ItemsValue(const Sta
+ 
+ Standard_Integer StepAP214_AppliedApprovalAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AppliedDateAndTimeAssignment.cxx b/src/StepAP214/StepAP214_AppliedDateAndTimeAssignment.cxx
+index dfe7e5c0..71e38a5e 100644
+--- a/src/StepAP214/StepAP214_AppliedDateAndTimeAssignment.cxx
++++ b/src/StepAP214/StepAP214_AppliedDateAndTimeAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_DateAndTimeItem StepAP214_AppliedDateAndTimeAssignment::ItemsValue(con
+ 
+ Standard_Integer StepAP214_AppliedDateAndTimeAssignment::NbItems () const
+ {
+-  return items->Length();
++  return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AppliedDateAssignment.cxx b/src/StepAP214/StepAP214_AppliedDateAssignment.cxx
+index 636a3ef4..e04dbcae 100644
+--- a/src/StepAP214/StepAP214_AppliedDateAssignment.cxx
++++ b/src/StepAP214/StepAP214_AppliedDateAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_DateItem StepAP214_AppliedDateAssignment::ItemsValue(const Standard_In
+ 
+ Standard_Integer StepAP214_AppliedDateAssignment::NbItems () const
+ {
+-  return items->Length();
++  return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AppliedOrganizationAssignment.cxx b/src/StepAP214/StepAP214_AppliedOrganizationAssignment.cxx
+index 35af2941..31e3ab13 100644
+--- a/src/StepAP214/StepAP214_AppliedOrganizationAssignment.cxx
++++ b/src/StepAP214/StepAP214_AppliedOrganizationAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_OrganizationItem StepAP214_AppliedOrganizationAssignment::ItemsValue(c
+ 
+ Standard_Integer StepAP214_AppliedOrganizationAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AppliedPersonAndOrganizationAssignment.cxx b/src/StepAP214/StepAP214_AppliedPersonAndOrganizationAssignment.cxx
+index 3a6b8f7e..0290a9f1 100644
+--- a/src/StepAP214/StepAP214_AppliedPersonAndOrganizationAssignment.cxx
++++ b/src/StepAP214/StepAP214_AppliedPersonAndOrganizationAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_PersonAndOrganizationItem StepAP214_AppliedPersonAndOrganizationAssign
+ 
+ Standard_Integer StepAP214_AppliedPersonAndOrganizationAssignment::NbItems () const
+ {
+-  return items->Length();
++  return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignActualDateAndTimeAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignActualDateAndTimeAssignment.cxx
+index cc423d99..5456eb28 100644
+--- a/src/StepAP214/StepAP214_AutoDesignActualDateAndTimeAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignActualDateAndTimeAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_AutoDesignDateAndTimeItem StepAP214_AutoDesignActualDateAndTimeAssignm
+ 
+ Standard_Integer StepAP214_AutoDesignActualDateAndTimeAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignActualDateAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignActualDateAssignment.cxx
+index 3d1e251e..d373bdcc 100644
+--- a/src/StepAP214/StepAP214_AutoDesignActualDateAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignActualDateAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_AutoDesignDatedItem StepAP214_AutoDesignActualDateAssignment::ItemsVal
+ 
+ Standard_Integer StepAP214_AutoDesignActualDateAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignApprovalAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignApprovalAssignment.cxx
+index 97bd81c4..7605d234 100644
+--- a/src/StepAP214/StepAP214_AutoDesignApprovalAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignApprovalAssignment.cxx
+@@ -48,5 +48,5 @@ StepAP214_AutoDesignGeneralOrgItem StepAP214_AutoDesignApprovalAssignment::Items
+ 
+ Standard_Integer StepAP214_AutoDesignApprovalAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignDateAndPersonAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignDateAndPersonAssignment.cxx
+index 292f0a07..098a3c23 100644
+--- a/src/StepAP214/StepAP214_AutoDesignDateAndPersonAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignDateAndPersonAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_AutoDesignDateAndPersonItem StepAP214_AutoDesignDateAndPersonAssignmen
+ 
+ Standard_Integer StepAP214_AutoDesignDateAndPersonAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignGroupAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignGroupAssignment.cxx
+index 250f4508..f62e028f 100644
+--- a/src/StepAP214/StepAP214_AutoDesignGroupAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignGroupAssignment.cxx
+@@ -49,5 +49,5 @@ StepAP214_AutoDesignGroupedItem StepAP214_AutoDesignGroupAssignment::ItemsValue(
+ 
+ Standard_Integer StepAP214_AutoDesignGroupAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignNominalDateAndTimeAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignNominalDateAndTimeAssignment.cxx
+index fe66d605..9e8c2ef3 100644
+--- a/src/StepAP214/StepAP214_AutoDesignNominalDateAndTimeAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignNominalDateAndTimeAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_AutoDesignDateAndTimeItem StepAP214_AutoDesignNominalDateAndTimeAssign
+ 
+ Standard_Integer StepAP214_AutoDesignNominalDateAndTimeAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignNominalDateAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignNominalDateAssignment.cxx
+index 4f8a079c..160dfb1e 100644
+--- a/src/StepAP214/StepAP214_AutoDesignNominalDateAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignNominalDateAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_AutoDesignDatedItem StepAP214_AutoDesignNominalDateAssignment::ItemsVa
+ 
+ Standard_Integer StepAP214_AutoDesignNominalDateAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignOrganizationAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignOrganizationAssignment.cxx
+index 2c4f11fd..214ddb2b 100644
+--- a/src/StepAP214/StepAP214_AutoDesignOrganizationAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignOrganizationAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_AutoDesignGeneralOrgItem StepAP214_AutoDesignOrganizationAssignment::I
+ 
+ Standard_Integer StepAP214_AutoDesignOrganizationAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepAP214/StepAP214_AutoDesignPersonAndOrganizationAssignment.cxx b/src/StepAP214/StepAP214_AutoDesignPersonAndOrganizationAssignment.cxx
+index c37d8a3e..82c8c017 100644
+--- a/src/StepAP214/StepAP214_AutoDesignPersonAndOrganizationAssignment.cxx
++++ b/src/StepAP214/StepAP214_AutoDesignPersonAndOrganizationAssignment.cxx
+@@ -51,5 +51,5 @@ StepAP214_AutoDesignGeneralOrgItem StepAP214_AutoDesignPersonAndOrganizationAssi
+ 
+ Standard_Integer StepAP214_AutoDesignPersonAndOrganizationAssignment::NbItems () const
+ {
+-	return items->Length();
++	return items.IsNull() ? 0 : items->Length();
+ }
+diff --git a/src/StepBasic/StepBasic_DerivedUnit.cxx b/src/StepBasic/StepBasic_DerivedUnit.cxx
+index ac1b6fc3..840d8f5c 100644
+--- a/src/StepBasic/StepBasic_DerivedUnit.cxx
++++ b/src/StepBasic/StepBasic_DerivedUnit.cxx
+@@ -30,7 +30,7 @@ Handle(StepBasic_HArray1OfDerivedUnitElement)  StepBasic_DerivedUnit::Elements (
+ {  return theElements;  }
+ 
+ Standard_Integer  StepBasic_DerivedUnit::NbElements () const
+-{  return theElements->Length();  }
++{  return theElements.IsNull() ? 0 : theElements->Length();  }
+ 
+ Handle(StepBasic_DerivedUnitElement)  StepBasic_DerivedUnit::ElementsValue (const Standard_Integer num) const
+ {  return theElements->Value(num);  }
 diff --git a/src/StepData/StepData_StepReaderData.cxx b/src/StepData/StepData_StepReaderData.cxx
-index dfa0ff78..d2f9b9b0 100644
+index dfa0ff78..26e957dc 100644
 --- a/src/StepData/StepData_StepReaderData.cxx
 +++ b/src/StepData/StepData_StepReaderData.cxx
 @@ -52,6 +52,7 @@
@@ -4965,7 +6520,16 @@ index dfa0ff78..d2f9b9b0 100644
  
  
  static Standard_Boolean initstr = Standard_False;
-@@ -368,10 +373,17 @@ void StepData_StepReaderData::SetRecord(const Standard_Integer num,
+@@ -333,6 +338,8 @@ StepData_StepReaderData::StepData_StepReaderData
+   //  char textnum[10];
+   thenbscop = 0;  thenbents = 0;  thelastn = 0;  thenbhead = nbheader;
+   //themults.Init(0);
++  theidents.Init (0);
++  thetypes.Init (0);
+   thecheck = new Interface_Check;
+   if (initstr) return;
+   //for (Standard_Integer i = 0; i < Maxlst; i ++) {
+@@ -368,10 +375,17 @@ void StepData_StepReaderData::SetRecord(const Standard_Integer num,
    //thetypes.ChangeValue(num).SetValue(1,type); gka memory
    //============================================
    Standard_Integer index = 0;
@@ -4987,7 +6551,60 @@ index dfa0ff78..d2f9b9b0 100644
    thetypes.ChangeValue(num) = index;
    //===========================================
  
-@@ -1757,11 +1769,31 @@ void StepData_StepReaderData::SetEntityNumbers(const Standard_Boolean withmap)
+@@ -656,6 +670,24 @@ Standard_Boolean StepData_StepReaderData::CheckNbParams(const Standard_Integer n
+ }
+ 
+ 
++//=======================================================================
++//function : NbColumns
++//purpose  :
++//=======================================================================
++
++Standard_Integer StepData_StepReaderData::NbColumns(const Standard_Integer numsub) const
++{
++  const Standard_Integer nb = NbParams(numsub);
++  for (Standard_Integer i = 1; i <= nb; i++)
++  {
++    const Standard_Integer aRow = SubListNumber(numsub, i, Standard_False);
++    if (aRow != 0)
++      return NbParams(aRow);
++  }
++  return 1;
++}
++
++
+ //=======================================================================
+ //function : ReadSubList
+ //purpose  : 
+@@ -1227,6 +1259,7 @@ Standard_Boolean StepData_StepReaderData::ReadReal(const Standard_Integer num,
+   else errmess = new String("Parameter n0.%d (%s) absent");
+ 
+   if (errmess.IsNull()) return Standard_True;
++  val = 0.; // (the callers pass a variable they have not set)
+   sprintf(txtmes, errmess->ToCString(), nump, mess);
+   ach->AddFail(txtmes, errmess->ToCString());
+   return Standard_False;
+@@ -1370,6 +1403,7 @@ Standard_Boolean StepData_StepReaderData::ReadInteger(const Standard_Integer num
+   else errmess = new String("Parameter n0.%d (%s) absent");
+ 
+   if (errmess.IsNull()) return Standard_True;
++  val = 0; // (the callers pass a variable they have not set)
+   sprintf(txtmes, errmess->ToCString(), nump, mess);
+   ach->AddFail(txtmes, errmess->ToCString());
+   return Standard_False;
+@@ -1434,6 +1468,7 @@ Standard_Boolean StepData_StepReaderData::ReadLogical(const Standard_Integer num
+   else errmess = new String("Parameter n0.%d (%s) absent");
+ 
+   if (errmess.IsNull()) return Standard_True;
++  flag = StepData_LUnknown; // (the callers pass a variable they have not set)
+   sprintf(txtmes, errmess->ToCString(), nump, mess);
+   ach->AddFail(txtmes, errmess->ToCString());
+   return Standard_False;
+@@ -1754,14 +1789,36 @@ void StepData_StepReaderData::SetEntityNumbers(const Standard_Boolean withmap)
+   //   On resoud du meme coup les sous-listes
+   Standard_Integer nbdirec = NbRecords();
+   TColStd_Array1OfInteger subn(0, thelastn);
++  subn.Init (0);
  
    Standard_Boolean pbmap = Standard_False;        // au moins un conflit
    Standard_Integer nbmap = 0;
@@ -5018,12 +6635,13 @@ index dfa0ff78..d2f9b9b0 100644
 +
 +  TColStd_IndexedMapOfInteger imap(aDirect ? 1 : thenbents);
 +  TColStd_Array1OfInteger indm(0, aDirect ? 0 : nbdirec);    // Index Map -> Record Number (seulement si map)
++  indm.Init (0);
 +
 +  for (num = 1; num <= nbdirec && !aDirect; num++) {
      Standard_Integer ident = theidents(num);
      if (ident > 0) {      // Ident normal -> Map ?
  //  Map : si Recouvrement, l inhiber. Sinon, noter index
-@@ -1800,9 +1832,10 @@ void StepData_StepReaderData::SetEntityNumbers(const Standard_Boolean withmap)
+@@ -1800,9 +1857,10 @@ void StepData_StepReaderData::SetEntityNumbers(const Standard_Boolean withmap)
          FP.SetEntityNumber(subn(numsub));
        } else if (letype == Interface_ParamIdent) {
          Standard_Integer id = FP.EntityNumber();
@@ -5036,8 +6654,26 @@ index dfa0ff78..d2f9b9b0 100644
            if (num0 > 0) FP.SetEntityNumber(num0);  // ET VOILA, on a resolu
            else FP.SetEntityNumber(-id);   // CONFLIT -> faudra resoudre ...
  	} else {                          // NON RESOLU, si pas pbmap, le dire
+@@ -1820,6 +1878,7 @@ void StepData_StepReaderData::SetEntityNumbers(const Standard_Boolean withmap)
+           sout << "*** ERR StepReaderData *** Entite #" << ident
+                << "\n    Type:" << RecordType(num)
+                << "  Param.n0 " << na << ": #" << id << " Not found" << std::endl;
++          FP.SetEntityNumber(0);  // (as the 2nd pass does: the ident would be taken for a record's place)
+         }      // FIN  Mapping
+       }        // FIN  Traitement Reference
+     }          // FIN  Boucle Parametres
+@@ -1834,6 +1893,9 @@ void StepData_StepReaderData::SetEntityNumbers(const Standard_Boolean withmap)
+   TColStd_Array1OfInteger inds(0, nbseq);   // n0 Record/Entite
+   TColStd_Array1OfInteger indi(0, nbseq);   // Idents/scopes
+   TColStd_Array1OfInteger indr(0, nbdirec); // inverse de nds
++  inds.Init (0);
++  indi.Init (0);
++  indr.Init (0);
+   Handle(TColStd_HArray1OfInteger) indx;    // pour EXPORT (silya)
+ 
+   imap.Clear();
 diff --git a/src/StepData/StepData_StepReaderData.hxx b/src/StepData/StepData_StepReaderData.hxx
-index b46a3013..86b5bc79 100644
+index b46a3013..9775f1df 100644
 --- a/src/StepData/StepData_StepReaderData.hxx
 +++ b/src/StepData/StepData_StepReaderData.hxx
 @@ -33,6 +33,8 @@
@@ -5049,7 +6685,19 @@ index b46a3013..86b5bc79 100644
  class Interface_Check;
  class TCollection_AsciiString;
  class StepData_PDescr;
-@@ -363,6 +365,22 @@ private:
+@@ -143,6 +145,11 @@ public:
+   //! Else, fills <ach> with an Error Message then returns False
+   //! <mess> is included in the Error message if given non empty
+   Standard_EXPORT Standard_Boolean CheckNbParams (const Standard_Integer num, const Standard_Integer nbreq, Handle(Interface_Check)& ach, const Standard_CString mess = "") const;
++
++  //! Returns the number of parameters of the first list among those of the sub-list <numsub>, a list
++  //! of lists (a surface's poles or weights, row by row): their number of columns; 1 if none is a
++  //! list. (ParamNumber gives 0 for a first row that is no list, and NbParams(0) is the whole file's)
++  Standard_EXPORT Standard_Integer NbColumns (const Standard_Integer numsub) const;
+   
+   //! reads parameter <nump> of record <num> as a sub-list (may be
+   //! typed, see ReadTypedParameter in this case)
+@@ -363,6 +370,22 @@ private:
    TColStd_Array1OfInteger theidents;
    TColStd_Array1OfInteger thetypes;
    Interface_IndexedMapOfAsciiString thenametypes;
@@ -6246,11 +7894,208 @@ index 1f77493f..9c63765e 100644
  #[0-9]+		{ CreateNewText(YYText(),YYLeng()); return(token::IDENT); }
  [-+0-9][0-9]*	{ CreateNewText(YYText(),YYLeng()); SetTypeArg(Interface_ParamInteger); return(token::QUID); }
  [-+\.0-9][\.0-9]+	{ CreateNewText(YYText(),YYLeng()); SetTypeArg(Interface_ParamReal); return(token::QUID); }
+diff --git a/src/StepGeom/StepGeom_BSplineCurveWithKnots.cxx b/src/StepGeom/StepGeom_BSplineCurveWithKnots.cxx
+index 3f5cf388..4f55adc2 100644
+--- a/src/StepGeom/StepGeom_BSplineCurveWithKnots.cxx
++++ b/src/StepGeom/StepGeom_BSplineCurveWithKnots.cxx
+@@ -57,7 +57,7 @@ Standard_Integer StepGeom_BSplineCurveWithKnots::KnotMultiplicitiesValue(const S
+ 
+ Standard_Integer StepGeom_BSplineCurveWithKnots::NbKnotMultiplicities () const
+ {
+-	return knotMultiplicities->Length();
++	return knotMultiplicities.IsNull() ? 0 : knotMultiplicities->Length();
+ }
+ 
+ void StepGeom_BSplineCurveWithKnots::SetKnots(const Handle(TColStd_HArray1OfReal)& aKnots)
+@@ -77,7 +77,7 @@ Standard_Real StepGeom_BSplineCurveWithKnots::KnotsValue(const Standard_Integer
+ 
+ Standard_Integer StepGeom_BSplineCurveWithKnots::NbKnots () const
+ {
+-	return knots->Length();
++	return knots.IsNull() ? 0 : knots->Length();
+ }
+ 
+ void StepGeom_BSplineCurveWithKnots::SetKnotSpec(const StepGeom_KnotType aKnotSpec)
+diff --git a/src/StepGeom/StepGeom_BSplineSurfaceWithKnots.cxx b/src/StepGeom/StepGeom_BSplineSurfaceWithKnots.cxx
+index a27c5ab5..8d4bdce3 100644
+--- a/src/StepGeom/StepGeom_BSplineSurfaceWithKnots.cxx
++++ b/src/StepGeom/StepGeom_BSplineSurfaceWithKnots.cxx
+@@ -63,7 +63,7 @@ Standard_Integer StepGeom_BSplineSurfaceWithKnots::UMultiplicitiesValue(const St
+ 
+ Standard_Integer StepGeom_BSplineSurfaceWithKnots::NbUMultiplicities () const
+ {
+-	return uMultiplicities->Length();
++	return uMultiplicities.IsNull() ? 0 : uMultiplicities->Length();
+ }
+ 
+ void StepGeom_BSplineSurfaceWithKnots::SetVMultiplicities(const Handle(TColStd_HArray1OfInteger)& aVMultiplicities)
+@@ -83,7 +83,7 @@ Standard_Integer StepGeom_BSplineSurfaceWithKnots::VMultiplicitiesValue(const St
+ 
+ Standard_Integer StepGeom_BSplineSurfaceWithKnots::NbVMultiplicities () const
+ {
+-	return vMultiplicities->Length();
++	return vMultiplicities.IsNull() ? 0 : vMultiplicities->Length();
+ }
+ 
+ void StepGeom_BSplineSurfaceWithKnots::SetUKnots(const Handle(TColStd_HArray1OfReal)& aUKnots)
+@@ -103,7 +103,7 @@ Standard_Real StepGeom_BSplineSurfaceWithKnots::UKnotsValue(const Standard_Integ
+ 
+ Standard_Integer StepGeom_BSplineSurfaceWithKnots::NbUKnots () const
+ {
+-	return uKnots->Length();
++	return uKnots.IsNull() ? 0 : uKnots->Length();
+ }
+ 
+ void StepGeom_BSplineSurfaceWithKnots::SetVKnots(const Handle(TColStd_HArray1OfReal)& aVKnots)
+@@ -123,7 +123,7 @@ Standard_Real StepGeom_BSplineSurfaceWithKnots::VKnotsValue(const Standard_Integ
+ 
+ Standard_Integer StepGeom_BSplineSurfaceWithKnots::NbVKnots () const
+ {
+-	return vKnots->Length();
++	return vKnots.IsNull() ? 0 : vKnots->Length();
+ }
+ 
+ void StepGeom_BSplineSurfaceWithKnots::SetKnotSpec(const StepGeom_KnotType aKnotSpec)
+diff --git a/src/StepGeom/StepGeom_Direction.cxx b/src/StepGeom/StepGeom_Direction.cxx
+index ef732a7e..84c1a444 100644
+--- a/src/StepGeom/StepGeom_Direction.cxx
++++ b/src/StepGeom/StepGeom_Direction.cxx
+@@ -48,5 +48,5 @@ Standard_Real StepGeom_Direction::DirectionRatiosValue(const Standard_Integer nu
+ 
+ Standard_Integer StepGeom_Direction::NbDirectionRatios () const
+ {
+-	return directionRatios->Length();
++	return directionRatios.IsNull() ? 0 : directionRatios->Length();
+ }
+diff --git a/src/StepGeom/StepGeom_RationalBSplineCurve.cxx b/src/StepGeom/StepGeom_RationalBSplineCurve.cxx
+index 54e55d4f..2a05f876 100644
+--- a/src/StepGeom/StepGeom_RationalBSplineCurve.cxx
++++ b/src/StepGeom/StepGeom_RationalBSplineCurve.cxx
+@@ -53,5 +53,5 @@ Standard_Real StepGeom_RationalBSplineCurve::WeightsDataValue(const Standard_Int
+ 
+ Standard_Integer StepGeom_RationalBSplineCurve::NbWeightsData () const
+ {
+-	return weightsData->Length();
++	return weightsData.IsNull() ? 0 : weightsData->Length();
+ }
+diff --git a/src/StepGeom/StepGeom_SurfaceCurve.cxx b/src/StepGeom/StepGeom_SurfaceCurve.cxx
+index 171e5eef..0810c42b 100644
+--- a/src/StepGeom/StepGeom_SurfaceCurve.cxx
++++ b/src/StepGeom/StepGeom_SurfaceCurve.cxx
+@@ -64,7 +64,7 @@ StepGeom_PcurveOrSurface StepGeom_SurfaceCurve::AssociatedGeometryValue(const St
+ 
+ Standard_Integer StepGeom_SurfaceCurve::NbAssociatedGeometry () const
+ {
+-	return associatedGeometry->Length();
++	return associatedGeometry.IsNull() ? 0 : associatedGeometry->Length();
+ }
+ 
+ void StepGeom_SurfaceCurve::SetMasterRepresentation(const StepGeom_PreferredSurfaceCurveRepresentation aMasterRepresentation)
+diff --git a/src/StepShape/StepShape_MeasureQualification.cxx b/src/StepShape/StepShape_MeasureQualification.cxx
+index 5d01a152..bc5172a8 100644
+--- a/src/StepShape/StepShape_MeasureQualification.cxx
++++ b/src/StepShape/StepShape_MeasureQualification.cxx
+@@ -59,7 +59,7 @@ Handle(StepShape_HArray1OfValueQualifier)  StepShape_MeasureQualification::Quali
+ {  return theQualifiers;  }
+ 
+ Standard_Integer  StepShape_MeasureQualification::NbQualifiers () const
+-{  return theQualifiers->Length();  }
++{  return theQualifiers.IsNull() ? 0 : theQualifiers->Length();  }
+ 
+ void  StepShape_MeasureQualification::SetQualifiers
+   (const Handle(StepShape_HArray1OfValueQualifier)& qualifiers)
+diff --git a/src/StepShape/StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem.cxx b/src/StepShape/StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem.cxx
+index 8d5c033d..a65f5443 100644
+--- a/src/StepShape/StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem.cxx
++++ b/src/StepShape/StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem.cxx
+@@ -51,7 +51,7 @@ Handle(StepShape_HArray1OfValueQualifier)  StepShape_MeasureRepresentationItemAn
+ {  return theQualifiers;  }
+ 
+ Standard_Integer  StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem::NbQualifiers () const
+-{  return theQualifiers->Length();  }
++{  return theQualifiers.IsNull() ? 0 : theQualifiers->Length();  }
+ 
+ void  StepShape_MeasureRepresentationItemAndQualifiedRepresentationItem::SetQualifiers
+   (const Handle(StepShape_HArray1OfValueQualifier)& qualifiers)
+diff --git a/src/StepShape/StepShape_QualifiedRepresentationItem.cxx b/src/StepShape/StepShape_QualifiedRepresentationItem.cxx
+index 22db354a..13f2092e 100644
+--- a/src/StepShape/StepShape_QualifiedRepresentationItem.cxx
++++ b/src/StepShape/StepShape_QualifiedRepresentationItem.cxx
+@@ -34,7 +34,7 @@ Handle(StepShape_HArray1OfValueQualifier)  StepShape_QualifiedRepresentationItem
+ {  return theQualifiers;  }
+ 
+ Standard_Integer  StepShape_QualifiedRepresentationItem::NbQualifiers () const
+-{  return theQualifiers->Length();  }
++{  return theQualifiers.IsNull() ? 0 : theQualifiers->Length();  }
+ 
+ void  StepShape_QualifiedRepresentationItem::SetQualifiers
+   (const Handle(StepShape_HArray1OfValueQualifier)& qualifiers)
+diff --git a/src/StepShape/StepShape_ShellBasedSurfaceModel.cxx b/src/StepShape/StepShape_ShellBasedSurfaceModel.cxx
+index 4c05333b..8ae62927 100644
+--- a/src/StepShape/StepShape_ShellBasedSurfaceModel.cxx
++++ b/src/StepShape/StepShape_ShellBasedSurfaceModel.cxx
+@@ -49,5 +49,5 @@ StepShape_Shell StepShape_ShellBasedSurfaceModel::SbsmBoundaryValue(const Standa
+ 
+ Standard_Integer StepShape_ShellBasedSurfaceModel::NbSbsmBoundary () const
+ {
+-	return sbsmBoundary->Length();
++	return sbsmBoundary.IsNull() ? 0 : sbsmBoundary->Length();
+ }
 diff --git a/src/StepToGeom/StepToGeom.cxx b/src/StepToGeom/StepToGeom.cxx
-index bb289241..5e5029f5 100644
+index bb289241..ab7170d5 100644
 --- a/src/StepToGeom/StepToGeom.cxx
 +++ b/src/StepToGeom/StepToGeom.cxx
-@@ -1203,6 +1203,8 @@ Handle(Geom_Curve) StepToGeom::MakeCurve (const Handle(StepGeom_Curve)& SC)
+@@ -173,6 +173,8 @@ Handle(Geom_Axis1Placement) StepToGeom::MakeAxis1Placement (const Handle(StepGeo
+ 
+ Handle(Geom_Axis2Placement) StepToGeom::MakeAxis2Placement (const Handle(StepGeom_Axis2Placement3d)& SA)
+ {
++  if (SA.IsNull())
++    return 0;
+   Handle(Geom_CartesianPoint) P = MakeCartesianPoint (SA->Location());
+   if (! P.IsNull())
+   {
+@@ -682,6 +684,11 @@ Handle(TBSplineCurve) MakeBSplineCurveCommon
+   else
+     aBSplineCurveWithKnots = Handle(StepGeom_BSplineCurveWithKnots)::DownCast(theStepGeom_BSplineCurve);
+ 
++  if (aBSplineCurveWithKnots.IsNull()
++   || aBSplineCurveWithKnots->KnotMultiplicities().IsNull()
++   || aBSplineCurveWithKnots->Knots().IsNull()
++   || aBSplineCurveWithKnots->ControlPointsList().IsNull())
++    return 0;
+   const Standard_Integer aDegree = aBSplineCurveWithKnots->Degree();
+   const Standard_Integer NbPoles = aBSplineCurveWithKnots->NbControlPointsList();
+   const Standard_Integer NbKnots = aBSplineCurveWithKnots->NbKnotMultiplicities();
+@@ -859,6 +866,10 @@ Handle(Geom_BSplineSurface) StepToGeom::MakeBSplineSurface (const Handle(StepGeo
+   else
+     BS = Handle(StepGeom_BSplineSurfaceWithKnots)::DownCast(SS);
+ 
++  if (BS.IsNull() || BS->ControlPointsList().IsNull()
++   || BS->UMultiplicities().IsNull() || BS->UKnots().IsNull()
++   || BS->VMultiplicities().IsNull() || BS->VKnots().IsNull())
++    return 0;
+   const Standard_Integer UDeg = BS->UDegree();
+   const Standard_Integer VDeg = BS->VDegree();
+   const Standard_Integer NUPoles = BS->NbControlPointsListI();
+@@ -1008,6 +1019,8 @@ Handle(Geom_BSplineSurface) StepToGeom::MakeBSplineSurface (const Handle(StepGeo
+ 
+ Handle(Geom_CartesianPoint) StepToGeom::MakeCartesianPoint (const Handle(StepGeom_CartesianPoint)& SP)
+ {
++  if (SP.IsNull())
++    return 0;
+   if (SP->NbCoordinates() == 3)
+   {
+     const Standard_Real LF = StepData_GlobalFactors::Intance().LengthFactor();
+@@ -1026,6 +1039,8 @@ Handle(Geom_CartesianPoint) StepToGeom::MakeCartesianPoint (const Handle(StepGeo
+ 
+ Handle(Geom2d_CartesianPoint) StepToGeom::MakeCartesianPoint2d (const Handle(StepGeom_CartesianPoint)& SP)
+ {
++  if (SP.IsNull())
++    return 0;
+   if (SP->NbCoordinates() == 2)
+   {
+     const Standard_Real X = SP->CoordinatesValue(1);
+@@ -1203,6 +1218,8 @@ Handle(Geom_Curve) StepToGeom::MakeCurve (const Handle(StepGeom_Curve)& SC)
  
  Handle(Geom2d_Curve) StepToGeom::MakeCurve2d (const Handle(StepGeom_Curve)& SC)
  {
@@ -6259,8 +8104,105 @@ index bb289241..5e5029f5 100644
    if (SC->IsKind(STANDARD_TYPE(StepGeom_Line))) {
      return MakeLine2d (Handle(StepGeom_Line)::DownCast(SC));
    }
+@@ -1256,6 +1273,8 @@ Handle(Geom_CylindricalSurface) StepToGeom::MakeCylindricalSurface (const Handle
+ 
+ Handle(Geom_Direction) StepToGeom::MakeDirection (const Handle(StepGeom_Direction)& SD)
+ {
++  if (SD.IsNull() || SD->DirectionRatios().IsNull())
++    return 0;
+   if (SD->NbDirectionRatios() >= 3)
+   {
+     const Standard_Real X = SD->DirectionRatiosValue(1);
+@@ -1281,6 +1300,8 @@ Handle(Geom_Direction) StepToGeom::MakeDirection (const Handle(StepGeom_Directio
+ 
+ Handle(Geom2d_Direction) StepToGeom::MakeDirection2d (const Handle(StepGeom_Direction)& SD)
+ {
++  if (SD.IsNull() || SD->DirectionRatios().IsNull())
++    return 0;
+   if (SD->NbDirectionRatios() >= 2)
+   {
+     const Standard_Real X = SD->DirectionRatiosValue(1);
+@@ -2184,6 +2205,8 @@ Handle(Geom2d_BSplineCurve) StepToGeom::MakeTrimmedCurve2d (const Handle(StepGeo
+ 
+ Handle(Geom_VectorWithMagnitude) StepToGeom::MakeVectorWithMagnitude (const Handle(StepGeom_Vector)& SV)
+ {
++  if (SV.IsNull())
++    return 0;
+   // sln 22.10.2001. CTS23496: Vector is not created if direction have not been successfully created
+   Handle(Geom_Direction) D = MakeDirection (SV->Orientation());
+   if (! D.IsNull())
+@@ -2200,6 +2223,8 @@ Handle(Geom_VectorWithMagnitude) StepToGeom::MakeVectorWithMagnitude (const Hand
+ 
+ Handle(Geom2d_VectorWithMagnitude) StepToGeom::MakeVectorWithMagnitude2d (const Handle(StepGeom_Vector)& SV)
+ {
++  if (SV.IsNull())
++    return 0;
+   // sln 23.10.2001. CTS23496: Vector is not created if direction have not been successfully created (MakeVectorWithMagnitude2d(...) function)
+   Handle(Geom2d_Direction) D = MakeDirection2d (SV->Orientation());
+   if (! D.IsNull())
+diff --git a/src/StepToTopoDS/StepToTopoDS_GeometricTool.cxx b/src/StepToTopoDS/StepToTopoDS_GeometricTool.cxx
+index 19e5d185..c1b3e726 100644
+--- a/src/StepToTopoDS/StepToTopoDS_GeometricTool.cxx
++++ b/src/StepToTopoDS/StepToTopoDS_GeometricTool.cxx
+@@ -223,7 +223,7 @@ Standard_Boolean  StepToTopoDS_GeometricTool::IsLikeSeam
+ // ----------------------------------------------------------------------------
+ 
+ Standard_Boolean  StepToTopoDS_GeometricTool::UpdateParam3d(
+-  const Handle(Geom_Curve)& theCurve,
++  Handle(Geom_Curve)& theCurve,
+   Standard_Real& w1,
+   Standard_Real& w2,
+   const Standard_Real preci)
+@@ -359,7 +359,7 @@ Standard_Boolean  StepToTopoDS_GeometricTool::UpdateParam3d(
+ #endif
+       w1 = theCurve->ReversedParameter(w1);
+       w2 = theCurve->ReversedParameter(w2);
+-      theCurve->Reverse();
++      theCurve = theCurve->Reversed(); // a copy: other edges may be built on this one
+     }
+     //:j9 abv 11 Dec 98: PRO7747 #4875, after :j8:    else 
+     if (w1 == w2)
+@@ -385,7 +385,7 @@ Standard_Boolean  StepToTopoDS_GeometricTool::UpdateParam3d(
+ #endif
+       w1 = theCurve->ReversedParameter(w1);
+       w2 = theCurve->ReversedParameter(w2);
+-      theCurve->Reverse();
++      theCurve = theCurve->Reversed(); // a copy: other edges may be built on this one
+     }
+     //pdn 11.01.99 #144 bm1_pe_t4 protection of exceptions in draw
+     if (w1 == w2)
+diff --git a/src/StepToTopoDS/StepToTopoDS_GeometricTool.hxx b/src/StepToTopoDS/StepToTopoDS_GeometricTool.hxx
+index 1a6d972c..455c3aef 100644
+--- a/src/StepToTopoDS/StepToTopoDS_GeometricTool.hxx
++++ b/src/StepToTopoDS/StepToTopoDS_GeometricTool.hxx
+@@ -47,7 +47,7 @@ public:
+   
+   Standard_EXPORT static Standard_Boolean IsLikeSeam (const Handle(StepGeom_SurfaceCurve)& SC, const Handle(StepGeom_Surface)& S, const Handle(StepShape_Edge)& E, const Handle(StepShape_EdgeLoop)& EL);
+   
+-  Standard_EXPORT static Standard_Boolean UpdateParam3d (const Handle(Geom_Curve)& C, Standard_Real& w1, Standard_Real& w2, const Standard_Real preci);
++  Standard_EXPORT static Standard_Boolean UpdateParam3d (Handle(Geom_Curve)& C, Standard_Real& w1, Standard_Real& w2, const Standard_Real preci);
+ 
+ 
+ 
+diff --git a/src/StepToTopoDS/StepToTopoDS_MakeTransformed.cxx b/src/StepToTopoDS/StepToTopoDS_MakeTransformed.cxx
+index 7ba4d045..7ee5a2a8 100644
+--- a/src/StepToTopoDS/StepToTopoDS_MakeTransformed.cxx
++++ b/src/StepToTopoDS/StepToTopoDS_MakeTransformed.cxx
+@@ -121,6 +121,12 @@ TopoDS_Shape  StepToTopoDS_MakeTransformed::TranslateMappedItem
+ {
+   TopoDS_Shape theResult;
+ 
++  if (mapit->MappingSource().IsNull())
++  {
++    TP->AddWarning(mapit,"No Shape Produced");
++    return theResult;
++  }
++
+   //  Positionnement : 2 formules
+   //  1/ Ax2 dans Source et comme Target  : passage de Source a Target
+   //  2/ CartesianOperator3d comme Target : on applique
 diff --git a/src/StepToTopoDS/StepToTopoDS_TranslateEdge.cxx b/src/StepToTopoDS/StepToTopoDS_TranslateEdge.cxx
-index cd34da90..0a66fcb1 100644
+index cd34da90..134468a7 100644
 --- a/src/StepToTopoDS/StepToTopoDS_TranslateEdge.cxx
 +++ b/src/StepToTopoDS/StepToTopoDS_TranslateEdge.cxx
 @@ -298,6 +298,13 @@ void StepToTopoDS_TranslateEdge::Init(const Handle(StepShape_Edge)& aEdge,
@@ -6277,6 +8219,15 @@ index cd34da90..0a66fcb1 100644
    done = Standard_True;
    
    // ----------------------------------------------------------
+@@ -484,7 +491,7 @@ Handle(Geom2d_Curve)  StepToTopoDS_TranslateEdge::MakePCurve
+ {
+   Handle(Geom2d_Curve) C2d;
+   const Handle(StepRepr_DefinitionalRepresentation) DRI = PCU->ReferenceToCurve();
+-  if( DRI.IsNull()) return C2d;
++  if( DRI.IsNull() || DRI->NbItems() < 1) return C2d;
+   const Handle(StepGeom_Curve) StepCurve = Handle(StepGeom_Curve)::DownCast(DRI->ItemsValue(1));
+   try
+   {
 diff --git a/src/StepToTopoDS/StepToTopoDS_TranslateEdgeLoop.cxx b/src/StepToTopoDS/StepToTopoDS_TranslateEdgeLoop.cxx
 index 9de5910c..4414412d 100644
 --- a/src/StepToTopoDS/StepToTopoDS_TranslateEdgeLoop.cxx
@@ -6375,6 +8326,249 @@ index 81449620..dfb21a59 100644
      BRep_Builder B;
      TopoDS_Vertex V;
      B.MakeVertex(V, P2->Pnt(), Precision::Confusion()); //:S4136: preci
+diff --git a/src/StepVisual/StepVisual_CompositeText.cxx b/src/StepVisual/StepVisual_CompositeText.cxx
+index b460bb7d..47c01263 100644
+--- a/src/StepVisual/StepVisual_CompositeText.cxx
++++ b/src/StepVisual/StepVisual_CompositeText.cxx
+@@ -49,5 +49,5 @@ StepVisual_TextOrCharacter StepVisual_CompositeText::CollectedTextValue(const St
+ 
+ Standard_Integer StepVisual_CompositeText::NbCollectedText () const
+ {
+-	return collectedText->Length();
++	return collectedText.IsNull() ? 0 : collectedText->Length();
+ }
+diff --git a/src/StepVisual/StepVisual_ContextDependentOverRidingStyledItem.cxx b/src/StepVisual/StepVisual_ContextDependentOverRidingStyledItem.cxx
+index 4f18aa9d..9be3336b 100644
+--- a/src/StepVisual/StepVisual_ContextDependentOverRidingStyledItem.cxx
++++ b/src/StepVisual/StepVisual_ContextDependentOverRidingStyledItem.cxx
+@@ -54,5 +54,5 @@ StepVisual_StyleContextSelect StepVisual_ContextDependentOverRidingStyledItem::S
+ 
+ Standard_Integer StepVisual_ContextDependentOverRidingStyledItem::NbStyleContext () const
+ {
+-	return styleContext->Length();
++	return styleContext.IsNull() ? 0 : styleContext->Length();
+ }
+diff --git a/src/StepVisual/StepVisual_Invisibility.cxx b/src/StepVisual/StepVisual_Invisibility.cxx
+index 3b0b24e7..99924300 100644
+--- a/src/StepVisual/StepVisual_Invisibility.cxx
++++ b/src/StepVisual/StepVisual_Invisibility.cxx
+@@ -45,5 +45,5 @@ StepVisual_InvisibleItem StepVisual_Invisibility::InvisibleItemsValue(const Stan
+ 
+ Standard_Integer StepVisual_Invisibility::NbInvisibleItems () const
+ {
+-	return invisibleItems->Length();
++	return invisibleItems.IsNull() ? 0 : invisibleItems->Length();
+ }
+diff --git a/src/StepVisual/StepVisual_SurfaceStyleParameterLine.cxx b/src/StepVisual/StepVisual_SurfaceStyleParameterLine.cxx
+index ea206442..3f3a1860 100644
+--- a/src/StepVisual/StepVisual_SurfaceStyleParameterLine.cxx
++++ b/src/StepVisual/StepVisual_SurfaceStyleParameterLine.cxx
+@@ -58,5 +58,5 @@ StepVisual_DirectionCountSelect StepVisual_SurfaceStyleParameterLine::DirectionC
+ 
+ Standard_Integer StepVisual_SurfaceStyleParameterLine::NbDirectionCounts () const
+ {
+-	return directionCounts->Length();
++	return directionCounts.IsNull() ? 0 : directionCounts->Length();
+ }
+diff --git a/src/StepVisual/StepVisual_TextStyleWithBoxCharacteristics.cxx b/src/StepVisual/StepVisual_TextStyleWithBoxCharacteristics.cxx
+index 73ccc3e8..deef2a84 100644
+--- a/src/StepVisual/StepVisual_TextStyleWithBoxCharacteristics.cxx
++++ b/src/StepVisual/StepVisual_TextStyleWithBoxCharacteristics.cxx
+@@ -51,5 +51,5 @@ StepVisual_BoxCharacteristicSelect StepVisual_TextStyleWithBoxCharacteristics::C
+ 
+ Standard_Integer StepVisual_TextStyleWithBoxCharacteristics::NbCharacteristics () const
+ {
+-	return characteristics->Length();
++	return characteristics.IsNull() ? 0 : characteristics->Length();
+ }
+diff --git a/src/TopExp/TopExp.cxx b/src/TopExp/TopExp.cxx
+index c5f2eb44..b7de8663 100644
+--- a/src/TopExp/TopExp.cxx
++++ b/src/TopExp/TopExp.cxx
+@@ -251,7 +251,7 @@ void  TopExp::Vertices(const TopoDS_Wire& W,
+ {
+   Vfirst = Vlast = TopoDS_Vertex(); // nullify
+ 
+-  TopTools_MapOfShape vmap;
++  TopTools_IndexedMapOfShape vmap;
+   TopoDS_Iterator it(W);
+   TopoDS_Vertex   V1,V2;
+ 
+@@ -264,8 +264,8 @@ void  TopExp::Vertices(const TopoDS_Wire& W,
+     // add or remove in the vertex map
+     V1.Orientation(TopAbs_FORWARD);
+     V2.Orientation(TopAbs_REVERSED);
+-    if (!vmap.Add(V1)) vmap.Remove(V1);
+-    if (!vmap.Add(V2)) vmap.Remove(V2);
++    if (!vmap.RemoveKey(V1)) vmap.Add(V1);
++    if (!vmap.RemoveKey(V2)) vmap.Add(V2);
+ 
+     it.Next();
+   }
+@@ -278,15 +278,12 @@ void  TopExp::Vertices(const TopoDS_Wire& W,
+ //    Vlast  = TopoDS::Vertex(V2.Oriented(TopAbs_REVERSED));
+   }
+   else if (vmap.Extent() == 2) { //open
+-    TopTools_MapIteratorOfMapOfShape ite(vmap);
+-    
+-    while (ite.More() && ite.Key().Orientation() != TopAbs_FORWARD) 
+-      ite.Next();
+-    if (ite.More()) Vfirst = TopoDS::Vertex(ite.Key());
+-    ite.Initialize(vmap);
+-    while (ite.More() && ite.Key().Orientation() != TopAbs_REVERSED) 
+-      ite.Next();
+-    if (ite.More()) Vlast = TopoDS::Vertex(ite.Key());
++    for (Standard_Integer i = 2; i >= 1; i--)
++    {
++      const TopoDS_Shape& aV = vmap.FindKey(i);
++      if (aV.Orientation() == TopAbs_FORWARD) Vfirst = TopoDS::Vertex(aV);
++      else if (aV.Orientation() == TopAbs_REVERSED) Vlast = TopoDS::Vertex(aV);
++    }
+   }
+ }
+ 
+diff --git a/src/TopTools/TopTools_LocationSet.cxx b/src/TopTools/TopTools_LocationSet.cxx
+index 9f336eed..31b80055 100644
+--- a/src/TopTools/TopTools_LocationSet.cxx
++++ b/src/TopTools/TopTools_LocationSet.cxx
+@@ -15,6 +15,7 @@
+ // commercial license or contractual agreement.
+ 
+ 
++#include <iomanip>
+ #include <GeomTools.hxx>
+ #include <gp_Ax3.hxx>
+ #include <gp_Vec.hxx>
+@@ -249,16 +250,16 @@ void  TopTools_LocationSet::Read(Standard_IStream& IS, const Message_ProgressRan
+ {
+   myMap.Clear();
+ 
+-  char buffer[255];
+-  Standard_Integer l1,p;
++  char buffer[255] = "";
++  Standard_Integer l1 = 0, p = 0;
+ 
+-  IS >> buffer;
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   if (strcmp(buffer,"Locations")) {
+     std::cout << "Not a location table "<<std::endl;
+     return;
+   }
+ 
+-  Standard_Integer i, nbLoc;
++  Standard_Integer i, nbLoc = 0;
+   IS >> nbLoc;
+   
+   TopLoc_Location L;
+@@ -266,8 +267,8 @@ void  TopTools_LocationSet::Read(Standard_IStream& IS, const Message_ProgressRan
+     
+   //OCC19559
+   Message_ProgressScope PS(theProgress, "Locations", nbLoc);
+-  for (i = 1; i <= nbLoc&& PS.More(); i++, PS.Next()) {
+-    Standard_Integer typLoc;
++  for (i = 1; i <= nbLoc&& PS.More() && !IS.fail(); i++, PS.Next()) {
++    Standard_Integer typLoc = 0;
+     IS >> typLoc;
+     
+     if (typLoc == 1) {
+@@ -278,7 +279,7 @@ void  TopTools_LocationSet::Read(Standard_IStream& IS, const Message_ProgressRan
+     else if (typLoc == 2) {
+       L = TopLoc_Location();
+       IS >> l1;
+-      while (l1 != 0) { 
++      while (l1 != 0 && !IS.fail()) { 
+ 	IS >> p;
+ 	TopLoc_Location L1 = myMap(l1);
+ 	L = L1.Powered(p) *L;
+diff --git a/src/TopTools/TopTools_ShapeSet.cxx b/src/TopTools/TopTools_ShapeSet.cxx
+index 62d6553c..d47f1030 100644
+--- a/src/TopTools/TopTools_ShapeSet.cxx
++++ b/src/TopTools/TopTools_ShapeSet.cxx
+@@ -22,6 +22,7 @@
+ //                authentication we cut last '\r' in the line (which will
+ //                be present if file is in DOS coding)
+ 
++#include <iomanip>
+ #include <Message_ProgressScope.hxx>
+ #include <TCollection_AsciiString.hxx>
+ #include <TopoDS_Iterator.hxx>
+@@ -555,8 +556,8 @@ void  TopTools_ShapeSet::Write(Standard_OStream& OS, const Message_ProgressRange
+ 
+ static TopAbs_ShapeEnum ReadShapeEnum(Standard_IStream& IS)
+ {
+-  char buffer[255];
+-  IS >> buffer;
++  char buffer[255] = "";
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+ 
+   switch (buffer[0]) {
+ 
+@@ -668,8 +669,8 @@ void  TopTools_ShapeSet::Read(Standard_IStream& IS, const Message_ProgressRange&
+   // read the shapes
+   //-----------------------------------------
+ 
+-  char buffer[255];
+-  IS >> buffer;
++  char buffer[255] = "";
++  IS >> std::setw (sizeof (buffer)) >> buffer;
+   if (strcmp(buffer,"TShapes")) {
+     std::cout << "Not a TShape table"<<std::endl;
+     // on remet le LC_NUMERIC a la precedente valeur
+@@ -677,12 +678,12 @@ void  TopTools_ShapeSet::Read(Standard_IStream& IS, const Message_ProgressRange&
+     return;
+   }
+ 
+-  Standard_Integer i, nbShapes;
++  Standard_Integer i, nbShapes = 0;
+   IS >> nbShapes;
+ 
+   //OCC19559
+   Message_ProgressScope aPS1 (aPS.Next(15), "Shapes", nbShapes);
+-  for (i = 1; i <= nbShapes && aPS1.More(); i++, aPS1.Next() ) {
++  for (i = 1; i <= nbShapes && aPS1.More() && !IS.fail(); i++, aPS1.Next() ) {
+     TopoDS_Shape S;
+     
+     //Read type and create empty shape.
+@@ -691,7 +692,7 @@ void  TopTools_ShapeSet::Read(Standard_IStream& IS, const Message_ProgressRange&
+     ReadGeometry(T,IS,S);
+     
+     // Set the flags
+-    IS >> buffer;
++    IS >> std::setw (sizeof (buffer)) >> buffer;
+ 
+     // sub-shapes
+     TopoDS_Shape SS;
+@@ -699,7 +700,7 @@ void  TopTools_ShapeSet::Read(Standard_IStream& IS, const Message_ProgressRange&
+       Read(SS,IS,nbShapes);
+       if (!SS.IsNull())
+         AddShapes(S,SS);
+-    } while(!SS.IsNull());
++    } while(!SS.IsNull() && !IS.fail());
+ 
+     S.Free      (buffer[0] == '1');
+     S.Modified  (buffer[1] == '1');
+@@ -787,9 +788,9 @@ void  TopTools_ShapeSet::Read(TopoDS_Shape& S,
+     S = TopoDS_Shape();
+     return;
+   }
+-  char buffer[255];
+-  IS >> buffer;
+-  if (buffer[0] == '*') 
++  char buffer[255] = "";
++  IS >> std::setw (sizeof (buffer)) >> buffer;
++  if (buffer[0] == '*' || buffer[0] == '\0') 
+     S = TopoDS_Shape();
+   else {
+     S = myShapes(nbshapes - atoi(buffer+1) + 1);
+@@ -812,7 +813,7 @@ void  TopTools_ShapeSet::Read(TopoDS_Shape& S,
+       break;
+     }
+ 
+-    Standard_Integer l;
++    Standard_Integer l = 0;
+     IS >> l;
+     S.Location(myLocations.Location(l), Standard_False);
+   }
 diff --git a/src/XSAlgo/XSAlgo_AlgoContainer.cxx b/src/XSAlgo/XSAlgo_AlgoContainer.cxx
 index 60da8293..c8a62695 100644
 --- a/src/XSAlgo/XSAlgo_AlgoContainer.cxx

@@ -43,6 +43,10 @@ const modules = () => {
 // before its conversion came, which then takes it as it is.
 let loaded = null;
 let taken = false; // a conversion has come: a prime not yet run gives way
+// The converter asked for its side tables (occt-tables.bin: only some files' conversions do) and they
+// did not come: it aborts, which is said as a download that failed, not as a crash. (On the multi-core
+// build's other threads it is not heard here; the page's second try, on one thread, hears it.)
+let tablesLost = false;
 // (a load that failed is forgotten: the next message loads it again, and says its own failure)
 const startLoad = (VENDOR, mark) => {
   const l = { vendor: VENDOR, p: loadConverter(VENDOR, mark) };
@@ -139,6 +143,7 @@ async function loadConverter(VENDOR, mark) {
       // the multi-core build starts its threads from this script; left to
       // itself it would take this worker's own URL
       mainScriptUrlOrBlob: `${VENDOR}occt-import-js.js`,
+      printErr: (t) => { if (/^occt-tables\.bin could not be read/.test(t)) tablesLost = true; console.error(t); },
       onProgress: (phase, fraction) => postMessage({ type: 'occt', phase, fraction }),
     }).catch((e) => { throw /fetch|network|load|404/i.test(String(e && e.message ? e.message : e)) ? unavailable() : e; });
     starting.catch(() => {}); // (its failure is said where it is waited for)
@@ -189,7 +194,8 @@ onmessage = async (ev) => {
     // says why there are none -- js/cadmesh.js KEEP_WITHOUT_EDGES)
     const out = fmt.encodeCadmesh(model, { onEdgesError: fmt.KEEP_WITHOUT_EDGES });
     postMessage({ type: 'done', buffer: out, ms: Math.round(t1 - t0), unmeshedFaces: model.unmeshedFaces, at }, [out]);
-  } catch (e) {
+  } catch (err) {
+    const e = tablesLost ? unavailable() : err;
     postMessage({ type: 'error', message: String(e && e.message ? e.message : e) });
   }
 };

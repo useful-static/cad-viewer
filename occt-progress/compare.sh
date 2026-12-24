@@ -9,9 +9,12 @@
 # header, so a build that reports them can be gated against one that does
 # not; when build A reports them, B must report the same (a build that stops
 # reporting them is a change).
-# Prints one line per file (SAME / DIFF / STATUS / STATUS+DIFF / FAIL-A /
-# FAIL-B, the two times), then a summary. Exit 0 when every file is SAME, 1
-# otherwise.
+# Prints one line per file (the verdict, the two times), then a summary:
+#   SAME, DIFF, STATUS, STATUS+DIFF   both convert it
+#   SAME-FAIL   both refuse it, with the same messages (the corpus holds such
+#               files: no faces in them): no difference
+#   FAIL-A, FAIL-B, FAIL-BOTH         one refuses it, or both but differently
+# Exit 0 when every file is SAME or SAME-FAIL, 1 otherwise.
 
 set -euo pipefail
 
@@ -46,7 +49,13 @@ one() { # a b out file
 	# report it must agree, or the classification changed
 	sa="$(grep -m1 '^bodies by b-rep status' "${out}/${key}.a.log" || true)"
 	sb="$(grep -m1 '^bodies by b-rep status' "${out}/${key}.b.log" || true)"
-	if ((ra)); then verdict="FAIL-A"
+	if ((ra && rb)); then
+		# the messages, with the build's directory and the output's name taken out
+		local ma mb
+		ma="$(<"${out}/${key}.a.log")" mb="$(<"${out}/${key}.b.log")"
+		ma="${ma//"${a}"/BUILD}" mb="${mb//"${b}"/BUILD}"
+		if [[ "${ma//"${key}.a."/}" == "${mb//"${key}.b."/}" ]]; then verdict="SAME-FAIL"; else verdict="FAIL-BOTH"; fi
+	elif ((ra)); then verdict="FAIL-A"
 	elif ((rb)); then verdict="FAIL-B"
 	else
 		local mesh="SAME" status=""
@@ -82,11 +91,12 @@ main() {
 	mkdir -p "${out}"
 	local results="${out}/results.txt"
 	printf '%s\0' "$@" | xargs -0 -P "${jobs}" -I{} bash -c 'one "$0" "$1" "$2" "$3"' "${a}" "${b}" "${out}" {} | tee "${results}"
-	local n same
+	local n same refused
 	n=$(wc -l < "${results}")
-	same=$(grep -c '^SAME' "${results}" || true)
-	echo "RESULT: ${same}/${n} files byte-identical (A=${a}, B=${b})"
-	[[ "${same}" == "${n}" ]]
+	same=$(grep -c '^SAME ' "${results}" || true)
+	refused=$(grep -c '^SAME-FAIL ' "${results}" || true)
+	echo "RESULT: ${same}/${n} files byte-identical, ${refused} refused alike, $((n - same - refused)) different (A=${a}, B=${b})"
+	((n == $# && same + refused == n))
 }
 
 main "$@"

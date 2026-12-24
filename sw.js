@@ -15,7 +15,8 @@
 
 // The page and every module it can load, kept at install: with the shell alone, a visitor offline
 // after one visit got the page and not js/main.js -- a dead page. (The converter, vendor/, is kept
-// once fetched: a STEP file opens offline after one has been converted online.) APP_JS is every
+// once fetched: a STEP file opens offline after one has been converted online, but one that needs
+// the converter's side tables, kept only once a file has needed them.) APP_JS is every
 // file in js/ (tests/test-sw.mjs holds the two to each other)
 const APP_JS = ['ar.js', 'assembly-ui.js', 'bom.js', 'boot-check.js', 'box-tree.js', 'cadmesh.js', 'camera.js', 'check-page.js', 'clearance-worker.js', 'clearance.js', 'cli-args.js', 'codepages.js', 'companions.js', 'compare.js', 'converter-choice.js', 'crc32.js', 'datum.js',
   'drawing-svg.js', 'dwg.js', 'dxf-ui.js', 'dxf-view.js', 'dxf.js', 'early-fetch.js', 'early.js', 'edges-worker.js', 'edges.js', 'export-formats.js', 'export-mesh.js', 'face-order.js', 'formats.js',
@@ -153,4 +154,4 @@ self.addEventListener('fetch', (e) => {
     return res;
   })());
 });
-// build 03c372d7a90c: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
+// build 0cef113e9abd: the app's files, hashed by export-public.py (a deploy that changes them changes this file)

@@ -133,7 +133,12 @@ else {
     try {
       const r = child('check', d);
       assert.ok(!r.out?.check, 'no values without the file');
-      assert.match(r.stdout + r.stderr + (r.out?.errors || []).join('\n'), /occt-tables\.bin could not be read/);
+      const said = r.stdout + r.stderr + (r.out?.errors || []).join('\n');
+      assert.match(said, /occt-tables\.bin could not be read/);
+      // (the words js/step-worker.js knows it by: said to the visitor as a download that failed)
+      const known = /if \(\/(\^occt-tables.+?)\/\.test\(t\)\) tablesLost = true/.exec(readFileSync(join(HERE, '..', 'js', 'step-worker.js'), 'utf8'))?.[1];
+      assert.ok(known, 'step-worker.js tablesLost in its known form');
+      assert.match(said, new RegExp(known, 'm'));
     } finally {
       rmSync(d, { recursive: true, force: true });
     }
