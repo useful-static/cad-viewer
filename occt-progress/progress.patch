@@ -1,8 +1,22 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5e1568d..585cdff 100644
+index 5e1568d..191fbed 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -310,7 +310,9 @@ source_group ("OCCT" FILES ${OcctSourceFiles})
+@@ -298,6 +298,13 @@ AddOcctModule (XSControl)
+ 
+ file (GLOB OcctSourceFiles ${OcctSourceFolders})
+ 
++# the IGES reader counts on a null read being made an exception, which WebAssembly cannot (Standard_Handle.hxx)
++foreach (OcctSourceFile ${OcctSourceFiles})
++	if (OcctSourceFile MATCHES "/src/(IGES[A-Za-z]*|ShapeAlgo)/")
++		set_source_files_properties (${OcctSourceFile} PROPERTIES COMPILE_DEFINITIONS OCCT_CHECK_NULL_HANDLES)
++	endif ()
++endforeach ()
++
+ set (OcctImportJSSourcesFolder occt-import-js/src)
+ file (GLOB
+ 	OcctImportJSSourceFiles CONFIGURE_DEPENDS
+@@ -310,7 +317,9 @@ source_group ("OCCT" FILES ${OcctSourceFiles})
  if (${EMSCRIPTEN})
  	add_executable (OcctImportJS ${OcctImportJSSourceFiles} ${OcctSourceFiles})
  	target_compile_options (OcctImportJS PUBLIC "$<$<CONFIG:Debug>:-gsource-map>")
@@ -14,18 +28,19 @@ index 5e1568d..585cdff 100644
  	target_compile_options (OcctImportJS PUBLIC -fwasm-exceptions)
  
 diff --git a/occt-import-js/src/importer-brep.cpp b/occt-import-js/src/importer-brep.cpp
-index b7c4158..d987202 100644
+index b7c4158..a2fc246 100644
 --- a/occt-import-js/src/importer-brep.cpp
 +++ b/occt-import-js/src/importer-brep.cpp
-@@ -6,6 +6,7 @@
+@@ -6,6 +6,8 @@
  #include <TopoDS_Face.hxx>
  #include <BRep_Builder.hxx>
  #include <BRepTools.hxx>
++#include <Standard_Failure.hxx>
 +#include <TopoDS_Compound.hxx>
  
  class BrepShapeMesh : public Mesh
  {
-@@ -36,6 +37,11 @@ public:
+@@ -36,6 +38,11 @@ public:
          }
      }
  
@@ -37,7 +52,7 @@ index b7c4158..d987202 100644
  private:
      const TopoDS_Shape& shape;
  };
-@@ -75,6 +81,18 @@ public:
+@@ -75,6 +82,18 @@ public:
          }
      }
  
@@ -56,7 +71,17 @@ index b7c4158..d987202 100644
  private:
      const TopoDS_Shape& shape;
  };
-@@ -148,6 +166,7 @@ Importer::Result ImporterBrep::LoadFile (const std::vector<std::uint8_t>& fileCo
+@@ -143,11 +162,16 @@ Importer::Result ImporterBrep::LoadFile (const std::vector<std::uint8_t>& fileCo
+     std::istream inputStream (&inputBuffer);
+ 
+     BRep_Builder builder;
+-    BRepTools::Read (shape, inputStream, builder);
++    try {
++        BRepTools::Read (shape, inputStream, builder);
++    } catch (Standard_Failure const&) {
++        shape.Nullify (); // a damaged file: an index out of its table, a matrix that is none
++    }
+     if (shape.IsNull ()) {
          return Importer::Result::ImportFailed;
      }
  
@@ -65,19 +90,23 @@ index b7c4158..d987202 100644
      return Importer::Result::Success;
  }
 diff --git a/occt-import-js/src/importer-iges.cpp b/occt-import-js/src/importer-iges.cpp
-index 5e82196..fb84cd6 100644
+index 5e82196..eea0317 100644
 --- a/occt-import-js/src/importer-iges.cpp
 +++ b/occt-import-js/src/importer-iges.cpp
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,8 @@
  #include "importer-iges.hpp"
  #include "importer-utils.hpp"
 +#include "progress.hpp"
++
++#include <Standard_Failure.hxx>
  
  #include <TDocStd_Document.hxx>
  #include <IGESCAFControl_Reader.hxx>
-@@ -24,13 +25,16 @@ bool ImporterIges::TransferToDocument (const std::vector<std::uint8_t>& fileCont
+@@ -23,14 +26,24 @@ bool ImporterIges::TransferToDocument (const std::vector<std::uint8_t>& fileCont
+     IGESCAFControl_Reader igesCafReader;
      igesCafReader.SetColorMode (true);
      igesCafReader.SetNameMode (true);
++    igesCafReader.SetLayerMode (false); // no result has them
  
 +    ReportProgress (ProgressPhase::Read, 0.0);
      IFSelect_ReturnStatus readStatus = igesCafReader.ReadFile (dummyFileName.c_str ());
@@ -85,16 +114,23 @@ index 5e82196..fb84cd6 100644
          std::remove (dummyFileName.c_str ());
          return false;
      }
-+    ReportProgress (ProgressPhase::Read, 1.0);
- 
+-
 -    if (!igesCafReader.Transfer (document)) {
++    ReportProgress (ProgressPhase::Read, 1.0);
++
 +    Handle (JsProgress) progress = new JsProgress (ProgressPhase::Transfer);
-+    if (!igesCafReader.Transfer (document, progress->Start ())) {
++    bool transferred = false;
++    try {
++        transferred = igesCafReader.Transfer (document, progress->Start ());
++    } catch (Standard_Failure const&) {
++        // a damaged file
++    }
++    if (!transferred) {
          std::remove (dummyFileName.c_str ());
          return false;
      }
 diff --git a/occt-import-js/src/importer-step.cpp b/occt-import-js/src/importer-step.cpp
-index a580b47..69c53af 100644
+index a580b47..79c4628 100644
 --- a/occt-import-js/src/importer-step.cpp
 +++ b/occt-import-js/src/importer-step.cpp
 @@ -1,8 +1,10 @@
@@ -108,10 +144,16 @@ index a580b47..69c53af 100644
  
  ImporterStep::ImporterStep () :
      ImporterXcaf ()
-@@ -15,19 +17,26 @@ bool ImporterStep::TransferToDocument (const std::vector<std::uint8_t>& fileCont
+@@ -15,19 +17,32 @@ bool ImporterStep::TransferToDocument (const std::vector<std::uint8_t>& fileCont
      STEPCAFControl_Reader stepCafReader;
      stepCafReader.SetColorMode (true);
      stepCafReader.SetNameMode (true);
++    // no result has these: not read into the document (nor is a damaged one of them, which could crash)
++    stepCafReader.SetLayerMode (false);
++    stepCafReader.SetPropsMode (false);
++    stepCafReader.SetGDTMode (false);
++    stepCafReader.SetMatMode (false);
++    stepCafReader.SetViewMode (false);
 +    // which edges join their faces smoothly: marked on the shape for modelling and
 +    // drawing, read by nothing from here on (the mesh does not depend on it)
 +    Interface_Static::SetRVal ("read.encoderegularity.angle", 0.0);
@@ -137,7 +179,7 @@ index a580b47..69c53af 100644
      return true;
  }
 diff --git a/occt-import-js/src/importer-utils.cpp b/occt-import-js/src/importer-utils.cpp
-index a1a7c77..76c8f36 100644
+index a1a7c77..8ebbb7f 100644
 --- a/occt-import-js/src/importer-utils.cpp
 +++ b/occt-import-js/src/importer-utils.cpp
 @@ -1,16 +1,496 @@
@@ -650,11 +692,43 @@ index a1a7c77..76c8f36 100644
      }
  }
  
-@@ -115,14 +599,18 @@ UnitsMethods_LengthUnit LinearUnitToLengthUnit (ImportParams::LinearUnit linearU
+@@ -61,7 +545,11 @@ void OcctFace::EnumerateNormals (const std::function<void (double, double, doubl
+     bool isReversed = (face.Orientation () == TopAbs_REVERSED);
+     gp_Trsf transformation = location.Transformation ();
+     for (Standard_Integer nodeIndex = 1; nodeIndex <= triangulation->NbNodes (); nodeIndex++) {
+-        gp_Dir normal = triangulation->Normal (nodeIndex);
++        // a normal of no length (a surface shrunk to a point there) has no direction: any will do
++        gp_Vec3f stored;
++        triangulation->Normal (nodeIndex, stored);
++        const gp_XYZ direction (stored.x (), stored.y (), stored.z ());
++        gp_Dir normal = direction.Modulus () > gp::Resolution () ? gp_Dir (direction) : gp_Dir (0.0, 0.0, 1.0);
+         normal.Transform (transformation);
+         if (isReversed) {
+             onNormal (-normal.X (), -normal.Y (), -normal.Z ());
+@@ -115,14 +603,37 @@ UnitsMethods_LengthUnit LinearUnitToLengthUnit (ImportParams::LinearUnit linearU
      }
  }
  
 -bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params)
++// The shape's box; where an edge or a surface of a damaged file throws, that of the faces that have one.
++static void AddToBox (const TopoDS_Shape& shape, Bnd_Box& box)
++{
++    try {
++        BRepBndLib::Add (shape, box, false);
++        return;
++    } catch (Standard_Failure const&) {
++        box.SetVoid ();
++    }
++    for (TopExp_Explorer ex (shape, TopAbs_FACE); ex.More (); ex.Next ()) {
++        try {
++            Bnd_Box faceBox;
++            BRepBndLib::Add (ex.Current (), faceBox, false);
++            box.Add (faceBox);
++        } catch (Standard_Failure const&) {
++        }
++    }
++}
++
 +bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params, const Message_ProgressRange& progress)
  {
      Standard_Real linDeflection = params.linearDeflection;
@@ -666,12 +740,13 @@ index a1a7c77..76c8f36 100644
 +    bool haveBox = false;
      if (params.linearDeflectionType == ImportParams::LinearDeflectionType::BoundingBoxRatio) {
 -        Bnd_Box boundingBox;
-         BRepBndLib::Add (shape, boundingBox, false);
+-        BRepBndLib::Add (shape, boundingBox, false);
++        AddToBox (shape, boundingBox);
 +        haveBox = true;
          if (boundingBox.IsVoid ()) {
              return false;
          }
-@@ -141,6 +629,31 @@ bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params)
+@@ -141,6 +652,31 @@ bool TriangulateShape (TopoDS_Shape& shape, const ImportParams& params)
          }
      }
  
