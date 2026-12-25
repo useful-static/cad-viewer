@@ -1142,6 +1142,52 @@ index 7a307bef..31f62f7c 100644
  };
  
  #endif
+diff --git a/src/BRepMesh/BRepMesh_CurveTessellator.cxx b/src/BRepMesh/BRepMesh_CurveTessellator.cxx
+index ec6860af..5af0dc33 100644
+--- a/src/BRepMesh/BRepMesh_CurveTessellator.cxx
++++ b/src/BRepMesh/BRepMesh_CurveTessellator.cxx
+@@ -28,6 +28,8 @@
+ #include <Standard_Failure.hxx>
+ #include <GCPnts_AbscissaPoint.hxx>
+ 
++#include <Standard_NumericError.hxx>
++
+ IMPLEMENT_STANDARD_RTTIEXT(BRepMesh_CurveTessellator, IMeshTools_CurveTessellator)
+ 
+ //=======================================================================
+@@ -149,6 +151,9 @@ Standard_Integer BRepMesh_CurveTessellator::PointsNb () const
+ void BRepMesh_CurveTessellator::splitByDeflection2d ()
+ {
+   const Standard_Integer aNodesNb = myDiscretTool.NbPoints ();
++  // An edge that follows its surface is split a few times, if at all. A damaged file's, whose curve on the
++  // surface goes far from it, is split everywhere, into more points than there is time to mesh.
++  myMaxPoints = aNodesNb + 20000;
+   if (!myDEdge->IsFree ()      &&
+       myDEdge->GetSameParam () &&
+       myDEdge->GetSameRange () &&
+@@ -338,6 +343,10 @@ void BRepMesh_CurveTessellator::splitSegment (
+   midpar = (theFirst + theLast) * 0.5;
+   myCurve.D0 (midpar, midP3d);
+   myDiscretTool.AddPoint (midP3d, midpar, Standard_False);
++  if (myDiscretTool.NbPoints() > myMaxPoints)
++  {
++    throw Standard_NumericError ("BRepMesh_CurveTessellator: an edge of too many points"); // the edge fails
++  }
+ 
+   splitSegment (theSurf, theCurve2d, theFirst, midpar, theNbIter + 1);
+   splitSegment (theSurf, theCurve2d, midpar, theLast, theNbIter + 1);
+diff --git a/src/BRepMesh/BRepMesh_CurveTessellator.hxx b/src/BRepMesh/BRepMesh_CurveTessellator.hxx
+index ddf3bcfa..62e6a2cc 100644
+--- a/src/BRepMesh/BRepMesh_CurveTessellator.hxx
++++ b/src/BRepMesh/BRepMesh_CurveTessellator.hxx
+@@ -97,6 +97,7 @@ private:
+   TopoDS_Edge                   myEdge;
+   BRepAdaptor_Curve             myCurve;
+   GCPnts_TangentialDeflection   myDiscretTool;
++  Standard_Integer              myMaxPoints = 0; //!< the points splitByDeflection2d may come to
+   TopoDS_Vertex                 myFirstVertex;
+   TopoDS_Vertex                 myLastVertex;
+   Standard_Real                 mySquareEdgeDef;
 diff --git a/src/BRepMesh/BRepMesh_Delaun.cxx b/src/BRepMesh/BRepMesh_Delaun.cxx
 index e2bb8fed..c1f91c32 100644
 --- a/src/BRepMesh/BRepMesh_Delaun.cxx
@@ -1307,6 +1353,217 @@ index 04c7df1f..fc66ea41 100755
    BRepMesh_CircleTool                    myCircles;
    IMeshData::VectorOfInteger             mySupVert;
    Standard_Boolean                       myInitCircles;
+diff --git a/src/BRepMesh/BRepMesh_DelaunayDeflectionControlMeshAlgo.hxx b/src/BRepMesh/BRepMesh_DelaunayDeflectionControlMeshAlgo.hxx
+index f3999705..885756eb 100644
+--- a/src/BRepMesh/BRepMesh_DelaunayDeflectionControlMeshAlgo.hxx
++++ b/src/BRepMesh/BRepMesh_DelaunayDeflectionControlMeshAlgo.hxx
+@@ -20,6 +20,8 @@
+ #include <BRepMesh_GeomTool.hxx>
+ #include <GeomLib.hxx>
+ 
++#include <vector>
++
+ //! Extends node insertion Delaunay meshing algo in order to control 
+ //! deflection of generated trianges. Splits triangles failing the check.
+ template<class RangeSplitter, class BaseAlgo>
+@@ -82,6 +84,10 @@ protected:
+     myCouplesMap   = new IMeshData::MapOfOrientedEdges(3 * this->getStructure()->ElementsOfDomain().Extent(), aTmpAlloc);
+     myControlNodes = new IMeshData::ListOfPnt2d(aTmpAlloc);
+     myCircles      = &theMesher.Circles();
++    myNormals.clear();
++    myFitted.clear();
++    // (the surface is not changed here: its spans are calculated once while the nodes come back to them)
++    this->getDFace()->GetSurface()->ChangeSurface().KeepSpans (Standard_True);
+     
+     const Standard_Integer aIterationsNb = 11;
+     Standard_Boolean isInserted = Standard_True;
+@@ -90,6 +96,9 @@ protected:
+     {
+       if (!aPS.More())
+       {
++        this->getDFace()->GetSurface()->ChangeSurface().KeepSpans (Standard_False);
++        std::vector<NodeNormal>().swap (myNormals);
++        std::vector<Standard_Real>().swap (myFitted);
+         return;
+       }
+       // Reset stop condition
+@@ -103,15 +112,36 @@ protected:
+       }
+       // Iterate on current triangles
+       IMeshData::IteratorOfMapOfInteger aTriangleIt(this->getStructure()->ElementsOfDomain());
++      myFitted.resize (this->getStructure()->NbElements() + 1, -1.);
++      Standard_Integer aSkipped = 0;
+       for (; aTriangleIt.More(); aTriangleIt.Next())
+       {
++        // An element's index is given once and the element never changes: one that fitted in an earlier pass
++        // fits, and its links have been checked (myCouplesMap).
++        const Standard_Real aFitted = myFitted[aTriangleIt.Key()];
++        if (aFitted >= 0.)
++        {
++          myIsAllDegenerated = Standard_False;
++          if (aFitted > myMaxSqDeflection)
++          {
++            myMaxSqDeflection = aFitted;
++          }
++          aSkipped = aTriangleIt.Key();
++          continue;
++        }
++
++        evaluateSkipped (aSkipped);
+         const BRepMesh_Triangle& aTriangle = this->getStructure()->GetElement(aTriangleIt.Key());
+-        splitTriangleGeometry(aTriangle);
++        splitTriangleGeometry(aTriangle, myFitted[aTriangleIt.Key()]);
+       }
++      evaluateSkipped (aSkipped);
+ 
+       isInserted = this->insertNodes(myControlNodes, theMesher, aPS.Next());
+     }
+ 
++    this->getDFace()->GetSurface()->ChangeSurface().KeepSpans (Standard_False);
++    std::vector<NodeNormal>().swap (myNormals);
++    std::vector<Standard_Real>().swap (myFitted);
+     myCouplesMap.Nullify();
+     myControlNodes.Nullify();
+ 
+@@ -126,15 +156,27 @@ private:
+   struct TriangleNodeInfo
+   {
+     TriangleNodeInfo()
+-    : isFrontierLink(Standard_False)
++    : Index(0), isFrontierLink(Standard_False)
+     {
+     }
+ 
++    Standard_Integer Index;
++
+     gp_XY            Point2d;
+     gp_XYZ           Point;
+     Standard_Boolean isFrontierLink;
+   };
+ 
++  //! The surface's normal estimated at a node, for the other links that end there.
++  struct NodeNormal
++  {
++    NodeNormal() : State (0) {}
++
++    gp_XY         Point2d; //!< where it was estimated
++    gp_Dir        Normal;
++    unsigned char State;   //!< 0 not estimated yet, 1 there is one, 2 there is none
++  };
++
+   //! Functor computing deflection of a point from surface.
+   class NormalDeviation
+   {
+@@ -204,14 +246,35 @@ private:
+     for (Standard_Integer i = 0; i < 3; ++i)
+     {
+       const BRepMesh_Vertex& aVertex = this->getStructure()->GetNode(theNodesIndices[i]);
++      theInfo[i].Index          = theNodesIndices[i];
+       theInfo[i].Point2d        = this->getRangeSplitter().Scale(aVertex.Coord(), Standard_False).XY();
+       theInfo[i].Point          = this->getNodesMap()->Value(aVertex.Location3d()).XYZ();
+       theInfo[i].isFrontierLink = (this->getStructure()->GetLink(e[i]).Movability() == BRepMesh_Frontier);
+     }
+   }
+ 
++  //! Evaluates the center of the last of the triangles passed over, as if each had been measured: a point next
++  //! to a knot of the surface, evaluated after it, is taken on the side it would have been.
++  void evaluateSkipped (Standard_Integer& theElement)
++  {
++    if (theElement != 0)
++    {
++      Standard_Integer aNodexIndices[3];
++      this->getStructure()->ElementNodes (this->getStructure()->GetElement (theElement), aNodexIndices);
++      gp_XY aPoints[3];
++      for (Standard_Integer i = 0; i < 3; ++i)
++      {
++        aPoints[i] = this->getRangeSplitter().Scale (this->getStructure()->GetNode (aNodexIndices[i]).Coord(), Standard_False).XY();
++      }
++      getPoint3d ((aPoints[0] + aPoints[1] + aPoints[2]) / 3.);
++      theElement = 0;
++    }
++  }
++
+   // Check geometry of the given triangle. If triangle does not suit specified deflection, inserts new point.
+-  void splitTriangleGeometry(const BRepMesh_Triangle& theTriangle)
++  // theFitted is set to the square of its deviation when it need not be measured again.
++  void splitTriangleGeometry(const BRepMesh_Triangle& theTriangle,
++                             Standard_Real&           theFitted)
+   {
+     if (theTriangle.Movability() != BRepMesh_Deleted)
+     {
+@@ -231,7 +294,18 @@ private:
+                                  aNodesInfo[1].Point2d +
+                                  aNodesInfo[2].Point2d) / 3.;
+ 
+-        usePoint(aCenter2d, NormalDeviation(aNodesInfo[0].Point, aNormal));
++        const NormalDeviation aDeviation (aNodesInfo[0].Point, aNormal);
++        const gp_Pnt aCenter = getPoint3d (aCenter2d);
++        const Standard_Real aSqDeviation = aDeviation.SquareDeviation (aCenter);
++        if (aSqDeviation < this->getDFace()->GetDeflection() * this->getDFace()->GetDeflection() &&
++            this->getDFace()->GetSurface()->Surface().IsSettled (aCenter2d.X(), aCenter2d.Y()))
++        {
++          theFitted = aSqDeviation;
++        }
++        if (!checkDeflectionOfPointAndUpdateCache (aCenter2d, aCenter, aSqDeviation))
++        {
++          myControlNodes->Append (aCenter2d);
++        }
+         splitLinks(aNodesInfo, aNodexIndices);
+       }
+     }
+@@ -375,10 +449,8 @@ private:
+                                                     const gp_XY&          /*theMidPoint*/)
+   {
+     gp_Dir aNorm1, aNorm2;
+-    const Handle(Geom_Surface)& aSurf = this->getDFace()->GetSurface()->Surface().Surface();
+-    
+-    if ((GeomLib::NormEstim(aSurf, theNodeInfo1.Point2d, Precision::Confusion(), aNorm1) == 0) &&
+-        (GeomLib::NormEstim(aSurf, theNodeInfo2.Point2d, Precision::Confusion(), aNorm2) == 0))
++    if (estimateNormal (theNodeInfo1, aNorm1) &&
++        estimateNormal (theNodeInfo2, aNorm2))
+     {
+       Standard_Real anAngle = aNorm1.Angle(aNorm2);
+       if (anAngle > this->getParameters().AngleInterior)
+@@ -400,6 +472,30 @@ private:
+     return Standard_True;
+   }
+ 
++  //! Estimates the surface's normal at the given node, once a node.
++  //! @return False if there is none.
++  Standard_Boolean estimateNormal (const TriangleNodeInfo& theNodeInfo,
++                                   gp_Dir&                 theNormal)
++  {
++    if ((size_t )theNodeInfo.Index >= myNormals.size())
++    {
++      myNormals.resize (Max (theNodeInfo.Index + 1, this->getStructure()->NbNodes() + 1));
++    }
++
++    NodeNormal& aKept = myNormals[theNodeInfo.Index];
++    if (aKept.State == 0 ||
++        aKept.Point2d.X() != theNodeInfo.Point2d.X() ||
++        aKept.Point2d.Y() != theNodeInfo.Point2d.Y())
++    {
++      const Handle(Geom_Surface)& aSurf = this->getDFace()->GetSurface()->Surface().Surface();
++      aKept.State   = GeomLib::NormEstim (aSurf, theNodeInfo.Point2d, Precision::Confusion(), aKept.Normal) == 0 ? 1 : 2;
++      aKept.Point2d = theNodeInfo.Point2d;
++    }
++
++    theNormal = aKept.Normal;
++    return aKept.State == 1;
++  }
++
+   //! Returns 3d point corresponding to the given one in 2d space.
+   gp_Pnt getPoint3d (const gp_XY& thePnt2d)
+   {
+@@ -495,6 +591,8 @@ private:
+   Handle(IMeshData::MapOfOrientedEdges) myCouplesMap;
+   Handle(IMeshData::ListOfPnt2d)        myControlNodes;
+   const BRepMesh_CircleTool*            myCircles;
++  std::vector<NodeNormal>               myNormals; //!< by a node's index
++  std::vector<Standard_Real>            myFitted;  //!< by an element's index: the square of its deviation, or -1
+ };
+ 
+ #endif
 diff --git a/src/BRepMesh/BRepMesh_DelaunayNodeInsertionMeshAlgo.hxx b/src/BRepMesh/BRepMesh_DelaunayNodeInsertionMeshAlgo.hxx
 index 606eec61..83e1fa05 100644
 --- a/src/BRepMesh/BRepMesh_DelaunayNodeInsertionMeshAlgo.hxx
@@ -1322,6 +1579,21 @@ index 606eec61..83e1fa05 100644
      theMesher.AddVertices (aVertexIndexes, theRange);
      if (!theRange.More())
      {
+diff --git a/src/BRepMesh/BRepMesh_EdgeParameterProvider.hxx b/src/BRepMesh/BRepMesh_EdgeParameterProvider.hxx
+index ab778b92..c2631f13 100644
+--- a/src/BRepMesh/BRepMesh_EdgeParameterProvider.hxx
++++ b/src/BRepMesh/BRepMesh_EdgeParameterProvider.hxx
+@@ -91,6 +91,10 @@ public:
+     const Standard_Real aLastParam = myCurveAdaptor.LastParameter();
+ 
+     myFoundParam = myCurParam = myFirstParam;
++    if (myParameters->Upper() < myParameters->Lower())
++    {
++      return; // (an edge with no vertices has no points: there is no parameter to be asked for)
++    }
+ 
+     // Extract parameters stored in polygon
+     myOldFirstParam                   = myParameters->Value(myParameters->Lower());
 diff --git a/src/BRepMesh/BRepMesh_FaceChecker.cxx b/src/BRepMesh/BRepMesh_FaceChecker.cxx
 index b78238d6..edb182ea 100644
 --- a/src/BRepMesh/BRepMesh_FaceChecker.cxx
@@ -2116,7 +2388,7 @@ index 9109072f..2eb0e983 100644
  
  };
 diff --git a/src/BRepTools/BRepTools_ShapeSet.cxx b/src/BRepTools/BRepTools_ShapeSet.cxx
-index 3d3026b5..c1f11c3c 100644
+index 3d3026b5..5ce43e88 100644
 --- a/src/BRepTools/BRepTools_ShapeSet.cxx
 +++ b/src/BRepTools/BRepTools_ShapeSet.cxx
 @@ -16,6 +16,7 @@
@@ -2257,7 +2529,17 @@ index 3d3026b5..c1f11c3c 100644
  
      IS >> nbNodes >> nbTriangles >> hasUV;
      if (FormatNb() >= TopTools_FormatVersion_VERSION_3)
-@@ -1598,7 +1599,7 @@ void BRepTools_ShapeSet::ReadTriangulation(Standard_IStream& IS, const Message_P
+@@ -1580,6 +1581,9 @@ void BRepTools_ShapeSet::ReadTriangulation(Standard_IStream& IS, const Message_P
+     }
+     GeomTools::GetReal(IS, d);
+ 
++    // (24 bytes a node, 12 a triangle: a damaged count must not wrap around the size of the array)
++    if (nbNodes < 0 || nbTriangles < 0 || nbNodes > IntegerLast() / 24 || nbTriangles > IntegerLast() / 12)
++      throw Standard_OutOfRange ("BRepTools_ShapeSet: a triangulation of too many nodes or triangles");
+     T = new Poly_Triangulation (nbNodes, nbTriangles, hasUV, hasNormals);
+ 
+     for (j = 1; j <= nbNodes; j++) {
+@@ -1598,7 +1602,7 @@ void BRepTools_ShapeSet::ReadTriangulation(Standard_IStream& IS, const Message_P
      }
        
      // read the triangles
@@ -3020,6 +3302,134 @@ index ed00af0c..206ba75e 100644
  
      while (LocalParameter > FlatKnots(FlatKnots.Upper() - 1)) {
        LocalParameter -= Period ;
+diff --git a/src/BSplSLib/BSplSLib_Cache.cxx b/src/BSplSLib/BSplSLib_Cache.cxx
+index 7ccce9ad..f6fa6f5a 100644
+--- a/src/BSplSLib/BSplSLib_Cache.cxx
++++ b/src/BSplSLib/BSplSLib_Cache.cxx
+@@ -40,7 +40,9 @@ BSplSLib_Cache::BSplSLib_Cache(const Standard_Integer&        theDegreeU,
+                                const TColStd_Array2OfReal*    theWeights)
+ : myIsRational(theWeights != NULL),
+   myParamsU (theDegreeU, thePeriodicU, theFlatKnotsU),
+-  myParamsV (theDegreeV, thePeriodicV, theFlatKnotsV)
++  myParamsV (theDegreeV, thePeriodicV, theFlatKnotsV),
++  myKeptSide (0),
++  myToKeep (Standard_False)
+ {
+   Standard_Integer aMinDegree = Min (theDegreeU, theDegreeV);
+   Standard_Integer aMaxDegree = Max (theDegreeU, theDegreeV);
+@@ -48,6 +50,30 @@ BSplSLib_Cache::BSplSLib_Cache(const Standard_Integer&        theDegreeU,
+   myPolesWeights = new TColStd_HArray2OfReal(1, aMaxDegree + 1, 1, aPWColNumber * (aMinDegree + 1));
+ }
+ 
++//! The parameter is between the span's ends, away from both.
++static Standard_Boolean isInside (const BSplCLib_CacheParams& theParams, const Standard_Real theParameter)
++{
++  const Standard_Real aParam  = theParams.PeriodicNormalization (theParameter);
++  const Standard_Real aMargin = 1.e-6 * theParams.SpanLength + 1.e-12 * (Abs (theParams.SpanStart) + Abs (aParam));
++  return aParam - theParams.SpanStart > aMargin
++      && theParams.SpanStart + theParams.SpanLength - aParam > aMargin;
++}
++
++Standard_Boolean BSplSLib_Cache::IsInsideSpan (const Standard_Real theU, const Standard_Real theV) const
++{
++  return isInside (myParamsU, theU) && isInside (myParamsV, theV);
++}
++
++void BSplSLib_Cache::KeepSpans (const Standard_Boolean theToKeep)
++{
++  myToKeep = theToKeep;
++  if (!theToKeep)
++  {
++    std::vector<KeptSpan>().swap (myKept);
++    myKeptSide = 0;
++  }
++}
++
+ Standard_Boolean BSplSLib_Cache::IsCacheValid(Standard_Real theParameterU,
+                                               Standard_Real theParameterV) const
+ {
+@@ -69,6 +95,33 @@ void BSplSLib_Cache::BuildCache(const Standard_Real&           theParameterU,
+   myParamsU.LocateParameter (aNewParamU, theFlatKnotsU);
+   myParamsV.LocateParameter (aNewParamV, theFlatKnotsV);
+ 
++  if (myToKeep)
++  {
++    if (myKeptSide == 0)
++    {
++      // (at most 2 MB of them)
++      const Standard_Integer aSize = myPolesWeights->Length() * (Standard_Integer )sizeof (Standard_Real);
++      for (myKeptSide = 64; myKeptSide > 4 && myKeptSide * myKeptSide * aSize > 2 * 1024 * 1024;)
++      {
++        myKeptSide /= 2;
++      }
++      myKept.resize (myKeptSide * myKeptSide);
++    }
++    KeptSpan& aKept = myKept[(myParamsU.SpanIndex & (myKeptSide - 1)) * myKeptSide + (myParamsV.SpanIndex & (myKeptSide - 1))];
++    if (aKept.IndexU == myParamsU.SpanIndex && aKept.IndexV == myParamsV.SpanIndex)
++    {
++      myPolesWeights = aKept.PolesWeights;
++      return;
++    }
++    if (aKept.PolesWeights.IsNull())
++    {
++      aKept.PolesWeights = new TColStd_HArray2OfReal (1, myPolesWeights->ColLength(), 1, myPolesWeights->RowLength());
++    }
++    aKept.IndexU = myParamsU.SpanIndex;
++    aKept.IndexV = myParamsV.SpanIndex;
++    myPolesWeights = aKept.PolesWeights;
++  }
++
+   // BSplSLib uses different convention for span parameters than BSplCLib
+   // (Start is in the middle of the span and length is half-span),
+   // thus we need to amend them here
+diff --git a/src/BSplSLib/BSplSLib_Cache.hxx b/src/BSplSLib/BSplSLib_Cache.hxx
+index 965ba6e8..df8dbe06 100644
+--- a/src/BSplSLib/BSplSLib_Cache.hxx
++++ b/src/BSplSLib/BSplSLib_Cache.hxx
+@@ -31,6 +31,8 @@
+ 
+ #include <BSplCLib_CacheParams.hxx>
+ 
++#include <vector>
++
+ //! \brief A cache class for Bezier and B-spline surfaces.
+ //!
+ //! Defines all data, that can be cached on a span of the surface.
+@@ -79,6 +81,16 @@ public:
+                                   const TColgp_Array2OfPnt&      thePoles, 
+                                   const TColStd_Array2OfReal*    theWeights = NULL);
+ 
++  //! Says whether the point is within the span calculated last, clear of its ends: what is evaluated
++  //! there is then the same whichever span was calculated before. (A point next to a knot may be taken
++  //! on either side of it: on the span at hand if that holds it, else on the one LocateParameter gives.)
++  Standard_EXPORT Standard_Boolean IsInsideSpan (const Standard_Real theU, const Standard_Real theV) const;
++
++  //! Keeps the spans calculated, for points that come back to them, or lets them go again.
++  //! For a caller that evaluates one surface at many points and does not change it meanwhile:
++  //! a span kept is not calculated again, and what is evaluated on it is the same to the bit.
++  Standard_EXPORT void KeepSpans (const Standard_Boolean theToKeep);
++
+   //! Calculates the point on the surface for specified parameters
+   //! \param[in]  theU      first parameter for calculation of the value
+   //! \param[in]  theV      second parameter for calculation of the value
+@@ -132,6 +144,17 @@ private:
+                                                 //       x21 y21 z21 [w21] x22 y22 z22 [w22] etc
+                                                 // for non-rational surfaces there is no weight;
+                                                 // size of array: (max(myDegree)+1) * A*(min(myDegree)+1), where A = 4 or 3
++
++  //! A span kept: its indices and its array
++  struct KeptSpan
++  {
++    KeptSpan() : IndexU (-1), IndexV (-1) {}
++    Standard_Integer IndexU, IndexV;
++    Handle(TColStd_HArray2OfReal) PolesWeights;
++  };
++  std::vector<KeptSpan> myKept;                 //!< spans kept, each at the place its indices give (empty: none are kept)
++  Standard_Integer      myKeptSide;             //!< the places are a square of this side, a power of 2 (0: not made yet)
++  Standard_Boolean      myToKeep;               //!< spans calculated are kept
+ };
+ 
+ DEFINE_STANDARD_HANDLE(BSplSLib_Cache, Standard_Transient)
 diff --git a/src/BndLib/BndLib.cxx b/src/BndLib/BndLib.cxx
 index 18e1b39a..e7a9d2d1 100644
 --- a/src/BndLib/BndLib.cxx
@@ -3041,6 +3451,258 @@ index 18e1b39a..e7a9d2d1 100644
        if(aTeta1 < 0.)
        {
          do{ aTeta1 += 2.*M_PI; } while (aTeta1 < 0.);
+diff --git a/src/CSLib/CSLib_Class2d.cxx b/src/CSLib/CSLib_Class2d.cxx
+index ea515444..4645a88b 100644
+--- a/src/CSLib/CSLib_Class2d.cxx
++++ b/src/CSLib/CSLib_Class2d.cxx
+@@ -20,6 +20,8 @@
+ #include <gp_Pnt2d.hxx>
+ #include <Standard_ConstructionError.hxx>
+ 
++#include <cmath>
++
+ static inline 
+   Standard_Real Transform2d(const Standard_Real u,
+ 			    const Standard_Real umin,
+@@ -82,9 +84,114 @@ void CSLib_Class2d::Init(const TCol_Containers2d& TP2d,
+     {
+       Tolv /= dv;
+     }
++    initBands();
+   }
+ }
+ 
++//! The band of theY among theNb. It never falls as theY grows, rounding included, so a point
++//! between two ends of an edge is in one of the bands from the one's to the other's.
++static inline Standard_Integer bandOf (const Standard_Real theY,
++                                       const Standard_Real theMin,
++                                       const Standard_Real theScale,
++                                       const Standard_Integer theNb)
++{
++  const Standard_Real aBand = (theY - theMin) * theScale;
++  return aBand <= 0. ? 0 : (aBand >= theNb - 1 ? theNb - 1 : (Standard_Integer )aBand);
++}
++
++//=======================================================================
++//function : initBands
++//purpose  :
++//=======================================================================
++void CSLib_Class2d::initBands()
++{
++  if (N < 64)
++  {
++    return;
++  }
++  const Standard_Real* aY = &MyPnts2dY->First();
++  Standard_Real aMin = aY[0], aMax = aY[0];
++  for (Standard_Integer i = 0; i <= N; ++i)
++  {
++    if (!std::isfinite (aY[i]) || !std::isfinite (MyPnts2dX->Value (i)))
++    {
++      return;
++    }
++    aMin = Min (aMin, aY[i]);
++    aMax = Max (aMax, aY[i]);
++  }
++  // an edge can hold a point this far above or below it (and the rounding of the test)
++  const Standard_Real aMargin = Abs (Tolv) + 1.e-9 * (1. + Max (Abs (aMin), Abs (aMax)));
++  const Standard_Integer aNb = Min (N, 1024);
++  const Standard_Real aScale = aNb / (aMax - aMin);
++  if (!(aMax > aMin) || !std::isfinite (aScale) || !std::isfinite (aMargin))
++  {
++    return;
++  }
++
++  std::vector<Standard_Integer> aStart (aNb + 1, 0), anEdges;
++  Standard_Integer aTotal = 0;
++  for (Standard_Integer aPass = 0; aPass < 2; ++aPass)
++  {
++    for (Standard_Integer i = N - 1; i >= 0; --i)
++    {
++      const Standard_Integer aFirst = bandOf (Min (aY[i], aY[i + 1]) - aMargin, aMin, aScale, aNb);
++      const Standard_Integer aLast  = bandOf (Max (aY[i], aY[i + 1]) + aMargin, aMin, aScale, aNb);
++      if (aPass == 0)
++      {
++        aTotal += aLast - aFirst + 1;
++        if (aTotal > 16 * N)
++        {
++          return; // (edges that nearly all cross every band: nothing to gain)
++        }
++      }
++      for (Standard_Integer aBand = aFirst; aBand <= aLast; ++aBand)
++      {
++        if (aPass == 0)
++        {
++          ++aStart[aBand];
++        }
++        else
++        {
++          anEdges[--aStart[aBand]] = i;
++        }
++      }
++    }
++    if (aPass == 0)
++    {
++      for (Standard_Integer aBand = 1; aBand <= aNb; ++aBand)
++      {
++        aStart[aBand] += aStart[aBand - 1]; // (each band's end; the second pass goes back to its start)
++      }
++      anEdges.resize (aTotal);
++    }
++  }
++  myBandStart.swap (aStart);
++  myBandEdges.swap (anEdges);
++  myBandMin   = aMin;
++  myBandScale = aScale;
++}
++
++//=======================================================================
++//function : band
++//purpose  :
++//=======================================================================
++Standard_Boolean CSLib_Class2d::band (const Standard_Real theY,
++                                      Standard_Integer& theFirst,
++                                      Standard_Integer& theLast) const
++{
++  if (myBandStart.empty() || !std::isfinite (theY))
++  {
++    theFirst = 0;
++    theLast  = N;
++    return Standard_False;
++  }
++  const Standard_Integer aBand = bandOf (theY, myBandMin, myBandScale, (Standard_Integer )myBandStart.size() - 1);
++  theFirst = myBandStart[aBand];
++  theLast  = myBandStart[aBand + 1];
++  return Standard_True;
++}
++
+ //=======================================================================
+ //function : CSLib_Class2d
+ //purpose  : 
+@@ -207,6 +314,33 @@ Standard_Integer CSLib_Class2d::InternalSiDans(const Standard_Real Px,
+   nbc = 0;
+   i   = 0;
+   ip1 = 1;
++  Standard_Integer aFirst, aLast;
++  if (band (Py, aFirst, aLast))
++  {
++    // the edges whose ends are on two sides of Py, found among those near it
++    const Standard_Real *aPX = &MyPnts2dX->First(), *aPY = &MyPnts2dY->First();
++    for (Standard_Integer anIt = aFirst; anIt < aLast; ++anIt)
++    {
++      i  = myBandEdges[anIt];
++      y  = aPY[i] - Py;
++      ny = aPY[i + 1] - Py;
++      if ((y < 0.) == (ny < 0.))
++      {
++        continue;
++      }
++      x  = aPX[i] - Px;
++      nx = aPX[i + 1] - Px;
++      if (x > 0. && nx > 0.)
++      {
++        nbc++;
++      }
++      else if ((x > 0. || nx > 0.) && (x - y * (nx - x) / (ny - y)) > 0.)
++      {
++        nbc++;
++      }
++    }
++    return (nbc & 1);
++  }
+   x   = (MyPnts2dX->Value(i)-Px);
+   y   = (MyPnts2dY->Value(i)-Py);
+   SH  = (y<0.)? -1 : 1;
+@@ -248,6 +382,50 @@ Standard_Integer CSLib_Class2d::InternalSiDansOuOn(const Standard_Real Px,
+   nbc = 0;
+   i   = 0;
+   ip1 = 1;
++  Standard_Integer aFirst, aLast;
++  if (band (Py, aFirst, aLast))
++  {
++    // as below, over the edges near Py: the others can neither hold the point nor cross its line
++    const Standard_Real *aPX = &MyPnts2dX->First(), *aPY = &MyPnts2dY->First();
++    for (Standard_Integer anIt = aFirst; anIt < aLast; ++anIt)
++    {
++      i  = myBandEdges[anIt];
++      x  = aPX[i] - Px;
++      y  = aPY[i] - Py;
++      nx = aPX[i + 1] - Px;
++      ny = aPY[i + 1] - Py;
++      if (nx < Tolu && nx > -Tolu && ny < Tolv && ny > -Tolv)
++      {
++        return -1;
++      }
++      if (x * nx < 0.)
++      {
++        const Standard_Real aDx = aPX[i + 1] - aPX[i];
++        const Standard_Real aCurPY = aPY[i + 1] - (aPY[i + 1] - aPY[i]) / aDx * nx;
++        const Standard_Real aDeltaY = aCurPY - Py;
++        if (aDeltaY >= -Tolv && aDeltaY <= Tolv)
++        {
++          return -1;
++        }
++      }
++      if ((y < 0.) != (ny < 0.))
++      {
++        if (x > 0. && nx > 0.)
++        {
++          nbc++;
++        }
++        else if (x > 0. || nx > 0.)
++        {
++          aX = x - y * (nx - x) / (ny - y);
++          if (aX > 0.)
++          {
++            nbc++;
++          }
++        }
++      }
++    }
++    return nbc & 1;
++  }
+   x   = (MyPnts2dX->Value(i)-Px);
+   y   = (MyPnts2dY->Value(i)-Py);
+   aYmin=y;
+diff --git a/src/CSLib/CSLib_Class2d.hxx b/src/CSLib/CSLib_Class2d.hxx
+index 95ec8e2d..3a4264f6 100644
+--- a/src/CSLib/CSLib_Class2d.hxx
++++ b/src/CSLib/CSLib_Class2d.hxx
+@@ -29,6 +29,8 @@
+ #include <TColStd_Array1OfReal.hxx>
+ #include <TColgp_SequenceOfPnt2d.hxx>
+ 
++#include <vector>
++
+ class gp_Pnt2d;
+ 
+ 
+@@ -97,6 +99,13 @@ private:
+                           const Standard_Real umax,
+                           const Standard_Real vmax);
+ 
++  //! Sorts the edges of a polygon of many into bands of Y (myBandStart, myBandEdges).
++  void initBands();
++
++  //! Gives the edges a point at theY can meet: all from theFirst to before theLast, of
++  //! myBandEdges, or, with no bands, of the polygon itself.
++  Standard_Boolean band (const Standard_Real theY, Standard_Integer& theFirst, Standard_Integer& theLast) const;
++
+   //! Assign operator is forbidden
+   const CSLib_Class2d& operator= (const CSLib_Class2d& Other) const;
+ 
+@@ -108,7 +117,10 @@ private:
+   Standard_Real Vmin;
+   Standard_Real Umax;
+   Standard_Real Vmax;
+-
++  std::vector<Standard_Integer> myBandStart; //!< where each band's edges begin in myBandEdges, and their end (empty: no bands)
++  std::vector<Standard_Integer> myBandEdges;
++  Standard_Real myBandMin = 0.;              //!< Y of the first band
++  Standard_Real myBandScale = 0.;            //!< bands per unit of Y
+ 
+ };
+ 
 diff --git a/src/Convert/Convert_PolynomialCosAndSin.cxx b/src/Convert/Convert_PolynomialCosAndSin.cxx
 index 19147aa0..2b1469d2 100644
 --- a/src/Convert/Convert_PolynomialCosAndSin.cxx
@@ -3068,7 +3730,7 @@ index c234091f..013e9a2f 100644
     
    for( ; i <=  nbSol; i++)
 diff --git a/src/GCPnts/GCPnts_TangentialDeflection.cxx b/src/GCPnts/GCPnts_TangentialDeflection.cxx
-index a14bc515..07524733 100644
+index a14bc515..ceec35bb 100644
 --- a/src/GCPnts/GCPnts_TangentialDeflection.cxx
 +++ b/src/GCPnts/GCPnts_TangentialDeflection.cxx
 @@ -29,6 +29,7 @@
@@ -3090,7 +3752,70 @@ index a14bc515..07524733 100644
    NbPoints = Max(NbPoints, myMinNbPnts - 1);
    Du       = aDiff / NbPoints;
  
-@@ -496,6 +499,9 @@ Standard_Real GCPnts_TangentialDeflection::ArcAngularStep(
+@@ -378,6 +381,7 @@ void GCPnts_TangentialDeflection::initialize (const TheCurve& theC,
+                                        "GCPnts_TangentialDeflection::Initialize - Zero Deflection")
+   myParameters.Clear();
+   myPoints    .Clear();
++  myAddedAt = 0;
+   if (theFirstParameter < theLastParameter)
+   {
+     myFirstu = theFirstParameter;
+@@ -440,7 +444,30 @@ Standard_Integer GCPnts_TangentialDeflection::AddPoint
+   const Standard_Real tol = Precision::PConfusion();
+   Standard_Integer index = -1;
+   const Standard_Integer nb = myParameters.Length();
+-  for ( Standard_Integer i = 1; index == -1 && i <= nb; i++ )
++  if (myAddedAt == 0)
++  {
++    myAddedAt = 1;
++    myIsAscending = Standard_True;
++    for (Standard_Integer i = 1; i <= nb && myIsAscending; ++i)
++    {
++      // (a parameter that is no number compares as not ascending)
++      myIsAscending = i == 1 ? myParameters.Value (1) == myParameters.Value (1)
++                             : myParameters.Value (i - 1) <= myParameters.Value (i);
++    }
++  }
++  // The place is the first whose parameter is not less than the given one by more than the tolerance.
++  // Where they ascend it is looked for from the last place, which is near: the walk below ends where it
++  // would have from the first.
++  Standard_Integer aStart = 1;
++  if (myIsAscending && theParam == theParam && nb > 0)
++  {
++    aStart = Min (myAddedAt, nb);
++    while (aStart > 1 && !(myParameters.Value (aStart - 1) - theParam < -tol))
++    {
++      --aStart;
++    }
++  }
++  for ( Standard_Integer i = aStart; index == -1 && i <= nb; i++ )
+   {
+     Standard_Real dist = myParameters.Value( i ) - theParam;
+     if ( fabs( dist ) <= tol )
+@@ -450,6 +477,8 @@ Standard_Integer GCPnts_TangentialDeflection::AddPoint
+       {
+         myPoints    .ChangeValue (i) = thePnt;
+         myParameters.ChangeValue (i) = theParam;
++        myAddedAt = 0; // (the order is to be looked at again)
++        return index;
+       }
+     }
+     else if ( dist > tol )
+@@ -465,6 +494,13 @@ Standard_Integer GCPnts_TangentialDeflection::AddPoint
+     myParameters.Append (theParam);
+     index = myParameters.Length();
+   }
++  if (!(theParam == theParam))
++  {
++    myAddedAt = 0;
++    return index;
++  }
++  myAddedAt = index;
++  myPoints.Value (index); // (a sequence is quick near the item it gave last)
+   return index;
+ }
+ 
+@@ -496,6 +532,9 @@ Standard_Real GCPnts_TangentialDeflection::ArcAngularStep(
    return Du;
  }
  
@@ -3100,7 +3825,7 @@ index a14bc515..07524733 100644
  //=======================================================================
  //function : PerformCurve
  //purpose  :
-@@ -658,6 +664,7 @@ void GCPnts_TangentialDeflection::PerformCurve (const TheCurve& theC)
+@@ -658,6 +697,7 @@ void GCPnts_TangentialDeflection::PerformCurve (const TheCurve& theC)
    Standard_Integer aIdx[2] = {Intervs.Lower(), Intervs.Lower()};
    Standard_Boolean isNeedToCheck = Standard_False;
    gp_Pnt aPrevPoint = myPoints.Last();
@@ -3108,7 +3833,7 @@ index a14bc515..07524733 100644
  
    while (MorePoints)
    {
-@@ -684,6 +691,8 @@ void GCPnts_TangentialDeflection::PerformCurve (const TheCurve& theC)
+@@ -684,6 +724,8 @@ void GCPnts_TangentialDeflection::PerformCurve (const TheCurve& theC)
  
      while (Correction)                       // Ajustement Du
      {
@@ -3117,6 +3842,19 @@ index a14bc515..07524733 100644
        if (isNeedToCheck)
        {
          aIdx[1] = getIntervalIdx(U2, Intervs, aIdx[0]);
+diff --git a/src/GCPnts/GCPnts_TangentialDeflection.hxx b/src/GCPnts/GCPnts_TangentialDeflection.hxx
+index b8491783..1abdbf92 100644
+--- a/src/GCPnts/GCPnts_TangentialDeflection.hxx
++++ b/src/GCPnts/GCPnts_TangentialDeflection.hxx
+@@ -258,6 +258,8 @@ private:
+   Standard_Real myFirstu;
+   TColgp_SequenceOfPnt   myPoints;
+   TColStd_SequenceOfReal myParameters;
++  Standard_Integer myAddedAt = 0;               //!< where AddPoint put the last point (0: none was added yet)
++  Standard_Boolean myIsAscending = Standard_False; //!< the parameters ascend (known once AddPoint was called)
+ };
+ 
+ #endif // _GCPnts_TangentialDeflection_HeaderFile
 diff --git a/src/Geom/Geom_BSplineCurve.cxx b/src/Geom/Geom_BSplineCurve.cxx
 index 54212d5d..e92c26b3 100644
 --- a/src/Geom/Geom_BSplineCurve.cxx
@@ -3172,7 +3910,7 @@ index d049e3f7..d2f27867 100644
  
    Standard_Real Udeb = basisCurve->FirstParameter();
 diff --git a/src/GeomAdaptor/GeomAdaptor_Surface.cxx b/src/GeomAdaptor/GeomAdaptor_Surface.cxx
-index 3c912b8a..bbf5f183 100644
+index 3c912b8a..fad69dc1 100644
 --- a/src/GeomAdaptor/GeomAdaptor_Surface.cxx
 +++ b/src/GeomAdaptor/GeomAdaptor_Surface.cxx
 @@ -97,7 +97,7 @@ GeomAbs_Shape LocalContinuity(Standard_Integer         Degree,
@@ -3184,6 +3922,83 @@ index 3c912b8a..bbf5f183 100644
    {
      Standard_Integer i, Multmax = TM(Index1+1);
  	for (i = Index1+1; i<=Index2; i++) {
+@@ -688,6 +688,40 @@ Standard_Real GeomAdaptor_Surface::VPeriod() const
+ //function : RebuildCache
+ //purpose  : 
+ //=======================================================================
++Standard_Boolean GeomAdaptor_Surface::IsSettled (const Standard_Real theU, const Standard_Real theV) const
++{
++  switch (mySurfaceType)
++  {
++    case GeomAbs_Plane:
++    case GeomAbs_Cylinder:
++    case GeomAbs_Cone:
++    case GeomAbs_Sphere:
++    case GeomAbs_Torus:
++      return Standard_True; // (nothing is kept from one point to the next)
++    case GeomAbs_BSplineSurface:
++      return !mySurfaceCache.IsNull() && mySurfaceCache->IsInsideSpan (theU, theV);
++    default:
++      return Standard_False;
++  }
++}
++
++//=======================================================================
++//function : KeepSpans
++//purpose  :
++//=======================================================================
++void GeomAdaptor_Surface::KeepSpans (const Standard_Boolean theToKeep)
++{
++  myToKeepSpans = theToKeep;
++  if (!mySurfaceCache.IsNull())
++  {
++    mySurfaceCache->KeepSpans (theToKeep);
++  }
++}
++
++//=======================================================================
++//function : RebuildCache
++//purpose  :
++//=======================================================================
+ void GeomAdaptor_Surface::RebuildCache(const Standard_Real theU,
+                                        const Standard_Real theV) const
+ {
+@@ -714,6 +748,8 @@ void GeomAdaptor_Surface::RebuildCache(const Standard_Real theU,
+         myBSplineSurface->UDegree(), myBSplineSurface->IsUPeriodic(), myBSplineSurface->UKnotSequence(),
+         myBSplineSurface->VDegree(), myBSplineSurface->IsVPeriodic(), myBSplineSurface->VKnotSequence(),
+         myBSplineSurface->Weights());
++    if (myToKeepSpans)
++      mySurfaceCache->KeepSpans (Standard_True);
+     mySurfaceCache->BuildCache (theU, theV, myBSplineSurface->UKnotSequence(), myBSplineSurface->VKnotSequence(),
+                                 myBSplineSurface->Poles(), myBSplineSurface->Weights());
+   }
+diff --git a/src/GeomAdaptor/GeomAdaptor_Surface.hxx b/src/GeomAdaptor/GeomAdaptor_Surface.hxx
+index 49efc819..4e36149f 100644
+--- a/src/GeomAdaptor/GeomAdaptor_Surface.hxx
++++ b/src/GeomAdaptor/GeomAdaptor_Surface.hxx
+@@ -247,6 +247,13 @@ public:
+   
+   Standard_EXPORT Standard_Real OffsetValue() const Standard_OVERRIDE;
+ 
++  //! Says whether the point evaluated last is the same whatever was evaluated before it, for sure.
++  Standard_EXPORT Standard_Boolean IsSettled (const Standard_Real theU, const Standard_Real theV) const;
++
++  //! Keeps the spans of a B-spline surface that are calculated, or lets them go (BSplSLib_Cache::KeepSpans):
++  //! for many points on a surface that does not change meanwhile.
++  Standard_EXPORT void KeepSpans (const Standard_Boolean theToKeep);
++
+ private:
+ 
+   Standard_EXPORT void Span (const Standard_Integer Side, const Standard_Integer Ideb, const Standard_Integer Ifin, Standard_Integer& OutIdeb, Standard_Integer& OutIfin, const Standard_Integer FKIndx, const Standard_Integer LKIndx) const;
+@@ -273,6 +280,8 @@ private:
+   Handle(Geom_BSplineSurface) myBSplineSurface; ///< B-spline representation to prevent downcasts
+   mutable Handle(BSplSLib_Cache) mySurfaceCache; ///< Cached data for B-spline or Bezier surface
+ 
++  Standard_Boolean myToKeepSpans = Standard_False; ///< spans calculated are kept
++
+   GeomAbs_SurfaceType mySurfaceType;
+   Handle(GeomEvaluator_Surface) myNestedEvaluator; ///< Calculates values of nested complex surfaces (offset surface, surface of extrusion or revolution)
+ };
 diff --git a/src/GeomLib/GeomLib.cxx b/src/GeomLib/GeomLib.cxx
 index e1646bc0..57dacf52 100644
 --- a/src/GeomLib/GeomLib.cxx
@@ -3198,7 +4013,7 @@ index e1646bc0..57dacf52 100644
        TrimCurve = CurveOnSurface.Trim(DebutFin[0], DebutFin[1], Precision::PConfusion());
        FirstParam = DebutFin[0];
 diff --git a/src/GeomTools/GeomTools_Curve2dSet.cxx b/src/GeomTools/GeomTools_Curve2dSet.cxx
-index d83bd206..d61b8b0a 100644
+index d83bd206..4f1bb4c6 100644
 --- a/src/GeomTools/GeomTools_Curve2dSet.cxx
 +++ b/src/GeomTools/GeomTools_Curve2dSet.cxx
 @@ -15,6 +15,7 @@
@@ -3209,7 +4024,25 @@ index d83bd206..d61b8b0a 100644
  #include <Geom2d_BezierCurve.hxx>
  #include <Geom2d_BSplineCurve.hxx>
  #include <Geom2d_Circle.hxx>
-@@ -733,7 +734,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -707,6 +708,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   GeomTools::GetReal(IS, p1);
+   GeomTools::GetReal(IS, p2);
+   Handle(Geom2d_Curve) BC = GeomTools_Curve2dSet::ReadCurve2d(IS);
++  if (BC.IsNull())
++    throw Standard_Failure ("the base of a curve or surface could not be read");
+   C = new Geom2d_TrimmedCurve(BC,p1,p2);
+   return IS;
+ }
+@@ -722,6 +725,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   Standard_Real p=0.;
+   GeomTools::GetReal(IS, p);
+   Handle(Geom2d_Curve) BC = GeomTools_Curve2dSet::ReadCurve2d(IS);
++  if (BC.IsNull())
++    throw Standard_Failure ("the base of a curve or surface could not be read");
+   C = new Geom2d_OffsetCurve(BC,p);
+   return IS;
+ }
+@@ -733,7 +738,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
  
  Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
  {
@@ -3218,7 +4051,7 @@ index d83bd206..d61b8b0a 100644
  
    Handle(Geom2d_Curve) C;
    try {
-@@ -839,17 +840,17 @@ Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
+@@ -839,17 +844,17 @@ Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
  
  void  GeomTools_Curve2dSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
  {
@@ -3241,7 +4074,7 @@ index d83bd206..d61b8b0a 100644
      myMap.Add(C);
    }
 diff --git a/src/GeomTools/GeomTools_CurveSet.cxx b/src/GeomTools/GeomTools_CurveSet.cxx
-index 0a32f59e..e2b016c2 100644
+index 0a32f59e..036f592b 100644
 --- a/src/GeomTools/GeomTools_CurveSet.cxx
 +++ b/src/GeomTools/GeomTools_CurveSet.cxx
 @@ -15,6 +15,7 @@
@@ -3252,7 +4085,25 @@ index 0a32f59e..e2b016c2 100644
  #include <Geom_BezierCurve.hxx>
  #include <Geom_BSplineCurve.hxx>
  #include <Geom_Circle.hxx>
-@@ -755,7 +756,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -727,6 +728,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   GeomTools::GetReal(IS, p1);
+   GeomTools::GetReal(IS, p2);
+   Handle(Geom_Curve) BC = GeomTools_CurveSet::ReadCurve(IS);
++  if (BC.IsNull())
++    throw Standard_Failure ("the base of a curve or surface could not be read");
+   C = new Geom_TrimmedCurve(BC,p1,p2);
+   return IS;
+ }
+@@ -744,6 +747,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   gp_Dir D(1.,0.,0.);
+   IS >> D;
+   Handle(Geom_Curve) BC = GeomTools_CurveSet::ReadCurve(IS);
++  if (BC.IsNull())
++    throw Standard_Failure ("the base of a curve or surface could not be read");
+   C = new Geom_OffsetCurve(BC,p,D);
+   return IS;
+ }
+@@ -755,7 +760,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
  
  Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
  {
@@ -3261,7 +4112,7 @@ index 0a32f59e..e2b016c2 100644
  
    Handle(Geom_Curve) C;
    try {
-@@ -860,17 +861,17 @@ Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
+@@ -860,17 +865,17 @@ Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
  
  void  GeomTools_CurveSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
  {
@@ -3284,7 +4135,7 @@ index 0a32f59e..e2b016c2 100644
      myMap.Add(C);
    }
 diff --git a/src/GeomTools/GeomTools_SurfaceSet.cxx b/src/GeomTools/GeomTools_SurfaceSet.cxx
-index 03dadb6a..9c1b5c5d 100644
+index 03dadb6a..d983e9e9 100644
 --- a/src/GeomTools/GeomTools_SurfaceSet.cxx
 +++ b/src/GeomTools/GeomTools_SurfaceSet.cxx
 @@ -15,6 +15,7 @@
@@ -3295,7 +4146,43 @@ index 03dadb6a..9c1b5c5d 100644
  #include <Geom_BezierSurface.hxx>
  #include <Geom_BSplineSurface.hxx>
  #include <Geom_ConicalSurface.hxx>
-@@ -929,7 +930,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -785,6 +786,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   gp_Dir D(1.,0.,0.);
+   IS >> D;
+   Handle(Geom_Curve) C = GeomTools_CurveSet::ReadCurve(IS);
++  if (C.IsNull())
++    throw Standard_Failure ("the base of a curve or surface could not be read");
+   S = new Geom_SurfaceOfLinearExtrusion(C,D);
+   return IS;
+ }
+@@ -801,6 +804,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   gp_Dir D(1.,0.,0.);
+   IS >> P >> D;
+   Handle(Geom_Curve) C = GeomTools_CurveSet::ReadCurve(IS);
++  if (C.IsNull())
++    throw Standard_Failure ("the base of a curve or surface could not be read");
+   S = new Geom_SurfaceOfRevolution(C,gp_Ax1(P,D));
+   return IS;
+ }
+@@ -902,6 +907,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   GeomTools::GetReal(IS, V1);
+   GeomTools::GetReal(IS, V2);
+   Handle(Geom_Surface) BS = GeomTools_SurfaceSet::ReadSurface(IS);
++  if (BS.IsNull())
++    throw Standard_Failure ("the base of a curve or surface could not be read");
+   S = new Geom_RectangularTrimmedSurface(BS,U1,U2,V1,V2);
+   return IS;
+ }
+@@ -917,6 +924,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   Standard_Real O=0.;
+   GeomTools::GetReal(IS, O);
+   Handle(Geom_Surface) BS = GeomTools_SurfaceSet::ReadSurface(IS);
++  if (BS.IsNull())
++    throw Standard_Failure ("the base of a curve or surface could not be read");
+   S = new Geom_OffsetSurface(BS,O,Standard_True);
+   return IS;
+ }
+@@ -929,7 +938,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
  
  Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
  {
@@ -3304,7 +4191,7 @@ index 03dadb6a..9c1b5c5d 100644
  
    Handle(Geom_Surface) S;
    try {
-@@ -1051,17 +1052,17 @@ Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
+@@ -1051,17 +1060,17 @@ Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
  
  void  GeomTools_SurfaceSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
  {
@@ -10872,10 +11759,18 @@ index 5bfbed9b..cfc619fc 100644
      }
    }
 diff --git a/src/STEPConstruct/STEPConstruct_ExternRefs.cxx b/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
-index 78a46926..afb50964 100644
+index 78a46926..5e2cea69 100644
 --- a/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
 +++ b/src/STEPConstruct/STEPConstruct_ExternRefs.cxx
-@@ -495,7 +495,7 @@ Handle(TCollection_HAsciiString) STEPConstruct_ExternRefs::Format (const Standar
+@@ -251,6 +251,7 @@ Standard_Boolean STEPConstruct_ExternRefs::LoadExternRefs ()
+             Handle(StepRepr_PropertyDefinitionRepresentation) PDR =
+               Handle(StepRepr_PropertyDefinitionRepresentation)::DownCast(subs2.Value());
+             if ( PDR.IsNull() ) continue;
++            if ( PDR->UsedRepresentation().IsNull() ) continue; // (a damaged file)
+             if (  PDR->UsedRepresentation()->IsKind(STANDARD_TYPE(StepShape_ShapeRepresentation)) )
+               Format = PDR;
+           }
+@@ -495,7 +496,7 @@ Handle(TCollection_HAsciiString) STEPConstruct_ExternRefs::Format (const Standar
    
    Handle(StepRepr_Representation) rep = PDR->UsedRepresentation();
    for ( Standard_Integer i=1; i <= rep->NbItems(); i++ ) {
