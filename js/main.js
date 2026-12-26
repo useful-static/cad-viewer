@@ -374,8 +374,8 @@ function showEmpty() {
   // of it -- r51 A7)
   const noModel = !somethingShown();
   const hasCache = !!$('cachebar') && !$('cachebar').hidden;
-  document.body.classList.toggle('no-model', !app.embed && noModel);
-  document.body.classList.toggle('no-model-empty', !app.embed && noModel && !hasCache);
+  globalThis.document?.body?.classList?.toggle('no-model', !app.embed && noModel);
+  globalThis.document?.body?.classList?.toggle('no-model-empty', !app.embed && noModel && !hasCache);
   $('empty').hidden = !noModel || busy || posterUp();
   $('emptyerr').hidden = app.status !== 'error';
   $('emptyerr').textContent = app.status === 'error' ? $('status').textContent : '';
@@ -5445,8 +5445,8 @@ function clearanceOffPage(base, trisA, trisB, solidA, solidB) {
     if (v.noWorker) {
       app.lastClearanceVia = 'page';
       try {
-        const { clearance } = await import('./clearance.js');
-        return clearance(base.position, base.index, trisA, trisB, { solidA, solidB, normal: base.normal });
+        const fn = typeof clearance === 'function' ? clearance : (await import('./clearance.js')).clearance;
+        return fn(base.position, base.index, trisA, trisB, { solidA, solidB, normal: base.normal });
       } catch (e) { return { error: String(e?.message || e) }; }
     }
     app.lastClearanceVia = 'worker';

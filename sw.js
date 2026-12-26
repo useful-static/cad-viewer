@@ -164,4 +164,4 @@ self.addEventListener('fetch', (e) => {
     return res;
   })());
 });
-// build 886f2906e4f7: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
+// build 231e04352c1d: the app's files, hashed by export-public.py (a deploy that changes them changes this file)
