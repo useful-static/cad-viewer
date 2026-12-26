@@ -6789,6 +6789,9 @@ function buildTree() {
     const ids = idsOf(node);
     if (!ids.length) return null;
     const li = document.createElement('li');
+    li.setAttribute('role', 'treeitem');
+    li.setAttribute('aria-level', String(depth + 1));
+    li.setAttribute('aria-selected', 'false');
     const row = document.createElement('div');
     row.className = 'row';
     row.style.paddingLeft = `${depth * 12 + 4}px`;
@@ -6831,6 +6834,7 @@ function buildTree() {
     li._cb = cb;
     if (kids.length) {
       const ul = document.createElement('ul');
+      ul.setAttribute('role', 'group');
       // one at a time: spreading a huge flat assembly into one call passes the
       // engine's argument limit (RangeError) after the UI has switched models
       for (const k of kids) ul.append(k);
@@ -6845,6 +6849,7 @@ function buildTree() {
         tw.textContent = open ? '▾' : '▸';
         tw.setAttribute('aria-expanded', String(open));
         tw.setAttribute('aria-label', `${open ? 'Collapse' : 'Expand'} ${label.textContent}`);
+        li.setAttribute('aria-expanded', String(open));
       };
       // (a row closed stays put: R54-3)
       const setOpen = (open) => {
@@ -7032,6 +7037,7 @@ function syncTreeChecks() {
     const li = row.parentElement;
     const sel = li._ids.length > 0 && li._ids.every((id) => app.selected.has(id));
     row.classList.toggle('sel', sel);
+    li.setAttribute('aria-selected', String(sel));
     // the name is a toggle-like button: a screen reader says whether it is selected
     row.querySelector('.label').setAttribute('aria-pressed', String(sel));
   });

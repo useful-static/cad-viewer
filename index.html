@@ -1055,14 +1055,15 @@
        the folded row fits a 320 px phone: with 12 px of padding the row was
        305 px in 253. */
     #tb :is(button, select, label.btn, a.btn) { padding-left:8px; padding-right:8px; min-width:40px; }
-    /* (a phone: 2 px, so the folded row fits; at 768-900 px wide the 2 px
-       left labels on their borders beside an empty half of the header) */
-    @media (max-width: 420px) { #tb :is(button, select, label.btn, a.btn) { padding-left:2px; padding-right:2px; } }
+    /* (a phone: 2 px, compact gaps and no separators so the folded row fits
+       at 390 px without clipping Show or showing a horizontal scrollbar;
+       a fine pointer drops the 40 px touch target floor while touch keeps it) */
+    @media (max-width: 420px) { #tb { gap:3px; padding:6px 4px; } #hdend { gap:3px; padding:6px 4px 6px 0; } .sep { display:none; } #tb :is(button, select, label.btn, a.btn) { padding-left:4px; padding-right:4px; } }
+    @media (max-width: 420px) and (pointer: fine) { #tb :is(button, select, label.btn, a.btn) { min-width:0; } }
     /* (the row only: in an open menu's panel a label touched both its borders) */
     #tb .menu.folded.open > .menu-panel :is(button, select, label.btn, a.btn) { padding-left:8px; padding-right:8px; }
-    /* (a 320 px phone: the separators go, which with ? and Full screen
-       beside the row it had no room for: 240 px in 234) */
-    @media (max-width: 340px) { #tb { gap:2px; padding:6px 2px 6px 4px; } #hdend { gap:2px; padding:6px 4px 6px 0; } .sep { display:none; } }
+    /* (a 320 px phone: tighter still, 240 px in 234) */
+    @media (max-width: 340px) { #tb { gap:2px; padding:6px 2px 6px 4px; } #hdend { gap:2px; padding:6px 4px 6px 0; } #tb :is(button, select, label.btn, a.btn) { padding-left:2px; padding-right:2px; } }
     /* The parts panel slides out from the left OVER the 3D view (it shares
        the view's grid cell), so opening it never shrinks or reframes the view;
        a scrim dims the view and closes the panel when tapped. Closed, the
@@ -1262,7 +1263,7 @@
     <button id="partreset" disabled title="Give the selected parts their scheme's colour again">Reset</button></span></div>
   <input id="treefilter" type="search" placeholder="Filter parts" aria-label="Filter parts by name" autocomplete="off" spellcheck="false" hidden><!-- (no red line under "C0402": R151-9) -->
   <p id="treenone" hidden></p>
-  <ul id="tree"></ul>
+  <ul id="tree" role="tree" aria-label="Parts" aria-multiselectable="true"></ul>
   <div id="cachebar" hidden title="Converted STEP / IGES / BREP files are kept in this browser, on this device only, so opening the same file again is instant"><span id="cacheinfo"></span><button id="cacheclear" title="Delete the conversions saved in this browser">Clear</button></div>
 </aside>
 <div id="scrim" aria-hidden="true"></div>
