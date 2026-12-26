@@ -47,6 +47,17 @@ serve::strip() {
 		die "--serve strips js/ in place: run it in a deploy's clean export, not in a checkout (${HERE})"
 	fi
 	node "${HERE}/strip-comments.mjs" "${HERE}/index.html" "${HERE}/check.html" "${HERE}/list.html" "${HERE}"/js/*.js
+	if command -v terser >/dev/null 2>&1; then
+		local f base
+		for f in "${HERE}"/js/*.js; do
+			base="$(basename "${f}")"
+			# Classic scripts (no top-level import/export) stay comment-stripped only.
+			case "${base}" in boot-check.js|step-worker.js) continue ;; esac
+			terser "${f}" --module --compress --mangle --comments '/^!|@license/' -o "${f}.min"
+			mv "${f}.min" "${f}"
+		done
+		log "terser: minified ES modules in js/"
+	fi
 }
 
 # The build's name in sw.js: a hash of every file the site serves (after the strip, so it is the

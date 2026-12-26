@@ -24,7 +24,6 @@ import { EXPORT_FORMATS } from './export-formats.js';
 // (the assembly checks -- js/assembly-ui.js and what it imports -- and the print check loaded when
 // first used, as the format readers are: none is needed to show a model; withAsm below)
 import { copiesOf, mergeModels, sceneUnitsRefusal, modelRanges, modelOfBody, sceneEdgesFacts, staleModels, edgesUsable, turnBox } from './scene.js';
-import { clearance } from './clearance.js';
 import { CUT_FILL, EMBED_DARK_BG, PAPER, STYLES, TOUCH_ONLY, VIEW_BG, edgePasses, rgb, styleById, styleFor, toggleEdges } from './styles.js';
 import { lookAt, multiply, perspective, ortho } from './mat4.js';
 import { forgetPrefs, getPref, getPrefJSON, setPref, setPrefJSON } from './prefs.js';
@@ -5440,12 +5439,15 @@ function clearanceOffPage(base, trisA, trisB, solidA, solidB) {
   });
   const run = { stop: () => job.stop() };
   app.clearanceRun = run;
-  return job.promise.then((v) => {
+  return job.promise.then(async (v) => {
     if (app.clearanceRun === run) app.clearanceRun = null;
     if (v.stopped) return STOPPED;
     if (v.noWorker) {
       app.lastClearanceVia = 'page';
-      try { return clearance(base.position, base.index, trisA, trisB, { solidA, solidB, normal: base.normal }); } catch (e) { return { error: String(e?.message || e) }; }
+      try {
+        const { clearance } = await import('./clearance.js');
+        return clearance(base.position, base.index, trisA, trisB, { solidA, solidB, normal: base.normal });
+      } catch (e) { return { error: String(e?.message || e) }; }
     }
     app.lastClearanceVia = 'worker';
     return v.ok ? v.ok.result : { error: v.error };
