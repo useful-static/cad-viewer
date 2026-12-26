@@ -4013,7 +4013,7 @@ index e1646bc0..57dacf52 100644
        TrimCurve = CurveOnSurface.Trim(DebutFin[0], DebutFin[1], Precision::PConfusion());
        FirstParam = DebutFin[0];
 diff --git a/src/GeomTools/GeomTools_Curve2dSet.cxx b/src/GeomTools/GeomTools_Curve2dSet.cxx
-index d83bd206..4f1bb4c6 100644
+index d83bd206..8298bf83 100644
 --- a/src/GeomTools/GeomTools_Curve2dSet.cxx
 +++ b/src/GeomTools/GeomTools_Curve2dSet.cxx
 @@ -15,6 +15,7 @@
@@ -4024,7 +4024,46 @@ index d83bd206..4f1bb4c6 100644
  #include <Geom2d_BezierCurve.hxx>
  #include <Geom2d_BSplineCurve.hxx>
  #include <Geom2d_Circle.hxx>
-@@ -707,6 +708,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -637,6 +638,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   // poles and weights
+   Standard_Integer i=0,degree=0;
+   IS >> degree;
++  if (IS.fail() || degree < 1 || degree > 25)
++    throw Standard_Failure ("invalid Bezier degree");
+ 
+   TColgp_Array1OfPnt2d poles(1,degree+1);
+   TColStd_Array1OfReal weights(1,degree+1);
+@@ -669,6 +672,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   // poles and weights
+   Standard_Integer i=0,degree=0,nbpoles=0,nbknots=0;
+   IS >> degree >> nbpoles >> nbknots;
++  if (IS.fail() || degree < 1 || degree > 25 || nbpoles < 2 || nbpoles > 1000000 || nbknots < 2 || nbknots > 1000000)
++    throw Standard_Failure ("invalid B-spline counts");
+ 
+   TColgp_Array1OfPnt2d poles(1,nbpoles);
+   TColStd_Array1OfReal weights(1,nbpoles);
+@@ -687,8 +692,19 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+     IS >> mults(i);
+   }
+ 
+-  if (rational)
++  if (rational) {
++    Standard_Real wmin = weights(1), wmax = weights(1);
++    for (i = 1; i <= nbpoles; i++) {
++      const Standard_Real w = weights(i);
++      if (!std::isfinite(w) || w <= 0.)
++        throw Standard_Failure ("invalid rational weight");
++      if (w < wmin) wmin = w;
++      if (w > wmax) wmax = w;
++    }
++    if (wmax > wmin * 1e9)
++      throw Standard_Failure ("invalid rational weight ratio");
+     B = new Geom2d_BSplineCurve(poles,weights,knots,mults,degree,periodic);
++  }
+   else
+     B = new Geom2d_BSplineCurve(poles,knots,mults,degree,periodic);
+   
+@@ -707,6 +723,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
    GeomTools::GetReal(IS, p1);
    GeomTools::GetReal(IS, p2);
    Handle(Geom2d_Curve) BC = GeomTools_Curve2dSet::ReadCurve2d(IS);
@@ -4033,7 +4072,7 @@ index d83bd206..4f1bb4c6 100644
    C = new Geom2d_TrimmedCurve(BC,p1,p2);
    return IS;
  }
-@@ -722,6 +725,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -722,6 +740,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
    Standard_Real p=0.;
    GeomTools::GetReal(IS, p);
    Handle(Geom2d_Curve) BC = GeomTools_Curve2dSet::ReadCurve2d(IS);
@@ -4042,7 +4081,7 @@ index d83bd206..4f1bb4c6 100644
    C = new Geom2d_OffsetCurve(BC,p);
    return IS;
  }
-@@ -733,7 +738,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -733,7 +753,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
  
  Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
  {
@@ -4051,7 +4090,7 @@ index d83bd206..4f1bb4c6 100644
  
    Handle(Geom2d_Curve) C;
    try {
-@@ -839,17 +844,17 @@ Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
+@@ -839,17 +859,17 @@ Handle(Geom2d_Curve) GeomTools_Curve2dSet::ReadCurve2d(Standard_IStream& IS)
  
  void  GeomTools_Curve2dSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
  {
@@ -4074,7 +4113,7 @@ index d83bd206..4f1bb4c6 100644
      myMap.Add(C);
    }
 diff --git a/src/GeomTools/GeomTools_CurveSet.cxx b/src/GeomTools/GeomTools_CurveSet.cxx
-index 0a32f59e..036f592b 100644
+index 0a32f59e..f3e929ca 100644
 --- a/src/GeomTools/GeomTools_CurveSet.cxx
 +++ b/src/GeomTools/GeomTools_CurveSet.cxx
 @@ -15,6 +15,7 @@
@@ -4085,7 +4124,46 @@ index 0a32f59e..036f592b 100644
  #include <Geom_BezierCurve.hxx>
  #include <Geom_BSplineCurve.hxx>
  #include <Geom_Circle.hxx>
-@@ -727,6 +728,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -656,6 +657,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   // poles and weights
+   Standard_Integer i=0,degree=0;
+   IS >> degree;
++  if (IS.fail() || degree < 1 || degree > 25)
++    throw Standard_Failure ("invalid Bezier degree");
+ 
+   TColgp_Array1OfPnt poles(1,degree+1);
+   TColStd_Array1OfReal weights(1,degree+1);
+@@ -689,6 +692,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   // poles and weights
+   Standard_Integer i=0,degree=0,nbpoles=0,nbknots=0;
+   IS >> degree >> nbpoles >> nbknots;
++  if (IS.fail() || degree < 1 || degree > 25 || nbpoles < 2 || nbpoles > 1000000 || nbknots < 2 || nbknots > 1000000)
++    throw Standard_Failure ("invalid B-spline counts");
+ 
+   TColgp_Array1OfPnt poles(1,nbpoles);
+   TColStd_Array1OfReal weights(1,nbpoles);
+@@ -707,8 +712,19 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+     IS >> mults(i);
+   }
+ 
+-  if (rational)
++  if (rational) {
++    Standard_Real wmin = weights(1), wmax = weights(1);
++    for (i = 1; i <= nbpoles; i++) {
++      const Standard_Real w = weights(i);
++      if (!std::isfinite(w) || w <= 0.)
++        throw Standard_Failure ("invalid rational weight");
++      if (w < wmin) wmin = w;
++      if (w > wmax) wmax = w;
++    }
++    if (wmax > wmin * 1e9)
++      throw Standard_Failure ("invalid rational weight ratio");
+     B = new Geom_BSplineCurve(poles,weights,knots,mults,degree,periodic);
++  }
+   else
+     B = new Geom_BSplineCurve(poles,knots,mults,degree,periodic);
+   
+@@ -727,6 +743,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
    GeomTools::GetReal(IS, p1);
    GeomTools::GetReal(IS, p2);
    Handle(Geom_Curve) BC = GeomTools_CurveSet::ReadCurve(IS);
@@ -4094,7 +4172,7 @@ index 0a32f59e..036f592b 100644
    C = new Geom_TrimmedCurve(BC,p1,p2);
    return IS;
  }
-@@ -744,6 +747,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -744,6 +762,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
    gp_Dir D(1.,0.,0.);
    IS >> D;
    Handle(Geom_Curve) BC = GeomTools_CurveSet::ReadCurve(IS);
@@ -4103,7 +4181,7 @@ index 0a32f59e..036f592b 100644
    C = new Geom_OffsetCurve(BC,p,D);
    return IS;
  }
-@@ -755,7 +760,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -755,7 +775,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
  
  Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
  {
@@ -4112,7 +4190,7 @@ index 0a32f59e..036f592b 100644
  
    Handle(Geom_Curve) C;
    try {
-@@ -860,17 +865,17 @@ Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
+@@ -860,17 +880,17 @@ Handle(Geom_Curve) GeomTools_CurveSet::ReadCurve (Standard_IStream& IS)
  
  void  GeomTools_CurveSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
  {
@@ -4135,7 +4213,7 @@ index 0a32f59e..036f592b 100644
      myMap.Add(C);
    }
 diff --git a/src/GeomTools/GeomTools_SurfaceSet.cxx b/src/GeomTools/GeomTools_SurfaceSet.cxx
-index 03dadb6a..d983e9e9 100644
+index 03dadb6a..cd7019d0 100644
 --- a/src/GeomTools/GeomTools_SurfaceSet.cxx
 +++ b/src/GeomTools/GeomTools_SurfaceSet.cxx
 @@ -15,6 +15,7 @@
@@ -4164,7 +4242,52 @@ index 03dadb6a..d983e9e9 100644
    S = new Geom_SurfaceOfRevolution(C,gp_Ax1(P,D));
    return IS;
  }
-@@ -902,6 +907,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -817,6 +822,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   IS >> urational >> vrational;
+   Standard_Integer udegree=0, vdegree=0;
+   IS >> udegree >> vdegree;
++  if (IS.fail() || udegree < 1 || udegree > 25 || vdegree < 1 || vdegree > 25)
++    throw Standard_Failure ("invalid Bezier surface degree");
+   TColgp_Array2OfPnt poles(1,udegree+1,1,vdegree+1);
+   TColStd_Array2OfReal weights(1,udegree+1,1,vdegree+1);
+   
+@@ -852,6 +859,11 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+   IS >> udegree >> vdegree;
+   IS >> nbupoles >> nbvpoles;
+   IS >> nbuknots >> nbvknots;
++  if (IS.fail() || udegree < 1 || udegree > 25 || vdegree < 1 || vdegree > 25
++      || nbupoles < 2 || nbupoles > 1000000 || nbvpoles < 2 || nbvpoles > 1000000
++      || nbuknots < 2 || nbuknots > 1000000 || nbvknots < 2 || nbvknots > 1000000
++      || (long long)nbupoles * nbvpoles > 10000000LL)
++    throw Standard_Failure ("invalid B-spline surface counts");
+ 
+   TColgp_Array2OfPnt poles(1,nbupoles,1,nbvpoles);
+   TColStd_Array2OfReal weights(1,nbupoles,1,nbvpoles);
+@@ -879,9 +891,22 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+     IS >> vmults(i);
+   }
+ 
+-  if (urational || vrational)
++  if (urational || vrational) {
++    Standard_Real wmin = weights(1,1), wmax = weights(1,1);
++    for (i = 1; i <= nbupoles; i++) {
++      for (j = 1; j <= nbvpoles; j++) {
++        const Standard_Real w = weights(i,j);
++        if (!std::isfinite(w) || w <= 0.)
++          throw Standard_Failure ("invalid rational weight");
++        if (w < wmin) wmin = w;
++        if (w > wmax) wmax = w;
++      }
++    }
++    if (wmax > wmin * 1e9)
++      throw Standard_Failure ("invalid rational weight ratio");
+     S = new Geom_BSplineSurface(poles,weights,uknots,vknots,umults,vmults,
+ 				udegree,vdegree,uperiodic,vperiodic);
++  }
+   else
+     S = new Geom_BSplineSurface(poles,uknots,vknots,umults,vmults,
+ 				udegree,vdegree,uperiodic,vperiodic);
+@@ -902,6 +927,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
    GeomTools::GetReal(IS, V1);
    GeomTools::GetReal(IS, V2);
    Handle(Geom_Surface) BS = GeomTools_SurfaceSet::ReadSurface(IS);
@@ -4173,7 +4296,7 @@ index 03dadb6a..d983e9e9 100644
    S = new Geom_RectangularTrimmedSurface(BS,U1,U2,V1,V2);
    return IS;
  }
-@@ -917,6 +924,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -917,6 +944,8 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
    Standard_Real O=0.;
    GeomTools::GetReal(IS, O);
    Handle(Geom_Surface) BS = GeomTools_SurfaceSet::ReadSurface(IS);
@@ -4182,7 +4305,7 @@ index 03dadb6a..d983e9e9 100644
    S = new Geom_OffsetSurface(BS,O,Standard_True);
    return IS;
  }
-@@ -929,7 +938,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
+@@ -929,7 +958,7 @@ static Standard_IStream& operator>>(Standard_IStream& IS,
  
  Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
  {
@@ -4191,7 +4314,7 @@ index 03dadb6a..d983e9e9 100644
  
    Handle(Geom_Surface) S;
    try {
-@@ -1051,17 +1060,17 @@ Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
+@@ -1051,17 +1080,17 @@ Handle(Geom_Surface) GeomTools_SurfaceSet::ReadSurface (Standard_IStream& IS)
  
  void  GeomTools_SurfaceSet::Read(Standard_IStream& IS, const Message_ProgressRange& theProgress)
  {
