@@ -373,7 +373,11 @@ function showEmpty() {
   const busy = PROGRESS_STATES.has(app.status) || app.status === 'init' || app.status === 'recovering' || app.readingList;
   // (an embed's poster stands in for it until the visitor asks for the model: posterUp, the one test
   // of it -- r51 A7)
-  $('empty').hidden = somethingShown() || busy || posterUp();
+  const noModel = !somethingShown();
+  const hasCache = !!$('cachebar') && !$('cachebar').hidden;
+  document.body.classList.toggle('no-model', !app.embed && noModel);
+  document.body.classList.toggle('no-model-empty', !app.embed && noModel && !hasCache);
+  $('empty').hidden = !noModel || busy || posterUp();
   $('emptyerr').hidden = app.status !== 'error';
   $('emptyerr').textContent = app.status === 'error' ? $('status').textContent : '';
   const lk = $('emptylistkit');

@@ -110,7 +110,7 @@
      draws on, styles.js PAPER). data-theme-resolved is the shared component's
      resolved mode (auto included); the embed's ?theme=light sets it too. */
   [data-theme-resolved="light"] { --acc-text:#c62828; --ring:#c62828; }
-  [data-theme-resolved="light"] :is(button, select, label.btn, a.btn):not(.siteswitch-trigger, .us-global) { background:var(--fill); } /* (the family's own controls keep the family's look) */
+  [data-theme-resolved="light"] :is(button, select, label.btn, a.btn):not(.siteswitch-trigger, .us-global, .primary) { background:var(--fill); } /* (the family's own controls and primary CTAs keep their look) */
   /* a toggle that is on, in the light frame: the accent's soft fill and its
      darkened text (the pale fill would leave the accent under 4.5:1) */
   [data-theme-resolved="light"] button[aria-pressed=true] { background:var(--accent-soft); border-color:#c62828; color:#b3261e; }
@@ -156,6 +156,11 @@
   body.nogpu #backend { background:#4a2a2a; color:#ffc7c7; } /* (not the green of a working renderer: R23-4) */
   body.nogpu #tb { align-self:stretch; } /* (the name level with ?: R23-6) */
   body.nogpu { grid-template-columns:minmax(0, 1fr); } /* (no panel: the card centred over the whole width, R22-4) */
+  body.no-model #colours { display:none; }
+  @media (min-width: 701px) and (min-height: 500px) and (min-aspect-ratio: 4/5) {
+    body.no-model-empty { grid-template-columns:minmax(0, 1fr); }
+    body.no-model-empty aside { display:none; }
+  }
   body.nogpu :is(header, #stage) { grid-column:1 / -1; }
   body.nogpu #tb > .title { display:inline !important; } /* (the page's name in an otherwise empty header, R22-10) */
   body.nogpu #tb > .siteswitch { display:inline-flex !important; } /* (the switcher is the brand + family navigation: it stays without a GPU) */
