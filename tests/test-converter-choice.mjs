@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { browserEnv, converterDir, converterFiles, useThreads, warmConverter } from '../js/converter-choice.js';
+import { browserEnv, converterDir, converterFiles, converterRest, useThreads, warmConverter, warmRest } from '../js/converter-choice.js';
 import { THREADED_MESH, forecast } from '../js/import-progress.js';
 
 import { test, done } from './harness.mjs';
@@ -130,6 +130,32 @@ await test('the converter fetched ahead is the files step-worker.js loads, each 
   await warmConverter(false, hit);
   assert.deepEqual(seen, ['only-if-cached', 'only-if-cached']);
   assert.equal(cancelled, 2);
+});
+
+await test('the converter\'s rest is fetched once per build, after a failure again, never for an IGES file\'s whole converter', async () => {
+  assert.equal(converterRest(true, 'iges'), null);
+  assert.match(converterRest(true, 'step'), /\/vendor\/occt-import-js\/lite\/mt\/occt-cold\.wasm$/);
+  assert.match(converterRest(false, undefined), /\/vendor\/occt-import-js\/lite\/occt-cold\.wasm$/);
+  const asked = [];
+  let fail = true;
+  const fake = async (u, init) => {
+    if (init?.cache === 'only-if-cached') throw new TypeError('not cached');
+    asked.push(new URL(u).pathname.split('/vendor/occt-import-js/')[1]);
+    return fail ? new Response('no', { status: 503 }) : new Response(new Uint8Array(4));
+  };
+  await warmRest(true, 'iges', fake);
+  assert.deepEqual(asked, []);
+  await assert.rejects(warmRest(true, 'step', fake), /503/);
+  fail = false;
+  await warmRest(true, 'step', fake);
+  await warmRest(true, 'brep', fake);
+  await warmRest(true, undefined, fake);
+  assert.deepEqual(asked, ['lite/mt/occt-cold.wasm', 'lite/mt/occt-cold.wasm']);
+  // the worker says when the first part has come, and the page asks for the rest then, for a file and a primer
+  const worker = readFileSync(new URL('../js/step-worker.js', import.meta.url), 'utf8');
+  assert.match(worker, /mark\('wasm'\);\n[^\n]*\n\s*postMessage\(\{ type: 'loaded' \}\);/);
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.equal(main.match(/type === 'loaded'\) warmRest\(threads, (?:format|undefined)\)/g)?.length, 2);
 });
 
 done();

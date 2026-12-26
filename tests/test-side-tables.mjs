@@ -61,7 +61,7 @@ function child(mode, dir) {
 // a copy of the converter (js + wasm), with the side file as given: 'none', 'same', or 'flipped'
 function copyWith(tables) {
   const d = mkdtempSync(join(tmpdir(), 'cadv-side-'));
-  for (const f of ['occt-import-js.js', 'occt-import-js.wasm']) copyFileSync(join(OCCT, f), join(d, f));
+  for (const f of ['occt-import-js.js', 'occt-import-js.wasm', 'occt-cold.wasm']) if (existsSync(join(OCCT, f))) copyFileSync(join(OCCT, f), join(d, f));
   writeFileSync(join(d, 'package.json'), '{ "type": "commonjs" }');
   if (tables !== 'none') {
     const b = readFileSync(join(OCCT, 'occt-tables.bin'));
@@ -136,8 +136,8 @@ else {
       const said = r.stdout + r.stderr + (r.out?.errors || []).join('\n');
       assert.match(said, /occt-tables\.bin could not be read/);
       // (the words js/step-worker.js knows it by: said to the visitor as a download that failed)
-      const known = /if \(\/(\^occt-tables.+?)\/\.test\(t\)\) tablesLost = true/.exec(readFileSync(join(HERE, '..', 'js', 'step-worker.js'), 'utf8'))?.[1];
-      assert.ok(known, 'step-worker.js tablesLost in its known form');
+      const known = /if \(\/(\^occt-.+?)\/\.test\(t\)\) partLost = true/.exec(readFileSync(join(HERE, '..', 'js', 'step-worker.js'), 'utf8'))?.[1];
+      assert.ok(known, 'step-worker.js partLost in its known form');
       assert.match(said, new RegExp(known, 'm'));
     } finally {
       rmSync(d, { recursive: true, force: true });

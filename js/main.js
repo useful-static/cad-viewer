@@ -15,7 +15,7 @@ import { earlyFetch, earlyLists, hasEarly, releaseEarly } from './early-fetch.js
 import { camDir, camUp, eyeOf, fitBox, fitDistance, levelOrbitBy, nearFar, orbitBy, panBy, pinchStep, qAxis, qFromBasis, qMul, qNorm, qRotate, quatFromView, refitForAspect, sphereOf, turnAbout, zoomAt, zoomBy } from './camera.js';
 import { DEFAULT_ORIENT, PORTRAIT, VIEWS as VIEW_ROWS, VIEW_PRESETS, Z_UP_ORIENT, isoView, orientOrNull, orientQuat, orientRoles, orientTurn, orientUp } from './orient.js';
 import { deviceFactor, forecast, forecastDone, forecastTotal, percentKnown, rateText, stepOf, timeLeft } from './import-progress.js';
-import { browserEnv, converterDir, useThreads, warmConverter } from './converter-choice.js';
+import { browserEnv, converterDir, useThreads, warmConverter, warmRest } from './converter-choice.js';
 import { DISPLAY_UNITS, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum, fmtUnconverted, fmtVolume, headerUnitWord, unconvertedBack, unconvertedNum, unconvertedWord, unitSaid, unitWord, wholeText } from './units.js';
 import { bodyTable, edgeInstances, silhouetteInstances, FACTS_RULE, SILHOUETTE_CAP, overSilhouetteCap, flagsSaid, factsCurrent, momentaryFailure } from './edges.js';
 import { MAX_NOTES, bodyKeys, decodeView, encodeView, resolveBodies, roundCamera, roundFraction, roundNotePoint } from './view-link.js';
@@ -6156,7 +6156,7 @@ function primeConverter(threads) {
   dropPrimed();
   let w;
   try { w = new Worker(new URL('./step-worker.js', import.meta.url)); } catch { return; }
-  w.onmessage = () => {};
+  w.onmessage = (ev) => { if (ev.data.type === 'loaded') warmRest(threads, undefined).catch(() => {}); };
   w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); if (primed && primed.w === w) dropPrimed(); };
   w.postMessage({ prime: true, threads });
   primed = { w, dir, timer: setTimeout(dropPrimed, PRIME_HOLD_MS) };
@@ -6386,6 +6386,7 @@ function tessellate(buf, format, seq, name, threads) {
         step = st;
         show();
       }
+      else if (m.type === 'loaded') warmRest(threads, format).catch(() => {});
       else if (m.type === 'primed') { /* (a primed worker's prime, ended as it was taken) */ }
       else if (m.type === 'done') done(resolve, { buffer: m.buffer, unmeshedFaces: m.unmeshedFaces || 0, threads, phases: { ...phaseSecs(performance.now()), loadParts: loadParts(m.at), primed: !!m.at?.primed } });
       else done(reject, new Error(crashText(m.message).replace('could not read this file', `could not read ${name}`))); // (named: R142-3)

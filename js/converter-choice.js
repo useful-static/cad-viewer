@@ -37,12 +37,33 @@ export function useThreads(env) {
 // from there
 export const converterDir = (threads, format) => `${format === 'iges' ? '' : 'lite/'}${threads ? 'mt/' : ''}`;
 
+const converterUrl = (threads, format, f) => new URL(`../vendor/occt-import-js/${converterDir(threads, format)}${f}`, import.meta.url).href;
+
 // The converter's files for a build and a format, as js/step-worker.js loads them: the script and
-// its WebAssembly (8.7 MB without IGES, 1.7 MB as served, brotli; 10.6 and 2.0 MB with it). Not
+// its WebAssembly (4.9 MB without IGES, 1.1 MB as served, brotli; 10.6 and 2.0 MB with it). Not
 // the side tables beside them (occt-tables.bin), which the converter reads only if a conversion
 // needs one
 export const converterFiles = (threads, format) => ['occt-import-js.js', 'occt-import-js.wasm']
-  .map((f) => new URL(`../vendor/occt-import-js/${converterDir(threads, format)}${f}`, import.meta.url).href);
+  .map((f) => converterUrl(threads, format, f));
+
+// The rest of the STEP + BREP converter (occt-cold.wasm, occt-progress/split-cold.py): the functions
+// few files need, read by the converter the moment one is called. The full converter is whole.
+export const converterRest = (threads, format) => (format === 'iges' ? null : converterUrl(threads, format, 'occt-cold.wasm'));
+
+// A file fetched into the browser's cache: read to its end and let go (the cache keeps it, this page
+// holds no 12 MB copy).
+const drain = async (r) => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.body?.getReader) { await r.arrayBuffer(); return; }
+  const rd = r.body.getReader();
+  while (!(await rd.read()).done) { /* to the end */ }
+};
+// (one the cache holds already is not read again: on a second visit the warm-up read the 12 MB
+// from the cache beside the worker's own read, and the conversion was 12% slower -- live profile
+// 2026-12-13. Asked of the cache alone first; only a miss is downloaded.)
+const fetchAhead = (u, fetchFn) => fetchFn(u, { cache: 'only-if-cached', mode: 'same-origin' })
+  .then((r) => { if (!r.ok) return false; r.body?.cancel?.().catch(() => {}); return true; }, () => false)
+  .then((hit) => (hit ? null : fetchFn(u).then(drain)));
 
 // The converter fetched ahead of its first conversion, into the browser's cache (and the service
 // worker's), so the worker reads it from there: once a STEP / IGES / BREP file is on its way (an
@@ -55,23 +76,25 @@ const warmed = new Map(); // converter directory -> Promise
 export function warmConverter(threads, fetchFn = globalThis.fetch, format = undefined) {
   const key = converterDir(threads, format);
   if (warmed.has(key)) return warmed.get(key);
-  const drain = async (r) => {
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    // (read to its end and let go: the cache keeps it, this page holds no 12 MB copy)
-    if (!r.body?.getReader) { await r.arrayBuffer(); return; }
-    const rd = r.body.getReader();
-    while (!(await rd.read()).done) { /* to the end */ }
-  };
-  // (one the cache holds already is not read again: on a second visit the warm-up read the 12 MB
-  // from the cache beside the worker's own read, and the conversion was 12% slower -- live profile
-  // 2026-12-13. Asked of the cache alone first; only a miss is downloaded.)
-  const cached = (u) => fetchFn(u, { cache: 'only-if-cached', mode: 'same-origin' })
-    .then((r) => { if (!r.ok) return false; r.body?.cancel?.().catch(() => {}); return true; }, () => false);
-  const one = (u) => cached(u).then((hit) => (hit ? null : fetchFn(u).then(drain)));
-  const p = Promise.all(converterFiles(threads, format).map(one));
+  const p = Promise.all(converterFiles(threads, format).map((u) => fetchAhead(u, fetchFn)));
   p.catch(() => { warmed.delete(key); });
   warmed.set(key, p);
   return p;
+}
+
+// The rest of the converter fetched once its first part has come (js/step-worker.js 'loaded'): never
+// beside the model's own download or the first part's, and by the page, as the converter's own thread
+// is busy converting. A conversion that needs it before then waits for it. Each build once.
+const rested = new Map(); // its address -> Promise
+export function warmRest(threads, format, fetchFn = globalThis.fetch) {
+  const u = converterRest(threads, format);
+  if (!u) return Promise.resolve();
+  if (!rested.has(u)) {
+    const p = fetchAhead(u, fetchFn);
+    p.catch(() => { rested.delete(u); });
+    rested.set(u, p);
+  }
+  return rested.get(u);
 }
 
 export const browserEnv = (g = globalThis) => ({

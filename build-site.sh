@@ -76,6 +76,8 @@ serve::brotli() {
 		files+=("${w}")
 		# a converter built with side tables has them beside it (the stock one has none)
 		[ -f "${w%/*}/occt-tables.bin" ] && files+=("${w%/*}/occt-tables.bin")
+		# (and a STEP + BREP one split in two, its second part: occt-progress/split-cold.py)
+		[ -f "${w%/*}/occt-cold.wasm" ] && files+=("${w%/*}/occt-cold.wasm")
 	done
 	node "${HERE}/brotli-wasm.mjs" "${files[@]}"
 }

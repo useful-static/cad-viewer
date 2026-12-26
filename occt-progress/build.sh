@@ -50,7 +50,9 @@
 #
 # Output: <out>/occt-import-js.js, <out>/occt-import-js.wasm, and (patched builds)
 # <out>/occt-tables.bin, OpenCascade's large tables the module reads on first use
-# (side-tables.py); and their sha256.
+# (side-tables.py); and their sha256. With --no-iges also <out>/occt-cold.wasm: that
+# converter comes in two parts, the functions conversions run (hot-functions.txt,
+# recorded by record-functions.py) and the rest, read when one is called (split-cold.py).
 # The work tree (sources, emsdk, objects) lives under the cache directory:
 # it is large and machine-local, never in git. Re-running reuses what is there.
 #
@@ -79,7 +81,8 @@ usage: $(basename "$0") [--work DIR] [--out DIR] [--jobs N] [--threads N] [--no-
   --threads N   the multi-core variant, meshing on up to N threads (4 = what the patch caps OCCT at)
   --fetch-only  only fetch the sources and the toolchain
   --no-patch    build the unmodified upstream (a control for the patch)
-  --profiling   keep the function names (--profiling-funcs) for node --cpu-prof; not for publishing
+  --profiling   keep the function names (--profiling-funcs) for node --cpu-prof, and the converter
+                whole with --no-iges; not for publishing
   --malloc A    link allocator A (dlmalloc, emmalloc, mimalloc); default: emscripten's
   --cflags F    extra compile flags (an experiment, e.g. -msimd128; gate it with compare.sh)
 EOF
@@ -169,7 +172,9 @@ main() {
 	fi
 	# a profiling build: the function names kept in the WASM (a link flag:
 	# the same code, for `node --cpu-prof`), never one to publish
-	((profiling)) && ldflags="${ldflags} --profiling-funcs"
+	# (the STEP + BREP converter is linked so too: split-cold.py below knows its functions by name,
+	# and leaves none of the names)
+	((profiling || lite)) && ldflags="${ldflags} --profiling-funcs"
 	# an allocator other than the default (the multi-core build sets mimalloc)
 	[[ -n "${malloc}" ]] && ldflags="${ldflags} -sMALLOC=${malloc}"
 	(cd "${src}" && emcmake cmake -B "${bdir}" -G "Unix Makefiles" -DEMSCRIPTEN=1 -DCMAKE_BUILD_TYPE=Release \
@@ -190,6 +195,11 @@ main() {
 			return 1
 		fi
 		files+=(occt-tables.bin)
+	fi
+	# the STEP + BREP converter in two: what conversions run, and the rest, read when first called
+	if ((lite && !profiling)); then
+		python3 "${HERE}/split-cold.py" "${out}" --bin "${work}/emsdk/upstream/bin"
+		files+=(occt-cold.wasm)
 	fi
 	(cd "${out}" && sha256sum "${files[@]}" | tee SHA256SUMS)
 	log "built into ${out}"
