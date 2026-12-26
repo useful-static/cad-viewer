@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src * data: blob:; img-src * data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make a model list — cad.place</title>
+<meta name="description" content="Build a cad.place models.json list and cad.place-only CORS config for your site's 3D CAD models. Runs in your browser; nothing is uploaded.">
+<meta name="theme-color" content="#0f1115">
+<link rel="canonical" href="https://cad.place/list">
+<meta property="og:site_name" content="Useful Static">
+<meta property="og:url" content="https://cad.place/list">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Make a model list — cad.place">
+<meta property="og:description" content="Build a cad.place models.json list and cad.place-only CORS config for your site's 3D CAD models. Runs in your browser; nothing is uploaded.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="switcher.css">
+<script src="theme.js" data-key="cadv.theme"></script>
+<script src="switcher.js"></script>
+<script src="js/boot-check.js" data-name="The model-list maker" data-flag="__listStarted"></script>
+<style>
+  :root { --bg:var(--ground); --text:var(--ink); --dim:var(--ink-dim); }
+  * { box-sizing:border-box; }
+  html { overflow-y:scroll; scrollbar-color:#737c88 var(--bg); }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #tb > a { color:var(--text); text-decoration:none; font-weight:600; white-space:nowrap; }
+  main { max-width:1180px; margin:0 auto; padding:16px; }
+  @keyframes bootslow { to { visibility:visible; } }
+  h1 { font-size:20px; margin:4px 0 6px; }
+  h2 { font-size:15px; margin:18px 0 8px; }
+  p.lede { color:var(--dim); margin:0 0 14px; max-width:760px; }
+  a { color:var(--accent); }
+  .grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:20px; align-items:start; }
+  @media (min-width: 920px) { .grid { grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); } .outcol { position:sticky; top:56px; } }
+  section.box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px; }
+  section.box > h2:first-child { margin-top:0; }
+  .hint { color:var(--dim); font-size:12px; margin:4px 0 8px; }
+  .row-actions, .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  input[type=text], input[type=url], select, textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font:inherit; max-width:100%; min-width:0; }
+  input[type=url], textarea, pre { font-family:ui-monospace, monospace; font-size:12.5px; }
+  textarea { width:100%; min-height:76px; resize:vertical; }
+  button:not(.siteswitch-trigger, .us-global), label.btn { background:var(--fill); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 12px; font:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .mrows { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+  .mrow { display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(0, 1fr) auto; gap:6px; align-items:start; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); }
+  .mrow .ctrls { display:flex; gap:4px; }
+  .mrow .ctrls button { padding:5px 8px; font-size:12px; }
+  .mrow .msg { grid-column:1 / -1; font-size:12px; margin:0; }
+  .mrow .msg.err { color:#ff8f8f; }
+  .mrow .msg.warn { color:#ffd27a; }
+  [data-theme-resolved="light"] .mrow .msg.err { color:#c62828; }
+  [data-theme-resolved="light"] .mrow .msg.warn { color:#8a5a00; }
+  @media (max-width: 620px) { .mrow { grid-template-columns:minmax(0, 1fr); } }
+  .full { width:100%; }
+  .sharebox { display:flex; gap:6px; margin-top:8px; }
+  .sharebox input { flex:1 1 auto; }
+  pre.code { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px; overflow:auto; max-height:280px; margin:6px 0; white-space:pre; }
+  .hostcard { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
+  .hostcard:first-child { border-top:0; padding-top:0; margin-top:0; }
+  .status { font-size:13px; color:var(--dim); margin:6px 0; }
+  @media (any-pointer: coarse) { input, select, textarea { font-size:16px; } button:not(.siteswitch-trigger, .us-global), label.btn { min-height:40px; } #tb > a { display:inline-block; padding:10px 0; } }
+</style>
+</head>
+<body>
+<header class="us-bar"><div id="tb" class="us-tb"><span id="siteswitch"></span><span class="us-trail">Make a model list ·</span><a href="./">Open the app</a></div>
+<div id="hdend" data-us-globals><button id="themebtn" data-us="theme" aria-label="Theme"></button><a data-us="help" href="/help/models-on-your-site">?</a></div></header>
+<main>
+  <div id="bootslow" role="alert" style="visibility:hidden;animation:bootslow 0s linear 20s forwards"><h2>The model-list maker has not started</h2><p>A part of it has not arrived after 20 s: the connection may be slow or have stopped. <a href="">Reload</a></p></div>
+  <h1>Make a model list</h1>
+  <p class="lede">Give cad.place the final HTTPS links to your models, and get back two files to put on your own host: <code>models.json</code> and a <strong>cad.place-only</strong> CORS setting. Nothing is uploaded; everything runs in your browser.</p>
+  <div class="grid">
+    <div>
+      <section class="box" aria-labelledby="s1">
+        <h2 id="s1">1. Models</h2>
+        <p class="hint">Paste one link per line (or <code>link, display name</code>), add rows, or load an existing list.</p>
+        <textarea id="paste" aria-label="Paste model links" placeholder="https://example.com/models/board.cadmesh.gz, Board&#10;https://example.com/models/case.step, Case" spellcheck="false"></textarea>
+        <div class="bar">
+          <button id="addpaste" type="button">Add pasted links</button>
+          <button id="addrow" type="button">+ Add row</button>
+          <button id="loadurl" type="button">Load list URL…</button>
+          <label class="btn">Load file…<input id="loadfile" type="file" accept=".json,application/json" hidden></label>
+          <button id="clearall" type="button">Clear</button>
+        </div>
+        <div id="summary" class="status" role="status" aria-live="polite"></div>
+        <div id="rows" class="mrows"></div>
+      </section>
+
+      <section class="box" aria-labelledby="s2">
+        <h2 id="s2">2. Where the list will live</h2>
+        <label class="hint" for="listurl">Links under this folder are written relative; others stay absolute.</label>
+        <input id="listurl" class="full" type="url" placeholder="https://example.com/models/models.json" spellcheck="false">
+        <div class="sharebox">
+          <input id="shareurl" type="text" readonly aria-label="Shareable cad.place link" value="">
+          <button id="copyshare" type="button">Copy link</button>
+        </div>
+        <p class="hint">After uploading, verify every model and CORS header with <a id="checklink" href="/check">Check a model list</a>.</p>
+      </section>
+
+      <section class="box" aria-labelledby="s3">
+        <h2 id="s3">3. Your hosts</h2>
+        <p class="hint">Paste the <strong>final</strong> URLs (a cross-origin redirect cannot pass a cad.place-only CORS header). Settings allow <code>https://cad.place</code> only.</p>
+        <div id="hosts"></div>
+      </section>
+    </div>
+
+    <div class="outcol">
+      <section class="box" aria-labelledby="s4">
+        <h2 id="s4">4. The files</h2>
+        <div class="bar">
+          <button id="copyjson" class="primary" type="button">Copy models.json</button>
+          <button id="dljson" type="button">Download models.json</button>
+          <button id="preview" type="button">Preview</button>
+        </div>
+        <pre id="jsonout" class="code"></pre>
+        <p id="previewnote" class="hint">Preview opens cad.place in a new tab on this draft (works while this tab stays open; its view link is not shareable). Upload the files and open the share link above for the real CORS test.</p>
+        <div id="corsout"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<script type="module" src="js/list-page.js"></script>
+</body>
+</html>

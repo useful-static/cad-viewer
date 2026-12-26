@@ -16,6 +16,10 @@ Example: `https://cad.place/?src=https://example.com/parts/bracket.step`
 
 Example: `https://cad.place/?list=https://example.com/models/models.json`
 
+## Make a model list and CORS config: `list`
+
+`https://cad.place/list` builds a `models.json` list and a cad.place-only CORS snippet (Cloudflare, Netlify, nginx, Apache, Caddy, S3, R2, GCS, Vercel) from your model URLs, in the browser with no upload.
+
 ## Check a list before publishing it: `check?list=`
 
 `https://cad.place/check?list=<url of a JSON list>` (also reached as `check.html?list=`) fetches each entry's model, picture, STEP file and tours the way the viewer does, and reports each check with its verdict and the URL tried (answered, CORS, found, size, format).

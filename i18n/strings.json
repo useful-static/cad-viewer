@@ -104,6 +104,9 @@
  "Add a model": [
   "js/main.js"
  ],
+ "Add at least one https:// model URL above to generate its CORS snippet.": [
+  "js/list-page.js"
+ ],
  "Add model…": [
   "index.html"
  ],
@@ -143,6 +146,9 @@
  ],
  "Background": [
   "index.html"
+ ],
+ "Board": [
+  "js/list-page.js"
  ],
  "Bottom": [
   "js/view-aids.js"
@@ -261,8 +267,12 @@
  "Converted STEP / IGES / BREP files are kept in this browser, on this device only, so opening the same file again is instant": [
   "index.html"
  ],
+ "Copied": [
+  "js/list-page.js"
+ ],
  "Copy": [
   "index.html",
+  "js/list-page.js",
   "js/measure-ui.js"
  ],
  "Copy a link that carries the tour: it opens the model and plays it, with no file to put online": [
@@ -273,6 +283,9 @@
  ],
  "Copy a link that opens this model at this view: camera, projection, style, section, explode, hidden and selected parts, notes": [
   "index.html"
+ ],
+ "Copy failed": [
+  "js/list-page.js"
  ],
  "Copy image": [
   "index.html"
@@ -349,6 +362,9 @@
  "Display": [
   "index.html"
  ],
+ "Display name": [
+  "js/list-page.js"
+ ],
  "Display style": [
   "index.html"
  ],
@@ -369,6 +385,9 @@
  ],
  "Download STEP": [
   "index.html"
+ ],
+ "Download {filename}": [
+  "js/list-page.js"
  ],
  "Download {label}": [
   "js/main.js"
@@ -570,6 +589,9 @@
  "Holes of {x} ({list})": [
   "js/measure-ui.js"
  ],
+ "Host type for {hostName}": [
+  "js/list-page.js"
+ ],
  "How far apart": [
   "index.html"
  ],
@@ -713,6 +735,12 @@
  ],
  "Measure: tap points on the model. This file has triangles only, no CAD faces: points snap to the surface, not to corners, edges or centres": [
   "js/measure-ui.js"
+ ],
+ "Model {idx} URL": [
+  "js/list-page.js"
+ ],
+ "Model {idx} name": [
+  "js/list-page.js"
  ],
  "Models": [
   "index.html",
@@ -1644,6 +1672,9 @@
  "hole {n}: Ø {lenText} at {said} {unit}": [
   "js/measure-ui.js"
  ],
+ "https://…": [
+  "js/list-page.js"
+ ],
  "inertia": [
   "js/main.js"
  ],
@@ -2174,6 +2205,9 @@
  ],
  "{groups} sizes": [
   "js/measure-ui.js"
+ ],
+ "{hostName} — host type:": [
+  "js/list-page.js"
  ],
  "{ids} bodies selected": [
   "js/main.js"
