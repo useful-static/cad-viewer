@@ -38,6 +38,12 @@ URL parameters:
 | `backend=webgpu\|webgl2\|webgl1` | force one backend (default: try them in that order) |
 | `selftest=1` | after loading, pick the canvas centre and publish one JSON line in `<pre id="selftest">` (for automated checks) |
 
+## Publish a model list
+
+Host your own models (STEP, IGES, BREP, STL, 3MF, glTF/GLB, `.cadmesh`, or `.gz` of any of them) alongside a JSON list (`{"bracket.step": "Bracket", ...}` or `[["bracket.step", "Bracket"], ...]`; entries may also carry `orient`, `step`, `page`, `image`, `author`, `license`, `labels`, `style`, `notes`, `tours`, `hide`, `id`, and `aliases`) and link visitors to `https://cad.place/?list=<list-url>`.
+
+Use **https://cad.place/list** to build `models.json` and a cad.place-only CORS configuration (`Access-Control-Allow-Origin: https://cad.place`, so the list opens on `cad.place` only) for Cloudflare, Netlify, nginx, Apache, Caddy, S3, R2, GCS, or Vercel. Paste final URLs (a cross-origin redirect cannot pass a single-origin CORS header), and check the published list at **https://cad.place/check**.
+
 ## Features
 
 - **Backends.** WebGPU with 4× MSAA; WebGL2; WebGL1, where a GPU without
