@@ -45,6 +45,20 @@ await test('the model the address opens is fetched at once: ?src=, a list\'s ?mo
   assert.deepEqual(await runAndTake('embed=1&src=a.stl'), ['a.stl']);
 });
 
+await test('a STEP / IGES / BREP address\'s converter is asked for beside it (lever 108), for no other file, nor behind a poster', async () => {
+  await import('../js/formats.js'); // (loaded, as main.js's preload has them in the page)
+  await import('../js/converter-choice.js');
+  const conv = (d) =>['occt-import-js.js', 'occt-import-js.wasm'].map((f) => new URL(`../vendor/occt-import-js/${d}${f}`, new URL('../js/', import.meta.url)).href);
+  assert.deepEqual(await run('embed=1&src=p.stp&poster=p.png'), []);
+  // (no cross-origin isolation here: the one-thread build)
+  assert.deepEqual(await run('src=https%3A%2F%2Fx.example%2Fp.stp%3Fv%3D2'), ['https://x.example/p.stp?v=2', ...conv('lite/')]);
+  assert.deepEqual(await run('src=p.igs'), ['p.igs', ...conv('')]);
+  // (each build once a page, as main.js's own ask after it: warmConverter)
+  assert.deepEqual(await run('src=q.brep'), ['q.brep']);
+  assert.deepEqual(await run('src=q.stl'), ['q.stl']);
+  for (const u of ['https://x.example/p.stp?v=2', 'p.igs', 'q.brep', 'q.stl']) await earlyFetch(u);
+});
+
 await test('nothing is fetched behind an embed\'s poster, nor a list\'s first beside a ?tour= (its own model opens)', async () => {
   assert.deepEqual(await runAndTake('embed=1&src=a.stl&poster=p.png'), []);
   assert.deepEqual(await runAndTake('embed=1&list=l.json&model=bee&poster=p.png'), []);

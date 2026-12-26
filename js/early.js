@@ -32,8 +32,20 @@ const SAMPLE ={ model: 'samples/sample-case.cadtour.json', drawing: 'samples/sam
 const params = new URLSearchParams(location.search);
 const lists = params.getAll('list');
 const poster = posterAsked(params);
-// the model the address opens, as main.js will ask for it (loadUrl: a share page's file, directFor)
-const fetchModel = (url) => { if (url && !poster) startEarly(directFor(url).url); };
+// the model the address opens, as main.js will ask for it (loadUrl: a share page's file, directFor),
+// and beside a STEP / IGES / BREP its converter, the larger download of the two: asked for by main.js
+// alone it began 0.2 s after the model (live profile 2026-12-26). main.js's own ask then finds it begun.
+// (The two modules, main.js's own, on their way already, are imported once the model is asked for: as
+// this module's static imports, every address's downloads would wait for them)
+const fetchModel = async (url) => {
+  if (!url || poster) return;
+  startEarly(directFor(url).url);
+  try {
+    const [{ fileNameOfUrl, formatOfName }, { browserEnv, useThreads, warmConverter }] = await Promise.all([import('./formats.js'), import('./converter-choice.js')]);
+    const f = formatOfName(fileNameOfUrl(url));
+    if (f?.kind === 'cad') await warmConverter(useThreads(browserEnv()), undefined, f.cad);
+  } catch { /* the conversion fetches it itself, and says why it cannot */ }
+};
 const src = params.get('src');
 
 if (lists.length) {

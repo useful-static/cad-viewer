@@ -132,6 +132,71 @@ await test('the converter fetched ahead is the files step-worker.js loads, each 
   assert.equal(cancelled, 2);
 });
 
+await test('the page\'s own download of the converter is said to the worker once, within a minute, never one the cache held or that failed; its megabytes while it comes (lever 109)', async () => {
+  const url = '../js/converter-choice.js?fresh';
+  const m = await import(url);
+  const miss = (body) => async (u, init) => {
+    if (init?.cache === 'only-if-cached') throw new TypeError('not cached');
+    return body(u);
+  };
+  assert.equal(m.takeFresh(true, 'step'), false, 'nothing downloaded');
+  assert.equal(m.converterComing(true, 'step'), '');
+  // while it comes, and after
+  let go;
+  const gate = new Promise((r) => { go = r; });
+  const p = m.warmConverter(true, miss((u) => new Response(new ReadableStream({
+    async start(c) { c.enqueue(new Uint8Array(u.endsWith('.wasm') ? 1.5 * 2 ** 20 : 8)); await gate; c.close(); },
+  }))), 'step');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(m.converterComing(true, 'brep'), '1.5', 'the same build for STEP and BREP');
+  assert.equal(m.converterComing(true, 'iges'), '');
+  assert.equal(m.takeFresh(false, 'step'), false, 'another build');
+  assert.equal(m.takeFresh(true, 'step'), true);
+  assert.equal(m.takeFresh(true, 'step'), false, 'once: a later conversion asks the server');
+  go();
+  await p;
+  assert.equal(m.converterComing(true, 'step'), '', 'all come');
+  // one the cache held: the server must be asked, a deploy may have come since
+  await m.warmConverter(false, async () => ({ ok: true, body: { cancel: async () => {} } }), 'step');
+  assert.equal(m.takeFresh(false, 'step'), false);
+  // one that failed
+  await assert.rejects(m.warmConverter(true, miss(() => new Response('no', { status: 503 })), 'iges'), /503/);
+  assert.equal(m.takeFresh(true, 'iges'), false);
+  // over a minute old
+  await m.warmConverter(false, miss(() => new Response(new Uint8Array(4))), 'iges');
+  const now = performance.now;
+  try {
+    const late = now.call(performance) + 60001;
+    performance.now = () => late;
+    assert.equal(m.takeFresh(false, 'iges'), false);
+  } finally { performance.now = now; }
+});
+
+await test('the worker reads the page\'s own download as the browser holds it, fetches it where that fails, and says a download that cannot be had (lever 109)', async () => {
+  const src = readFileSync(new URL('../js/step-worker.js', import.meta.url), 'utf8');
+  const from = src.indexOf('async function loadConverter('), to = src.indexOf('\nonmessage = ');
+  assert.ok(from > 0 && to > from, 'step-worker.js loadConverter, startModule in their known form');
+  const load = async (fresh, answers) => {
+    const asked = [], marks = [], posted = [];
+    const fetch = async (u, init) => { asked.push(init?.cache || 'network'); return answers(init?.cache || 'network'); };
+    const WebAssembly = { instantiateStreaming: async (r) => { const v = await r; if (!v.wasm) throw new TypeError('bad magic'); return { instance: `i-${v.wasm}`, module: `m-${v.wasm}` }; } };
+    const self = { occtimportjs: (o) => (o.instantiateWasm
+      ? new Promise((yes) => { assert.deepEqual(o.instantiateWasm({ a: 1 }, (i, m) => yes([i, m])), {}); }) : Promise.resolve('its own')) };
+    const loadConverter = new Function('importScripts', 'fetch', 'WebAssembly', 'self', 'postMessage', 'post', 'unavailable', 'partLost', `${src.slice(from, to)}; return loadConverter;`)(
+      () => {}, fetch, WebAssembly, self, (m) => posted.push(m.type), () => {}, () => new Error('converter unavailable: x'), false);
+    const { starting } = await loadConverter('V/', (k) => marks.push(k), fresh);
+    return { got: await starting.catch((e) => e.message), asked, marks, posted };
+  };
+  assert.deepEqual(await load(true, () => ({ wasm: 'page' })), { got: ['i-page', 'm-page'], asked: ['force-cache'], marks: ['script', 'wasm'], posted: ['loaded'] });
+  assert.deepEqual(await load(true, (c) => (c === 'network' ? { wasm: 'net' } : {})), { got: ['i-net', 'm-net'], asked: ['force-cache', 'network'], marks: ['script', 'wasm'], posted: ['loaded'] });
+  const lost = await load(true, () => { throw new TypeError('Failed to fetch'); });
+  assert.equal(lost.got, 'converter unavailable: x');
+  assert.deepEqual(lost.posted, []);
+  // not the page's own: the cache asked, and the module's own fetch asks the server if it is still good
+  const old = await load(false, () => ({ ok: true, body: { cancel: async () => {} } }));
+  assert.deepEqual([old.got, old.asked], ['its own', ['only-if-cached']]);
+});
+
 await test('the converter\'s rest is fetched once per build, after a failure again, never for an IGES file\'s whole converter', async () => {
   assert.equal(converterRest(true, 'iges'), null);
   assert.match(converterRest(true, 'step'), /\/vendor\/occt-import-js\/lite\/mt\/occt-cold\.wasm$/);

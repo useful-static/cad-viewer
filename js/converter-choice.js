@@ -52,18 +52,47 @@ export const converterRest = (threads, format) => (format === 'iges' ? null : co
 
 // A file fetched into the browser's cache: read to its end and let go (the cache keeps it, this page
 // holds no 12 MB copy).
-const drain = async (r) => {
+const drain = async (r, d) => {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  if (!r.body?.getReader) { await r.arrayBuffer(); return; }
-  const rd = r.body.getReader();
-  while (!(await rd.read()).done) { /* to the end */ }
+  if (!r.body?.getReader) await r.arrayBuffer();
+  else {
+    const rd = r.body.getReader();
+    for (let s; !(s = await rd.read()).done;) d.got += s.value.length;
+  }
+  d.done = true;
 };
 // (one the cache holds already is not read again: on a second visit the warm-up read the 12 MB
 // from the cache beside the worker's own read, and the conversion was 12% slower -- live profile
 // 2026-12-13. Asked of the cache alone first; only a miss is downloaded.)
 const fetchAhead = (u, fetchFn) => fetchFn(u, { cache: 'only-if-cached', mode: 'same-origin' })
   .then((r) => { if (!r.ok) return false; r.body?.cancel?.().catch(() => {}); return true; }, () => false)
-  .then((hit) => (hit ? null : fetchFn(u).then(drain)));
+  .then((hit) => {
+    if (hit) return null;
+    const d = { t: performance.now(), got: 0, done: false, taken: false };
+    fetching.set(u, d);
+    return fetchFn(u).then((r) => drain(r, d)).catch((e) => { fetching.delete(u); throw e; });
+  });
+const fetching = new Map(); // address -> this page's own download of it: when it began, the bytes come
+
+// Whether the page itself is downloading this build's WebAssembly, or just has: the worker then reads
+// the browser's copy as it is (js/step-worker.js fresh), where it asked the server again if the copy
+// was still good, a round trip on a first conversion. Said once, and within a minute: a page left open
+// over a deploy must not pair an old .wasm with a new script.
+const FRESH_MS = 60e3;
+const wasmFetch = (threads, format) => fetching.get(converterUrl(threads, format, 'occt-import-js.wasm'));
+export function takeFresh(threads, format) {
+  const d = wasmFetch(threads, format);
+  if (!d || d.taken) return false;
+  d.taken = true;
+  return performance.now() - d.t < FRESH_MS;
+}
+
+// The megabytes of it come so far ("0.6"), while the page downloads it, else '': the card's words, as
+// the worker that waits for it counts none
+export function converterComing(threads, format) {
+  const d = wasmFetch(threads, format);
+  return d && !d.done ? (d.got / 2 ** 20).toFixed(1) : '';
+}
 
 // The converter fetched ahead of its first conversion, into the browser's cache (and the service
 // worker's), so the worker reads it from there: once a STEP / IGES / BREP file is on its way (an

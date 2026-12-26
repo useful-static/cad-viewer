@@ -49,8 +49,8 @@ let taken = false; // a conversion has come: a prime not yet run gives way
 // one thread, hears it.)
 let partLost = false;
 // (a load that failed is forgotten: the next message loads it again, and says its own failure)
-const startLoad = (VENDOR, mark) => {
-  const l = { vendor: VENDOR, p: loadConverter(VENDOR, mark) };
+const startLoad = (VENDOR, mark, fresh = false) => {
+  const l = { vendor: VENDOR, p: loadConverter(VENDOR, mark, fresh) };
   l.p.then(({ starting }) => starting, () => Promise.reject()).catch(() => { if (loaded === l) loaded = null; });
   loaded = l;
   return l;
@@ -79,14 +79,23 @@ async function prime({ threads }) {
 }
 
 // the converter's script and WebAssembly fetched, and its module started: { starting }, the start's
-// promise (not waited for: the file is read meanwhile). mark(k): when each part ended
-async function loadConverter(VENDOR, mark) {
+// promise (not waited for: the file is read meanwhile). mark(k): when each part ended. fresh: the page
+// is downloading the WebAssembly itself, or just has (js/converter-choice.js takeFresh)
+async function loadConverter(VENDOR, mark, fresh) {
     try {
       importScripts(`${VENDOR}occt-import-js.js`);
     } catch (e) {
       throw unavailable();
     }
     mark('script');
+    // (the page's own download: the browser's copy read as it is and compiled as it comes, the server
+    // not asked again whether it is still good; a copy that cannot be read is fetched)
+    if (fresh && WebAssembly.instantiateStreaming) {
+      const from = (init, imports) => WebAssembly.instantiateStreaming(fetch(`${VENDOR}occt-import-js.wasm`, init), imports);
+      return { starting: startModule(VENDOR, (imports) => from({ cache: 'force-cache' }, imports)
+        .catch(() => from({}, imports))
+        .then((r) => { mark('wasm'); postMessage({ type: 'loaded' }); return r; })) };
+    }
     // its 12 MB of WebAssembly fetched here, how much has come said as it comes, and the module then
     // built from those bytes: a minute of "loading the converter" on a slow link said only a clock
     // (R175-5). Not fetched (an old browser, a stream refused): left to the module, as before.
@@ -133,6 +142,14 @@ async function loadConverter(VENDOR, mark) {
     mark('wasm');
     // (the page then fetches the converter's rest: js/converter-choice.js warmRest)
     postMessage({ type: 'loaded' });
+    return { starting: startModule(VENDOR, null, wasmBinary) };
+}
+
+// The converter's module started: its start's promise. instantiate(imports): where given, what
+// answers { instance, module }; else wasmBinary, the bytes, or null (the module fetches its own)
+function startModule(VENDOR, instantiate, wasmBinary) {
+    let lost;
+    const failed = new Promise((_, no) => { lost = no; });
     // Our build of occt-import-js (occt-progress/) calls onProgress(phase,
     // fraction) from inside the import: 1 = reading the file (start / end
     // only), 2 = building the parts, 3 = meshing. The stock npm build never
@@ -140,23 +157,26 @@ async function loadConverter(VENDOR, mark) {
     // (its 12 MB WebAssembly is fetched here: a failed fetch is the same case)
     // Started before the file is read below, which runs while it compiles (off this thread): the
     // file's features and its unit were read first, 0.05-0.09 s before the converter began.
-    const starting = self.occtimportjs({
+    const module = self.occtimportjs({
       ...(wasmBinary ? { wasmBinary } : {}),
+      ...(instantiate ? { instantiateWasm: (imports, receive) => { instantiate(imports).then((r) => receive(r.instance, r.module)).catch(lost); return {}; } } : {}),
       locateFile: (p) => VENDOR + p,
       // the multi-core build starts its threads from this script; left to
       // itself it would take this worker's own URL
       mainScriptUrlOrBlob: `${VENDOR}occt-import-js.js`,
       printErr: (t) => { if (/^occt-(tables\.bin|cold\.wasm) could not be read/.test(t)) partLost = true; console.error(t); },
       onProgress: (phase, fraction) => postMessage({ type: 'occt', phase, fraction }),
-    }).catch((e) => { throw /fetch|network|load|404/i.test(String(e && e.message ? e.message : e)) ? unavailable() : e; });
+    });
+    const starting = Promise.race([module, failed])
+      .catch((e) => { throw /fetch|network|load|404/i.test(String(e && e.message ? e.message : e)) ? unavailable() : e; });
     starting.catch(() => {}); // (its failure is said where it is waited for)
-    return { starting };
+    return starting;
 }
 
 onmessage = async (ev) => {
   if (ev.data && ev.data.prime) { prime(ev.data); return; }
   taken = true;
-  const { buffer, format, params, threads } = ev.data;
+  const { buffer, format, params, threads, fresh } = ev.data;
   const VENDOR = vendorDir(threads, format);
   // when each part of loading the converter ended, on the clock the page shares (timeOrigin + now):
   // the selftest's converter load in parts (main.js tessellate)
@@ -168,7 +188,7 @@ onmessage = async (ev) => {
     const primed = !!loaded && loaded.vendor === VENDOR;
     if (!primed) {
       post('loading the converter');
-      startLoad(VENDOR, mark);
+      startLoad(VENDOR, mark, fresh);
     }
     const { starting } = await loaded.p;
     if (primed) { mark('script'); mark('wasm'); at.primed = true; }

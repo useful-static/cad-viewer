@@ -15,7 +15,7 @@ import { earlyFetch, earlyLists, hasEarly, releaseEarly } from './early-fetch.js
 import { camDir, camUp, eyeOf, fitBox, fitDistance, levelOrbitBy, nearFar, orbitBy, panBy, pinchStep, qAxis, qFromBasis, qMul, qNorm, qRotate, quatFromView, refitForAspect, sphereOf, turnAbout, zoomAt, zoomBy } from './camera.js';
 import { DEFAULT_ORIENT, PORTRAIT, VIEWS as VIEW_ROWS, VIEW_PRESETS, Z_UP_ORIENT, isoView, orientOrNull, orientQuat, orientRoles, orientTurn, orientUp } from './orient.js';
 import { deviceFactor, forecast, forecastDone, forecastTotal, percentKnown, rateText, stepOf, timeLeft } from './import-progress.js';
-import { browserEnv, converterDir, useThreads, warmConverter, warmRest } from './converter-choice.js';
+import { browserEnv, converterComing, converterDir, takeFresh, useThreads, warmConverter, warmRest } from './converter-choice.js';
 import { DISPLAY_UNITS, MM_PER, autoUnit, displayUnit, fmtArea, fmtMass, fmtNum, fmtUnconverted, fmtVolume, headerUnitWord, unconvertedBack, unconvertedNum, unconvertedWord, unitSaid, unitWord, wholeText } from './units.js';
 import { bodyTable, edgeInstances, silhouetteInstances, FACTS_RULE, SILHOUETTE_CAP, overSilhouetteCap, flagsSaid, factsCurrent, momentaryFailure } from './edges.js';
 import { MAX_NOTES, bodyKeys, decodeView, encodeView, resolveBodies, roundCamera, roundFraction, roundNotePoint } from './view-link.js';
@@ -6244,7 +6244,7 @@ function tessellate(buf, format, seq, name, threads) {
     const t0 = performance.now();
     const bytes = buf.byteLength; // read now: posting buf to the worker detaches it (length 0)
     const size = sizeText(bytes); // (R144-4)
-    let stage = 'starting the converter';
+    let said = 'starting the converter'; // (what the worker does, in its words)
     if (!stale(seq)) announce('converting'); // its ticks are progress, not news
     // The forecast from the file's contents (js/import-progress.js), until the
     // worker has counted them: from the size alone.
@@ -6269,13 +6269,12 @@ function tessellate(buf, format, seq, name, threads) {
     };
     // the converter's load in parts, in seconds (js/step-worker.js: the end of each, on the clock the
     // two share): the worker's start, the script, the WebAssembly, the file's features and unit (read
-    // while the module compiles), the module
+    // while the module compiles), the module -- each from the end of the one before, as they ended
     const loadParts = (at) => {
       if (!at || !at.message) return null;
       const out = {};
       let prev = performance.timeOrigin + t0;
-      for (const k of ['message', 'script', 'wasm', 'features', 'module']) {
-        if (typeof at[k] !== 'number') continue;
+      for (const k of ['message', 'script', 'wasm', 'features', 'module'].filter((p) => typeof at[p] === 'number').sort((a, b) => at[a] - at[b])) {
         out[k] = +((at[k] - prev) / 1000).toFixed(3);
         prev = at[k];
       }
@@ -6287,6 +6286,9 @@ function tessellate(buf, format, seq, name, threads) {
       if (stale(seq)) return;
       const now = performance.now();
       const clock = fmt((now - t0) / 1000);
+      // (the page's own download of the converter, which the worker waits for: how much has come)
+      const mbs = said === 'loading the converter' ? converterComing(threads, format) : '';
+      const stage = mbs ? `downloading the converter · ${mbs} MB` : said;
       let frac = null, detail = `${stage} · ${clock} so far`, almost = false;
       if (!conv && tStart && forecastTotal(fc) > 3) {
         // the stock converter reports nothing: the forecast alone, never shown as done
@@ -6362,7 +6364,7 @@ function tessellate(buf, format, seq, name, threads) {
       const m = ev.data;
       heard = true;
       if (m.type === 'progress') {
-        stage = m.stage;
+        said = m.stage;
         if (!tStart && m.converting) tStart = performance.now();
         show();
       }
@@ -6398,7 +6400,7 @@ function tessellate(buf, format, seq, name, threads) {
     show();
     // the multi-core try is sent a copy (the bytes kept for a one-thread retry); a copy that does not
     // fit fails this try, its worker and timer ended (r49 A1)
-    try { w.postMessage({ buffer: buf, format, threads }, threads ? [] : [buf]); } catch (e) { done(reject, new Error(`no room for the file's copy: ${e?.message || e}`)); }
+    try { w.postMessage({ buffer: buf, format, threads, fresh: takeFresh(threads, format) }, threads ? [] : [buf]); } catch (e) { done(reject, new Error(`no room for the file's copy: ${e?.message || e}`)); }
   });
 }
 
