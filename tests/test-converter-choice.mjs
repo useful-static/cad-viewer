@@ -197,6 +197,65 @@ await test('the worker reads the page\'s own download as the browser holds it, f
   assert.deepEqual([old.got, old.asked], ['its own', ['only-if-cached']]);
 });
 
+await test('the multi-core build\'s threads start from the script in memory, told where its files are, and one that never comes is said, not waited for (2026-12-26)', async () => {
+  const src = readFileSync(new URL('../js/step-worker.js', import.meta.url), 'utf8');
+  const code = src.slice(src.indexOf('const THREAD_START'), src.indexOf('\nonmessage = '));
+  assert.ok(code.includes('async function threadScript(') && code.includes('function startModule('), 'step-worker.js in its known form');
+  const V = 'https://x.example/vendor/occt-import-js/lite/mt/';
+  const TEXT = 'var isPthread = 1;\nisPthread && occtimportjs();\n\nif (0) 1;';
+  // module: what occtimportjs answers, given its options
+  const start = (module, { text = TEXT, vendor = V, instantiate = null } = {}) => {
+    const asked = [], timers = [], cleared = [];
+    let opts;
+    const startModule = new Function('fetch', 'self', 'postMessage', 'unavailable', 'partLost', 'console', 'setTimeout', 'clearTimeout', `${code}; return startModule;`)(
+      async (u, init) => { asked.push([u, init?.cache]); return new Response(text); }, { occtimportjs: (o) => { opts = o; return module(o); } }, () => {}, () => new Error('unavailable'), false,
+      { error() {} }, (f, ms) => timers.push([f, ms]), (t) => cleared.push(t));
+    const got = startModule(vendor, instantiate, null).then((v) => v, (e) => e.message);
+    return { got, asked, timers, cleared, opts: () => opts };
+  };
+  const a = start(async () => 'on');
+  assert.equal(await a.got, 'on');
+  assert.deepEqual(a.asked, [[`${V}occt-import-js.js`, 'force-cache']], 'the browser\'s copy, the server not asked');
+  assert.match(a.opts().mainScriptUrlOrBlob, /^blob:/);
+  const { resolveObjectURL } = await import('node:buffer');
+  const said = await resolveObjectURL(a.opts().mainScriptUrlOrBlob).text();
+  // (run as a thread runs it: its files are the site's, not beside a blob: address)
+  const where = new Function('occtimportjs', said.replace('var isPthread = 1;', 'var isPthread = 1; '));
+  let file;
+  where((o) => { file = o.locateFile('occt-cold.wasm'); });
+  assert.equal(file, `${V}occt-cold.wasm`);
+  assert.deepEqual(a.cleared, [1], 'started: its watch ended');
+  // another build's script; the one-thread build, which has none
+  const b = start(async () => 'on', { text: 'something else' });
+  await b.got;
+  assert.equal(b.opts().mainScriptUrlOrBlob, `${V}occt-import-js.js`);
+  const c = start(async () => 'on', { vendor: V.replace('mt/', '') });
+  await c.got;
+  assert.deepEqual([c.asked, c.timers, c.opts().mainScriptUrlOrBlob], [[], [], undefined]);
+  // a thread that never comes, one that fails
+  const never = start(() => new Promise(() => {}));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(never.timers[0][1], 30000);
+  never.timers[0][0]();
+  assert.equal(await never.got, 'the converter could not start its threads');
+  const fails = start((o) => { o.printErr('worker sent an error! undefined:undefined: undefined'); return new Promise(() => {}); });
+  assert.equal(await fails.got, 'the converter could not start its threads');
+  // (while the WebAssembly still downloads, nothing is timed: a slow line is not a lost thread)
+  let come;
+  const slow = start((o) => new Promise((ok) => { o.instantiateWasm({}, () => ok('on')); }), { instantiate: () => new Promise((r) => { come = r; }) });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(slow.timers.length, 0);
+  come({});
+  assert.equal(await slow.got, 'on');
+  assert.equal(slow.timers.length, 1);
+  // the builds themselves, where staged: the statement is there, once
+  for (const d of ['mt/', 'lite/mt/']) {
+    let js;
+    try { js = readFileSync(new URL(`../vendor/occt-import-js/${d}occt-import-js.js`, import.meta.url), 'utf8'); } catch { continue; }
+    assert.equal(js.split('\nisPthread && occtimportjs();').length, 2, d);
+  }
+});
+
 await test('the converter\'s rest is fetched once per build, after a failure again, never for an IGES file\'s whole converter', async () => {
   assert.equal(converterRest(true, 'iges'), null);
   assert.match(converterRest(true, 'step'), /\/vendor\/occt-import-js\/lite\/mt\/occt-cold\.wasm$/);
@@ -220,7 +279,49 @@ await test('the converter\'s rest is fetched once per build, after a failure aga
   const worker = readFileSync(new URL('../js/step-worker.js', import.meta.url), 'utf8');
   assert.match(worker, /mark\('wasm'\);\n[^\n]*\n\s*postMessage\(\{ type: 'loaded' \}\);/);
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  assert.equal(main.match(/type === 'loaded'\) warmRest\(threads, (?:format|undefined)\)/g)?.length, 2);
+  assert.equal(main.match(/type === 'loaded'\) warmRest\(threads, format\)/g)?.length, 1);
+});
+
+// main.js's primed converter, its functions run as they are in a stand-in page
+await test('a primed converter\'s rest: asked for once its first part has come, beside a model\'s own download only when the conversion takes it (lever 112)', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const code = main.slice(main.indexOf('const PRIME_HOLD_MS'), main.indexOf('async function convert('));
+  assert.ok(code.includes('function primeConverter(') && code.includes('const takePrimed'), 'main.js in its known form');
+  const page = () => {
+    const rests = [], workers = [];
+    class Worker { constructor() { workers.push(this); } postMessage(m) { this.sent = m; } terminate() { this.ended = true; } }
+    const api = new Function('Worker', 'URL', 'converterDir', 'warmRest', 'takeFresh', 'setTimeout', 'clearTimeout',
+      `${code.replaceAll('import.meta.url', '"https://x.example/js/main.js"')}; return { primeConverter, takePrimed };`)(
+      Worker, URL, (t, f) => `${f === 'iges' ? 'full' : 'lite'}${t ? '/mt' : ''}`, async (t, f) => { rests.push([t, f]); }, () => true, () => 1, () => {});
+    return { ...api, rests, workers };
+  };
+  const loaded = (w) => w.onmessage({ data: { type: 'loaded' } });
+  // reached for (Open, a drag): the rest at once
+  const a = page();
+  a.primeConverter(true);
+  assert.deepEqual(a.workers[0].sent, { prime: true, threads: true, fresh: true });
+  loaded(a.workers[0]);
+  assert.deepEqual(a.rests, [[true, undefined]]);
+  assert.equal(a.takePrimed(true, 'step'), a.workers[0]);
+  assert.equal(a.rests.length, 1, 'not asked for again');
+  // beside a model: when it is taken, and by no other build's conversion
+  const b = page();
+  b.primeConverter(true, true);
+  b.primeConverter(true, true);
+  assert.equal(b.workers.length, 1, 'one worker');
+  loaded(b.workers[0]);
+  assert.deepEqual(b.rests, []);
+  assert.equal(b.takePrimed(false, 'step'), null);
+  assert.equal(b.takePrimed(true, 'iges'), null);
+  assert.deepEqual(b.rests, []);
+  assert.equal(b.takePrimed(true, 'brep'), b.workers[0]);
+  assert.deepEqual(b.rests, [[true, undefined]]);
+  assert.equal(b.takePrimed(true, 'step'), null, 'taken once');
+  // (taken before its first part has come: the conversion's own handler hears that, tessellate)
+  const c = page();
+  c.primeConverter(true, true);
+  assert.equal(c.takePrimed(true, 'step').onmessage, null);
+  assert.deepEqual(c.rests, []);
 });
 
 done();

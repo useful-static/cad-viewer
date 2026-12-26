@@ -6133,8 +6133,13 @@ let threadsUnavailable = false;
 // drag over the page: the STEP + BREP one)
 const warmConv = (format) => {
   const threads = useThreads(browserEnv()) && !threadsUnavailable;
-  if (typeof format === 'string') warmConverter(threads, undefined, format).catch(() => {});
-  else primeConverter(threads); // (its worker fetches the converter itself)
+  if (typeof format === 'string') {
+    warmConverter(threads, undefined, format).catch(() => {});
+    // (a first visit, the page downloading the converter now: its worker started too, to convert its
+    // small STEP while the model still comes, lever 112. Not on a later visit, whose model may be
+    // saved converted)
+    if (format !== 'iges' && converterComing(threads, format)) primeConverter(threads, true);
+  } else primeConverter(threads); // (its worker fetches the converter itself)
 };
 
 // A primed converter (js/step-worker.js prime, lever 37): for a file being reached for, the
@@ -6143,29 +6148,35 @@ const warmConv = (format) => {
 // (converterDir). Not taken in PRIME_HOLD_MS (the file chooser closed with none), it is ended:
 // a started multi-core converter holds its memory.
 const PRIME_HOLD_MS = 120e3;
-let primed = null; // { w, dir, timer }
+let primed = null; // { w, dir, timer, rest }
 const dropPrimed = () => {
   if (!primed) return;
   clearTimeout(primed.timer);
   primed.w.terminate();
   primed = null;
 };
-function primeConverter(threads) {
+// beside: a model is downloading beside it, so the converter's rest (warmRest) waits for the conversion
+function primeConverter(threads, beside = false) {
   const dir = converterDir(threads, undefined);
   if (primed && primed.dir === dir) return;
   dropPrimed();
   let w;
   try { w = new Worker(new URL('./step-worker.js', import.meta.url)); } catch { return; }
-  w.onmessage = (ev) => { if (ev.data.type === 'loaded') warmRest(threads, undefined).catch(() => {}); };
+  const rest = () => warmRest(threads, undefined).catch(() => {});
+  w.onmessage = (ev) => {
+    if (ev.data.type !== 'loaded') return;
+    if (beside && primed && primed.w === w) primed.rest = rest; else rest();
+  };
   w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); if (primed && primed.w === w) dropPrimed(); };
-  w.postMessage({ prime: true, threads });
+  w.postMessage({ prime: true, threads, fresh: takeFresh(threads, undefined) });
   primed = { w, dir, timer: setTimeout(dropPrimed, PRIME_HOLD_MS) };
 }
 const takePrimed = (threads, format) => {
   if (!primed || primed.dir !== converterDir(threads, format)) return null;
-  const { w } = primed;
+  const { w, rest } = primed;
   clearTimeout(primed.timer);
   primed = null;
+  if (rest) rest();
   w.onmessage = null;
   w.onerror = null;
   return w;
@@ -6287,7 +6298,7 @@ function tessellate(buf, format, seq, name, threads) {
       const now = performance.now();
       const clock = fmt((now - t0) / 1000);
       // (the page's own download of the converter, which the worker waits for: how much has come)
-      const mbs = said === 'loading the converter' ? converterComing(threads, format) : '';
+      const mbs = /^(?:loading|starting) the converter$/.test(said) ? converterComing(threads, format) : '';
       const stage = mbs ? `downloading the converter · ${mbs} MB` : said;
       let frac = null, detail = `${stage} · ${clock} so far`, almost = false;
       if (!conv && tStart && forecastTotal(fc) > 3) {

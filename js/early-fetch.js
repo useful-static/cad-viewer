@@ -9,10 +9,10 @@
 const early = new Map(); // url -> Promise<Response>
 let lists = null; // { key, result: Promise<{ entries, errors }> }
 
-// Start fetching url now (no-op when it is already on its way)
-export function startEarly(url) {
+// Start fetching url now (no-op when it is already on its way); init: fetch's own
+export function startEarly(url, init) {
   if (early.has(url)) return;
-  const p = fetch(url);
+  const p = fetch(url, init);
   p.catch(() => { /* its taker reports a failure; one never taken is no one's */ });
   early.set(url, p);
 }

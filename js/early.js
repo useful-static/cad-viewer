@@ -37,9 +37,17 @@ const poster = posterAsked(params);
 // alone it began 0.2 s after the model (live profile 2026-12-26). main.js's own ask then finds it begun.
 // (The two modules, main.js's own, on their way already, are imported once the model is asked for: as
 // this module's static imports, every address's downloads would wait for them)
+// The converter first on the visitor's line, the model after it (its priority low): the conversion
+// needs both, and a converter that has come runs its small STEP meanwhile (main.js warmConv, lever
+// 112). Its worker's script is asked for here, at high priority: a worker's own request for it is a
+// browser's least urgent, sent by the server after both downloads.
+// CONVERTED: js/formats.js's extensions that a converter reads (tests/test-early.mjs holds them equal)
+const CONVERTED = /\.(?:stp|step|igs|iges|brep|brp)(?:[?#]|$)/i;
 const fetchModel = async (url) => {
   if (!url || poster) return;
-  startEarly(directFor(url).url);
+  const converted = CONVERTED.test(url);
+  startEarly(directFor(url).url, converted ? { priority: 'low' } : undefined);
+  if (converted) fetch(new URL('./step-worker.js', import.meta.url).href, { priority: 'high' }).then((r) => r.arrayBuffer()).catch(() => {});
   try {
     const [{ fileNameOfUrl, formatOfName }, { browserEnv, useThreads, warmConverter }] = await Promise.all([import('./formats.js'), import('./converter-choice.js')]);
     const f = formatOfName(fileNameOfUrl(url));

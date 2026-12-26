@@ -63,10 +63,10 @@ const startLoad = (VENDOR, mark, fresh = false) => {
 // the sample STEP's ReadFile 610-642 ms first, 430-456 ms after this prime (node, 2026-12-14),
 // with the same result. The conversion that follows starts on a module already started and run.
 const PRIME_FILE = '../samples/prime.stp'; // (a copy of models/plate4-solid.stp, a site file: models/ is not)
-async function prime({ threads }) {
+async function prime({ threads, fresh }) {
   try {
     const VENDOR = vendorDir(threads, undefined);
-    const { starting } = await (loaded || startLoad(VENDOR, () => {})).p;
+    const { starting } = await (loaded || startLoad(VENDOR, () => {}, fresh)).p;
     const [occt, fmt, text] = await Promise.all([starting, modules()[1],
       fetch(new URL(PRIME_FILE, self.location.href)).then((r) => (r.ok ? r.arrayBuffer() : null))]);
     if (taken || !text) return;
@@ -145,11 +145,36 @@ async function loadConverter(VENDOR, mark, fresh) {
     return { starting: startModule(VENDOR, null, wasmBinary) };
 }
 
+// The script the multi-core build's four threads start from: the converter's own, just run here, as an
+// address in this browser's memory. From the site's address each thread asked the server again whether
+// its copy was still good, one after another (four round trips of every conversion, 0.17 s at 40 ms),
+// and where one such request failed, the converter waited for that thread without end (found
+// 2026-12-26, lever 111). A script in memory has no address of its own for the files
+// beside it (occt-cold.wasm, occt-tables.bin: threads read them too), so its last statement, by which a
+// thread starts itself, is given it. Another build's script, without that statement: the site's address.
+const THREAD_START = '\nisPthread && occtimportjs();';
+const THREADS_S = 30, NO_THREADS = 'the converter could not start its threads';
+async function threadScript(VENDOR) {
+  const url = `${VENDOR}occt-import-js.js`;
+  try {
+    const r = await fetch(url, { cache: 'force-cache' });
+    const parts = r.ok ? (await r.text()).split(THREAD_START) : [];
+    if (parts.length !== 2) return url;
+    const start = `\nisPthread && occtimportjs({ locateFile: (p) => ${JSON.stringify(VENDOR)} + p });`;
+    return URL.createObjectURL(new Blob([parts[0], start, parts[1]], { type: 'text/javascript' }));
+  } catch { return url; }
+}
+
 // The converter's module started: its start's promise. instantiate(imports): where given, what
 // answers { instance, module }; else wasmBinary, the bytes, or null (the module fetches its own)
 function startModule(VENDOR, instantiate, wasmBinary) {
     let lost;
     const failed = new Promise((_, no) => { lost = no; });
+    // (the module waits for its threads for as long as it takes, and hears of none that failed: one
+    // that has not come THREADS_S after the WebAssembly is said, and the page converts on one thread)
+    const threads = VENDOR.endsWith('/mt/');
+    let watch = 0;
+    const waitThreads = () => { if (threads) watch = setTimeout(() => lost(new Error(NO_THREADS)), THREADS_S * 1000); };
     // Our build of occt-import-js (occt-progress/) calls onProgress(phase,
     // fraction) from inside the import: 1 = reading the file (start / end
     // only), 2 = building the parts, 3 = meshing. The stock npm build never
@@ -157,17 +182,24 @@ function startModule(VENDOR, instantiate, wasmBinary) {
     // (its 12 MB WebAssembly is fetched here: a failed fetch is the same case)
     // Started before the file is read below, which runs while it compiles (off this thread): the
     // file's features and its unit were read first, 0.05-0.09 s before the converter began.
-    const module = self.occtimportjs({
-      ...(wasmBinary ? { wasmBinary } : {}),
-      ...(instantiate ? { instantiateWasm: (imports, receive) => { instantiate(imports).then((r) => receive(r.instance, r.module)).catch(lost); return {}; } } : {}),
-      locateFile: (p) => VENDOR + p,
-      // the multi-core build starts its threads from this script; left to
-      // itself it would take this worker's own URL
-      mainScriptUrlOrBlob: `${VENDOR}occt-import-js.js`,
-      printErr: (t) => { if (/^occt-(tables\.bin|cold\.wasm) could not be read/.test(t)) partLost = true; console.error(t); },
-      onProgress: (phase, fraction) => postMessage({ type: 'occt', phase, fraction }),
+    const module = (threads ? threadScript(VENDOR) : Promise.resolve()).then((script) => {
+      if (!instantiate) waitThreads();
+      return self.occtimportjs({
+        ...(wasmBinary ? { wasmBinary } : {}),
+        ...(instantiate ? { instantiateWasm: (imports, receive) => { instantiate(imports).then((r) => { waitThreads(); receive(r.instance, r.module); }).catch(lost); return {}; } } : {}),
+        locateFile: (p) => VENDOR + p,
+        // the multi-core build starts its threads from this script; left to
+        // itself it would take this worker's own URL
+        mainScriptUrlOrBlob: script,
+        printErr: (t) => {
+          if (/^occt-(tables\.bin|cold\.wasm) could not be read/.test(t)) partLost = true;
+          if (/^worker sent an error!/.test(t)) lost(new Error(NO_THREADS)); // (once started: heard by no one)
+          console.error(t);
+        },
+        onProgress: (phase, fraction) => postMessage({ type: 'occt', phase, fraction }),
+      });
     });
-    const starting = Promise.race([module, failed])
+    const starting = Promise.race([module, failed]).finally(() => clearTimeout(watch))
       .catch((e) => { throw /fetch|network|load|404/i.test(String(e && e.message ? e.message : e)) ? unavailable() : e; });
     starting.catch(() => {}); // (its failure is said where it is waited for)
     return starting;
