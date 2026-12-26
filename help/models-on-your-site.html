@@ -24,6 +24,7 @@
 <p class="lead"><strong>Your files stay on your site.</strong> Visitors' browsers fetch them from you and show them in cad.place; nothing is copied to cad.place.</p>
 <h2>1. Let the files be read</h2>
 <p>Put the models (STEP, IGES, STL, glTF and the rest) on your site, and have it send the CORS header <code>Access-Control-Allow-Origin</code> for them, so a page on another site may read them.</p>
+<p><strong>Faster loads:</strong> any format cad.place opens can be served gzipped (for example <code>bracket.step.gz</code>, typically ~80% smaller than raw STEP) as <code>application/gzip</code> without <code>Content-Encoding</code> so download progress matches its real size. For instant opens with no in-browser tessellation, save the model from cad.place as <code>.cadmesh</code> (or <code>.cadmesh.gz</code>) and link that, keeping the source STEP in the list's <code>"step"</code> field for downloads.</p>
 <h2>2. Link one model</h2>
 <p><code>https://cad.place/?src=https://example.com/models/bracket.step</code> opens it.</p>
 <h2 id="list">3. Offer them all as a list</h2>
