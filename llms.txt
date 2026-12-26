@@ -4,9 +4,9 @@
 
 The viewer is driven by its address, so a link can open a model at a chosen view with no account and no API. Every example below is a link a user can open as it is, once the placeholder URL is replaced by a real one.
 
-## Open a model from a URL: `?src=`
+## Open a model from a URL: `?src=` (or `?url=`)
 
-`https://cad.place/?src=<url of the file>` opens one file. Any format above is read (`.stp`, `.step`, `.igs`, `.iges`, `.brep`, `.cadmesh`, `.stl`, `.obj`, `.ply`, `.off`, `.3mf`, `.glb`, `.gltf`, `.dxf`, `.dwg`, `.zip`). The file's host must send CORS headers (`Access-Control-Allow-Origin`), because the browser fetches it from the viewer's page. When it does not, the viewer says so; the user can download the file and drop it on cad.place instead.
+`https://cad.place/?src=<url of the file>` (also `?url=<url>`) opens one file. Any format above is read (`.stp`, `.step`, `.igs`, `.iges`, `.brep`, `.cadmesh`, `.stl`, `.obj`, `.ply`, `.off`, `.3mf`, `.glb`, `.gltf`, `.dxf`, `.dwg`, `.zip`). The file's host must send CORS headers (`Access-Control-Allow-Origin`), because the browser fetches it from the viewer's page. When it does not, the viewer says so; the user can download the file and drop it on cad.place instead.
 
 Example: `https://cad.place/?src=https://example.com/parts/bracket.step`
 
@@ -96,10 +96,15 @@ Example: `<iframe src="https://cad.place/?embed=1&src=https://example.com/parts/
 ## Help pages
 
 - [Open a STEP file online without installing CAD](https://cad.place/help/open-step-file)
+- [Open a DXF or DWG drawing online without installing CAD](https://cad.place/help/open-dxf-dwg)
+- [Convert a STEP file to STL, 3MF or GLB online](https://cad.place/help/step-to-stl)
 - [Measure distances in a STEP assembly](https://cad.place/help/measure)
 - [See a section (cut) view](https://cad.place/help/section)
 - [List the holes in a STEP part](https://cad.place/help/list-holes)
 - [Check the clearance between two models](https://cad.place/help/clearance)
+- [Compare two revisions of a STEP or CAD model](https://cad.place/help/compare)
+- [Check a 3D model for overhangs and thin walls before printing](https://cad.place/help/print-check)
+- [View STEP PMI tolerances and datums (AP242)](https://cad.place/help/view-pmi)
 - [Share a link to a view](https://cad.place/help/share-view)
 - [Make and share a guided tour](https://cad.place/help/share-tour)
 - [Show your models on your own site](https://cad.place/help/models-on-your-site)

@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://cad.place/</loc><lastmod>2026-12-13</lastmod></url>
-  <url><loc>https://cad.place/help/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://cad.place/help/</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://cad.place/help/open-step-file</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://cad.place/help/open-dxf-dwg</loc><lastmod>2026-12-26</lastmod></url>
+  <url><loc>https://cad.place/help/step-to-stl</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://cad.place/help/measure</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cad.place/help/section</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cad.place/help/list-holes</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cad.place/help/clearance</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://cad.place/help/compare</loc><lastmod>2026-12-26</lastmod></url>
+  <url><loc>https://cad.place/help/print-check</loc><lastmod>2026-12-26</lastmod></url>
+  <url><loc>https://cad.place/help/view-pmi</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://cad.place/help/share-view</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cad.place/help/share-tour</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cad.place/help/models-on-your-site</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cad.place/check</loc><lastmod>2026-12-11</lastmod></url>
-  <url><loc>https://cad.place/llms.txt</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://cad.place/llms.txt</loc><lastmod>2026-12-26</lastmod></url>
 </urlset>
