@@ -199,24 +199,22 @@ await test('a language\'s strings (not kept at install) are fetched once into th
   assert.ok(![...old.keys()].some((u) => u.endsWith('i18n/fr.json')), 'not put into the old build\'s cache');
 });
 
-await test('vendor/occt-import-js/VERSION is cache-first per build (no warm STEP network round-trip)', async () => {
+await test('vendor/occt-import-js/VERSION is precached at install and cache-first per build', async () => {
   const W = world();
   const a = W.worker('A1');
   await a.install(); await a.activate();
   await W.visit(a, 'p1', []);
   W.net.asked = [];
   assert.equal(await a.get('vendor/occt-import-js/VERSION', { client: 'p1' }), 'converter:vendor/occt-import-js/VERSION');
-  assert.equal(await a.get('vendor/occt-import-js/VERSION', { client: 'p1' }), 'converter:vendor/occt-import-js/VERSION');
-  assert.deepEqual(W.net.asked, ['vendor/occt-import-js/VERSION'], 'fetched once per build, then from build cache');
-  // a new build fetches its own VERSION once
+  assert.deepEqual(W.net.asked, [], 'served from build cache on first warm visit with zero network fetch');
+  // a new build precaches its own VERSION at install
   W.net.build = 'B';
   const b = W.worker('B1');
   await b.install(); await b.activate();
   await W.visit(b, 'p2', []);
   W.net.asked = [];
   assert.equal(await b.get('vendor/occt-import-js/VERSION', { client: 'p2' }), 'converter:vendor/occt-import-js/VERSION');
-  assert.equal(await b.get('vendor/occt-import-js/VERSION', { client: 'p2' }), 'converter:vendor/occt-import-js/VERSION');
-  assert.deepEqual(W.net.asked, ['vendor/occt-import-js/VERSION'], 'new build fetches VERSION once');
+  assert.deepEqual(W.net.asked, [], 'new build serves precached VERSION with zero network fetch');
 });
 
 done();

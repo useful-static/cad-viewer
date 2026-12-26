@@ -96,6 +96,14 @@ self.addEventListener('install', (e) => {
   })).then(async (got) => {
     const c = await caches.open(CACHE);
     for (const [u, res] of got) await c.put(u, res);
+    // (best-effort: precache converter VERSION when present so even the first warm STEP visit
+    // after install avoids a network round-trip; absent in a checkout without fetch-deps.sh)
+    if (CACHE_FIRST) {
+      try {
+        const v = await fetch(new Request('vendor/occt-import-js/VERSION', { cache: 'no-cache' }));
+        if (v.ok) await c.put('vendor/occt-import-js/VERSION', await kept(v));
+      } catch {}
+    }
   }).then(() => self.skipWaiting()));
 });
 
