@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { test, skip, done } from './harness.mjs';
-import { loadAcorn, strip } from '../strip-comments.mjs';
+import { loadAcorn, strip, stripCss, stripHtml } from '../strip-comments.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 let acorn = null;
@@ -62,5 +62,34 @@ if (!acorn) {
     assert.ok(now < 0.75 * was, `compressed ${was} -> ${now}`);
   });
 }
+
+await test('stripCss removes CSS comments while preserving strings and /*! comments', () => {
+  const src = [
+    '/* header comment */',
+    '.a { content: "/* not a comment */"; color: red; /* inline */ }',
+    '/*! kept license */',
+    '.b { content: \'/* also kept */\'; }',
+  ].join('\n');
+  const out = stripCss(src);
+  assert.ok(!out.includes('header comment'));
+  assert.ok(!out.includes('inline'));
+  assert.ok(out.includes('content: "/* not a comment */"'));
+  assert.ok(out.includes("content: '/* also kept */'"));
+  assert.ok(out.includes('/*! kept license */'));
+});
+
+await test('stripHtml removes HTML and inline style comments while keeping <script> byte-identical', () => {
+  for (const f of ['index.html', 'check.html']) {
+    const src = readFileSync(join(root, f), 'utf8');
+    const out = stripHtml(src);
+    assert.ok(!/<!--(?!!)/.test(out), `${f}: HTML comments remain`);
+    const beforeScripts = [...src.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map((m) => m[0]);
+    const afterScripts = [...out.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map((m) => m[0]);
+    assert.deepEqual(afterScripts, beforeScripts, `${f}: <script> blocks changed`);
+    if (f === 'index.html') {
+      assert.ok(gzipSync(out).length < 0.75 * gzipSync(src).length, `index.html gzip ${gzipSync(src).length} -> ${gzipSync(out).length}`);
+    }
+  }
+});
 
 done();

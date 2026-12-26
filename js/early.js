@@ -14,19 +14,27 @@ import { directFor, fileUrl } from './open-url.js';
 import { setEarlyLists, shareEarly, startEarly } from './early-fetch.js';
 import { MAX_TOUR_BYTES, parseTour } from './tour.js';
 
-// ?sample=1 (the sample model, with its tour) and ?sample=drawing (the sample drawing): the address
-// the Sample buttons and the help pages use, written as the viewer's own ?tour= / ?src= before this
-// module and main.js read the address (this module runs first: index.html)
+// ?sample=1 (the sample model, with its tour), ?sample=drawing (the sample drawing), and ?url=
+// (an alias of ?src=): written as the viewer's own ?tour= / ?src= before this module and main.js
+// read the address (this module runs first: index.html)
 const SAMPLE ={ model: 'samples/sample-case.cadtour.json', drawing: 'samples/sample-panel.dxf' };
 {
   const p = new URLSearchParams(location.search);
+  let changed = false;
   const s = p.get('sample');
   if (s !== null) {
     p.delete('sample');
     if (s === 'drawing') p.set('src', SAMPLE.drawing);
     else p.set('tour', SAMPLE.model);
-    history.replaceState(history.state, '', `${location.pathname}?${p}${location.hash}`);
+    changed = true;
   }
+  const u = p.get('url');
+  if (u !== null) {
+    p.delete('url');
+    if (!p.has('src') && u) p.set('src', u);
+    changed = true;
+  }
+  if (changed) history.replaceState(history.state, '', `${location.pathname}?${p}${location.hash}`);
 }
 
 const params = new URLSearchParams(location.search);

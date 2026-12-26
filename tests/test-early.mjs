@@ -104,6 +104,23 @@ await test('?sample=drawing and ?sample=1 are written as the sample\'s ?src= and
   // (the tour read at once; this arm's fetch answers it with no JSON, so no model follows)
   assert.deepEqual(asked, [`${SITE}samples/sample-case.cadtour.json`]);
   await earlyFetch(`${SITE}samples/sample-case.cadtour.json`);
+  // (?url= as an alias of ?src=; an explicit ?src= wins)
+  seen.length = 0;
+  asked = [];
+  globalThis.location = at('url=a.stl&theme=light');
+  await import(`../js/early.js?case=${++n}`);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(seen, ['/v/?theme=light&src=a.stl']);
+  assert.deepEqual(asked, ['a.stl']);
+  await earlyFetch('a.stl');
+  seen.length = 0;
+  asked = [];
+  globalThis.location = at('src=a.stl&url=b.stl');
+  await import(`../js/early.js?case=${++n}`);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(seen, ['/v/?src=a.stl']);
+  assert.deepEqual(asked, ['a.stl']);
+  await earlyFetch('a.stl');
   delete globalThis.history;
 });
 

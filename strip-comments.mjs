@@ -90,6 +90,110 @@ export function strip(src, acorn = loadAcorn()) {
   return out;
 }
 
+// CSS block comments stripped without touching strings ('...' or "...") or /*! / @license comments.
+export function stripCss(src) {
+  let out = '', i = 0;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    if (ch === '"' || ch === "'") {
+      const q = ch;
+      let j = i + 1;
+      while (j < n && src[j] !== q) { j += src[j] === '\\' ? 2 : 1; }
+      out += src.slice(i, Math.min(n, j + 1));
+      i = j + 1;
+      continue;
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2);
+      if (end < 0) { out += src.slice(i); break; }
+      const body = src.slice(i + 2, end);
+      if (body.startsWith('!') || /@license|sourceMappingURL/.test(body)) {
+        out += src.slice(i, end + 2);
+        i = end + 2;
+        continue;
+      }
+      // Drop whole comment-only lines cleanly; otherwise collapse trailing horizontal spaces.
+      const lineStart = out.lastIndexOf('\n') + 1;
+      const before = out.slice(lineStart);
+      const nl = src.indexOf('\n', end + 2);
+      const after = src.slice(end + 2, nl < 0 ? n : nl);
+      if (!before.trim() && !after.trim()) {
+        out = out.slice(0, lineStart);
+        i = nl < 0 ? n : nl + 1;
+      } else {
+        if (!after.trim()) out = out.replace(/[ \t]+$/, '');
+        else if (/\S$/.test(out) && /^\S/.test(after)) out += ' ';
+        i = end + 2;
+      }
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+// HTML comments (outside <script>/<style>) and inline <style> CSS comments stripped.
+// Every <script> block is left byte-identical (preserving CSP hashes, e.g. test-embed-early.mjs).
+export function stripHtml(src) {
+  const scriptsBefore = [...src.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map((m) => m[0]);
+  let out = '', i = 0;
+  const n = src.length;
+  while (i < n) {
+    const nextScript = src.slice(i).search(/<script\b/i);
+    const nextStyle = src.slice(i).search(/<style\b/i);
+    const nextCmt = src.indexOf('<!--', i);
+    const cands = [
+      nextScript >= 0 ? [i + nextScript, 'script'] : null,
+      nextStyle >= 0 ? [i + nextStyle, 'style'] : null,
+      nextCmt >= 0 ? [nextCmt, 'cmt'] : null,
+    ].filter(Boolean).sort((a, b) => a[0] - b[0]);
+    if (!cands.length) { out += src.slice(i); break; }
+    const [pos, kind] = cands[0];
+    out += src.slice(i, pos);
+    if (kind === 'script') {
+      const close = src.slice(pos).search(/<\/script>/i);
+      if (close < 0) { out += src.slice(pos); break; }
+      const end = pos + close + '</script>'.length;
+      out += src.slice(pos, end);
+      i = end;
+    } else if (kind === 'style') {
+      const openEnd = src.indexOf('>', pos);
+      const close = src.slice(pos).search(/<\/style>/i);
+      if (openEnd < 0 || close < 0 || pos + close < openEnd) { out += src.slice(pos); break; }
+      const bodyEnd = pos + close;
+      const end = bodyEnd + '</style>'.length;
+      out += src.slice(pos, openEnd + 1) + stripCss(src.slice(openEnd + 1, bodyEnd)) + src.slice(bodyEnd, end);
+      i = end;
+    } else {
+      const end = src.indexOf('-->', pos + 4);
+      if (end < 0) { out += src.slice(pos); break; }
+      const body = src.slice(pos + 4, end);
+      if (body.startsWith('!') || /@license/.test(body)) {
+        out += src.slice(pos, end + 3);
+        i = end + 3;
+        continue;
+      }
+      const lineStart = out.lastIndexOf('\n') + 1;
+      const before = out.slice(lineStart);
+      const nl = src.indexOf('\n', end + 3);
+      const after = src.slice(end + 3, nl < 0 ? n : nl);
+      if (!before.trim() && !after.trim()) {
+        out = out.slice(0, lineStart);
+        i = nl < 0 ? n : nl + 1;
+      } else {
+        i = end + 3;
+      }
+    }
+  }
+  const scriptsAfter = [...out.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map((m) => m[0]);
+  if (scriptsBefore.length !== scriptsAfter.length || scriptsBefore.some((s, k) => s !== scriptsAfter[k])) {
+    throw new Error('stripping HTML altered a <script> block');
+  }
+  return out;
+}
+
 function main(argv) {
   const check = argv[0] === '--check';
   const files = check ? argv.slice(1) : argv;
@@ -97,11 +201,13 @@ function main(argv) {
     console.log('usage: node strip-comments.mjs [--check] FILE...');
     return files.includes('--help') ? 0 : 2;
   }
-  const acorn = loadAcorn();
+  let acorn = null;
   let was = 0, now = 0;
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
-    const out = strip(src, acorn);
+    const out = /\.html?$/i.test(f) ? stripHtml(src)
+      : /\.css$/i.test(f) ? stripCss(src)
+      : strip(src, (acorn ||= loadAcorn()));
     was += Buffer.byteLength(src);
     now += Buffer.byteLength(out);
     if (!check) writeFileSync(f, out);

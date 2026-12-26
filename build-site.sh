@@ -46,7 +46,7 @@ serve::strip() {
 	if [ -e "${HERE}/.git" ] || [ -e "${HERE}/export-public.py" ]; then
 		die "--serve strips js/ in place: run it in a deploy's clean export, not in a checkout (${HERE})"
 	fi
-	node "${HERE}/strip-comments.mjs" "${HERE}"/js/*.js
+	node "${HERE}/strip-comments.mjs" "${HERE}/index.html" "${HERE}/check.html" "${HERE}"/js/*.js
 }
 
 # The build's name in sw.js: a hash of every file the site serves (after the strip, so it is the
