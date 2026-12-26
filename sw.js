@@ -123,7 +123,9 @@ self.addEventListener('fetch', (e) => {
     // check.html?list= missed its kept copy; the scope's own path is index.html)
     const p = url.pathname.slice(scope.length);
     const key = p === '' ? new Request(new URL('index.html', self.location.href)) : p.endsWith('.html') ? new Request(new URL(p, self.location.href)) : req;
-    const vendor = p.startsWith('vendor/');
+    // (vendor/occt-import-js/VERSION is hashed into BUILD by build-site.sh --serve, so a build's
+    // own cache holds its exact converter version with zero network round-trip on warm STEP opens)
+    const vendor = p.startsWith('vendor/') && p !== 'vendor/occt-import-js/VERSION';
     // network first: a checkout's every file, and a build's converter
     if (!CACHE_FIRST || vendor) {
       const into = vendor ? VENDOR : CACHE;
