@@ -376,6 +376,8 @@ function showEmpty() {
   $('empty').hidden = somethingShown() || busy || posterUp();
   $('emptyerr').hidden = app.status !== 'error';
   $('emptyerr').textContent = app.status === 'error' ? $('status').textContent : '';
+  const lk = $('emptylistkit');
+  if (lk) lk.hidden = app.embed || app.status === 'error' || params.has('src') || params.getAll('list').length > 0 || params.has('tour');
   // A blocked cross-origin read is the card's headline. Other errors keep the
   // headline a caller already set (the graphics give-up).
   if (!app.embed) {

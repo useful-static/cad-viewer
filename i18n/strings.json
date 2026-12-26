@@ -806,6 +806,9 @@
  "Nothing to open: drop {opensShort}": [
   "js/main.js"
  ],
+ "Offering models on your own site? <a>Make a model list</a>": [
+  "index.html"
+ ],
  "One finger": [
   "index.html"
  ],

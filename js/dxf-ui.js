@@ -267,7 +267,7 @@ function syncLayerRows() {
 export function fillInfo2D(el) {
   // (the sheet shown: model space, or a layout)
   const d = app.dxf.shown || app.dxf.drawing, full = app.dxf.drawing;
-  const row = (k, v) => { const p = document.createElement('div'); const b = document.createElement('b'); b.textContent = k; p.append(b, ` ${v}`); el.append(p); };
+  const row = (k, v, tip) => { const p = document.createElement('div'); if (tip) p.title = tip; const b = document.createElement('b'); b.textContent = k; p.append(b, ` ${v}`); el.append(p); };
   row('file', `${app.dxf.name} · 2D drawing`);
   if (app.dxf.sheet >= 0) row('sheet', `${full.layouts[app.dxf.sheet].name} (a layout: its sheet, and the drawing seen through its windows)`);
   const e = d.extents;
@@ -278,7 +278,7 @@ export function fillInfo2D(el) {
     const [k, v] = dxfViewLib.sizeRow(lb || e, d.units);
     row(k.replace(/^size/, lb ? `size of layer ${l}` : 'size of all it draws'), v);
   }
-  row('units', d.units ? `${unitWord(d.units)} ($INSUNITS ${d.insunits})` : 'not stored in the file');
+  row('units', d.units ? unitWord(d.units) : 'not stored in the file', d.units ? `DXF $INSUNITS ${d.insunits}` : '');
   // (the layers the list shows, of the sheet shown: "layers 2" over one row -- R129-2)
   const tl = layerTally(d);
   row('layers', `${fmtInt(d.layers.filter((l) => tl.get(l.name)).length)}`);
