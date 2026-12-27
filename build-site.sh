@@ -117,6 +117,7 @@ main() {
 	fi
 	"${HERE}/fetch-deps.sh"
 	sample::convert
+	node "${HERE}/make-og-image.mjs" "${HERE}/og-image.png"
 	if [ "${serve}" = 1 ]; then serve::strip; serve::brotli; serve::stamp; fi
 }
 

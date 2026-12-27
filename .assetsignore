@@ -12,4 +12,5 @@ tests
 models
 .export-manifest.json
 brotli-wasm.mjs
+make-og-image.mjs
 worker.js

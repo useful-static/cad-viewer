@@ -1270,8 +1270,6 @@ for (const v of VIEW_ROWS) {
   }
 }
 for (const [fmt, x] of Object.entries(EXPORT_FORMATS)) {
-  // (USDZ, AR Quick Look's file, offered with View in AR alone: ?ar=1 until tried on a phone)
-  if (fmt === 'usdz' && params.get('ar') !== '1') continue;
   const b = document.createElement('button');
   b.dataset.fmt = fmt;
   b.disabled = true;
@@ -8595,9 +8593,8 @@ function wireInput() {
   wireHistory();
   wireLooks();
   // View in AR (js/ar.js), a choice on the Full screen button: loaded only where the browser has
-  // AR Quick Look or WebXR, and asked for with ?ar=1 until it has been tried on a phone (README
-  // "View in AR")
-  if (!app.embed && params.get('ar') === '1' && (navigator.xr || document.createElement('a').relList?.supports?.('ar'))) {
+  // AR Quick Look or WebXR (README "View in AR")
+  if (!app.embed && (navigator.xr || document.createElement('a').relList?.supports?.('ar'))) {
     Promise.all([import('./ar.js'), meshWriters()]).then(([m]) => m.init({ app, $, tell, tellReady, parts: arParts, offer: offerAr, sync: syncFullscreen }), (e) => console.error(e));
   }
   syncStyleBg();
