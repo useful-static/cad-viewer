@@ -117,7 +117,7 @@ Example: `<iframe src="https://cad.place/?embed=1&src=https://example.com/parts/
 ## Business, OEM & air-gapped solutions
 
 - **Air-gapped / self-hosted enterprise viewer:** 100% static HTML/JS/WASM with zero uploads, zero telemetry, strict CSP, and local OpenCascade WASM (STEP, IGES, BREP, AP242 PMI, DXF/DWG, measure, clearance, compare). Commercial site licenses, signed offline intranet bundles, SBOM/LGPL-2.1 manifests, and PLM/GitLab/SharePoint integration support are available for ITAR/EAR, defense, aerospace, medical, and automotive teams.
-- **Hardware OEM embeds & CI pipelines:** Free self-serve embeds (`?embed=1`, `https://cad.place/list`, `https://cad.place/check`), plus paid white-label / custom-domain embeds and automated STEP-to-`.cadmesh.gz` + poster + `models.json` CI pipelines for product catalogs.
+- **Hardware OEM embeds & CI pipelines:** Free self-serve embeds (`?embed=1`, `https://cad.place/list`, `https://cad.place/check`) and a free GitHub Action (`uses: useful-static/cad-viewer@main`, `build-catalog.mjs`) that batch-converts STEP/IGES/BREP folders into instant-loading `.cadmesh.gz` files and `models.json`; plus paid white-label / custom-domain embeds and custom CI support for product catalogs.
 - **Contact:** useful.static@known.name — details at [Self-hosted, air-gapped & OEM solutions](https://cad.place/help/self-hosted-offline).
 
 ## Source

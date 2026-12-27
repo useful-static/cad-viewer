@@ -44,6 +44,16 @@ Host your own models (STEP, IGES, BREP, STL, 3MF, glTF/GLB, `.cadmesh`, or `.gz`
 
 Use **https://cad.place/list** to build `models.json` and a cad.place-only CORS configuration (`Access-Control-Allow-Origin: https://cad.place`, so the list opens on `cad.place` only) for Cloudflare, Netlify, nginx, Apache, Caddy, S3, R2, GCS, or Vercel. Paste final URLs (a cross-origin redirect cannot pass a single-origin CORS header), and check the published list at **https://cad.place/check**.
 
+To batch-convert a directory of STEP/IGES/BREP files into instant-loading `.cadmesh.gz` files and `models.json` in GitHub Actions:
+
+```yaml
+- uses: useful-static/cad-viewer@main
+  with:
+    src: models/
+    out: dist/models/
+    keep-step: true
+```
+
 ## Features
 
 - **Backends.** WebGPU with 4× MSAA; WebGL2; WebGL1, where a GPU without

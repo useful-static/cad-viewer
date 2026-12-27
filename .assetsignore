@@ -13,4 +13,6 @@ models
 .export-manifest.json
 brotli-wasm.mjs
 make-og-image.mjs
+build-catalog.mjs
+action.yml
 worker.js

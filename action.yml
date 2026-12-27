@@ -1,0 +1,61 @@
+name: 'cad.place CAD Catalog Builder'
+description: 'Convert STEP, IGES, and BREP files into instant-loading .cadmesh.gz files and a models.json catalog for cad.place.'
+branding:
+  icon: 'box'
+  color: 'orange'
+inputs:
+  src:
+    description: 'Directory containing source STEP / IGES / BREP files'
+    required: true
+  out:
+    description: 'Output directory for .cadmesh.gz files and models.json'
+    required: true
+  list:
+    description: 'Output catalog filename inside out (default: models.json)'
+    required: false
+    default: 'models.json'
+  keep-step:
+    description: 'Copy source CAD files alongside .cadmesh.gz and wire the "step" download field (true/false)'
+    required: false
+    default: 'false'
+  base-url:
+    description: 'Optional public base URL where out/ will be hosted (prints ready-to-use cad.place links)'
+    required: false
+    default: ''
+  threads:
+    description: 'Use the multi-core OpenCascade WASM build (true/false)'
+    required: false
+    default: 'false'
+  no-edges:
+    description: 'Omit precomputed edge sections for smaller .cadmesh.gz files (true/false)'
+    required: false
+    default: 'false'
+outputs:
+  list-path:
+    description: 'Path to the generated models.json file'
+    value: ${{ steps.build.outputs.list_path }}
+runs:
+  using: 'composite'
+  steps:
+    - name: Stage OpenCascade WASM converter
+      shell: bash
+      run: "${{ github.action_path }}/fetch-deps.sh"
+    - name: Convert CAD files and write models.json
+      id: build
+      shell: bash
+      env:
+        INPUT_SRC: ${{ inputs.src }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_LIST: ${{ inputs.list }}
+        INPUT_KEEP_STEP: ${{ inputs.keep-step }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        INPUT_THREADS: ${{ inputs.threads }}
+        INPUT_NO_EDGES: ${{ inputs.no-edges }}
+      run: |
+        args=(--src "${INPUT_SRC}" --out "${INPUT_OUT}" --list "${INPUT_LIST}")
+        [ "${INPUT_KEEP_STEP}" = "true" ] && args+=(--keep-step)
+        [ -n "${INPUT_BASE_URL}" ] && args+=(--base-url "${INPUT_BASE_URL}")
+        [ "${INPUT_THREADS}" = "true" ] && args+=(--threads)
+        [ "${INPUT_NO_EDGES}" = "true" ] && args+=(--no-edges)
+        node "${{ github.action_path }}/build-catalog.mjs" "${args[@]}"
+        echo "list_path=${INPUT_OUT%/}/${INPUT_LIST}" >> "$GITHUB_OUTPUT"
