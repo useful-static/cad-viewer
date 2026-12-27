@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Self-hosted, air-gapped and OEM CAD viewer solutions — cad.place</title>
+<meta name="description" content="Deploy cad.place on air-gapped intranets for ITAR/EAR and regulated engineering teams, or embed white-label 3D CAD catalogs and automated .cadmesh CI pipelines on OEM product sites.">
+<link rel="canonical" href="https://cad.place/help/self-hosted-offline">
+<style>body{font:1rem/1.6 system-ui,sans-serif;margin:0;color:var(--ink);background:var(--ground)}main{max-width:38rem;margin:2rem auto;padding:0 1rem}#tb>a{color:var(--ink);text-decoration:none;font-weight:600;white-space:nowrap}@media (pointer:coarse){#tb>a{padding:10px 0}}main a{color:var(--link)}h1{font-size:1.6rem;line-height:1.3}code{background:var(--fill);padding:0 .25em;border-radius:3px;overflow-wrap:anywhere}.lead{font-size:1.1rem}li{margin:.35em 0}</style>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/switcher.css">
+<script src="/theme.js" data-key="cadv.theme"></script>
+<script src="/switcher.js"></script>
+<meta property="og:image" content="https://cad.place/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://cad.place/og-image.png">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can I self-host cad.place offline or white-label it for my products?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. cad.place is 100% static HTML, JavaScript, and WebAssembly with zero backend, zero uploads, and zero telemetry — built to run on air-gapped enterprise intranets or embedded in hardware OEM product catalogs."}}]}
+</script>
+</head>
+<body>
+<header class="us-bar"><div id="tb" class="us-tb"><span id="siteswitch" data-us-site="cad.place" data-us-home="/"></span><span class="us-trail">Help ·</span><a href="/">Open the app</a></div>
+<div id="hdend" data-us-globals><a data-us="help" href="/help/">?</a></div></header>
+<main>
+<h1>Can I self-host cad.place offline or white-label it for my products?</h1>
+<p class="lead"><strong>Yes.</strong> cad.place is 100% static HTML, JavaScript, and WebAssembly with zero backend, zero uploads, and zero telemetry — built to run on air-gapped enterprise intranets or embedded in hardware OEM product catalogs.</p>
+<h2>Air-gapped &amp; self-hosted enterprise viewer</h2>
+<p>Defense, aerospace, medical-device, and automotive teams subject to ITAR, EAR, or strict IP policies cannot upload STEP or AP242 PMI files to cloud CAD viewers. cad.place runs OpenCascade entirely in the browser with no outbound network calls.</p>
+<ul>
+<li><strong>Zero-egress architecture:</strong> pure static files served from any internal web server, strict Content Security Policy, no analytics, no cookies, and full offline PWA caching.</li>
+<li><strong>Full engineering toolset:</strong> STEP, IGES, BREP, AP242 PMI (GD&amp;T), DXF/DWG, STL/3MF/GLB, measure, section, explode, hole tables, clearance, revision compare, and printability checks.</li>
+<li><strong>Commercial packaging:</strong> annual site licenses (unlimited intranet seats), signed offline release bundles, SBOM and LGPL-2.1 compliance manifests for <code>occt-import-js</code>, and optional SharePoint, GitLab, or PLM iframe integration.</li>
+</ul>
+<h2>Hardware OEM embeds &amp; automated product catalogs</h2>
+<p>Component, board, connector, and enclosure makers can already embed models for free using <a href="/help/models-on-your-site">model lists</a>, <a href="/list">the list maker</a>, and <code>?embed=1</code>. For production product pages at scale, we also offer:</p>
+<ul>
+<li><strong>White-label &amp; custom-domain embeds:</strong> host the viewer on your own domain with your branding and no external backlinks.</li>
+<li><strong>Automated STEP &rarr; <code>.cadmesh.gz</code> CI pipeline:</strong> convert release STEP files into instant-loading <code>.cadmesh.gz</code> assets, poster images, and validated <code>models.json</code> catalogs automatically in CI.</li>
+<li><strong>Guided product tours &amp; AR:</strong> interactive step-by-step callout tours (<code>.cadtour.json</code>) and real-size AR Quick Look / WebXR previews.</li>
+</ul>
+<h2>Get in touch</h2>
+<p>For commercial licensing, air-gapped deployment bundles, or OEM embed integrations, email <a href="mailto:useful.static@known.name">useful.static@known.name</a> or review the public source at <a href="https://github.com/useful-static/cad-viewer">github.com/useful-static/cad-viewer</a>.</p>
+</main>
+</body>
+</html>
