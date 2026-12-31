@@ -27,6 +27,7 @@ export default {
         h.set('Content-Encoding', 'br');
         h.set('Vary', 'Accept-Encoding');
         h.set('X-Content-Type-Options', 'nosniff');
+        h.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
         // (the stored length is the compressed one; the browser reads the decoded bytes)
         h.delete('Content-Length');
         const body = res.status === 304 || req.method === 'HEAD' ? null : res.body;

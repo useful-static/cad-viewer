@@ -12,15 +12,17 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
-/*.css
+/theme.css
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
-/*.js
+/switcher.css
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
-/sw.js
-  ! Cache-Control
-  Cache-Control: public, max-age=0, must-revalidate
+/theme.js
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/switcher.js
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
 /js/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
